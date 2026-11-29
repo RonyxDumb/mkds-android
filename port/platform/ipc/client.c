@@ -103,6 +103,38 @@ static void *watch(void *arg) {
     return NULL;
 }
 
+// The game process's stderr (dynamic linker errors, failures before its log is open) into the app's log.
+static void *read_stderr(void *arg) {
+    int fd = (int) (intptr_t) arg;
+    char buf[1024];
+    size_t len = 0;
+    for (;;) {
+        ssize_t n = read(fd, buf + len, sizeof(buf) - 1 - len);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        len += (size_t) n;
+        char *start = buf, *nl;
+        while ((nl = memchr(start, '\n', len - (size_t) (start - buf)))) {
+            *nl = 0;
+            if (nl > start) port_log("game stderr: %s", start);
+            start = nl + 1;
+        }
+        len -= (size_t) (start - buf);
+        memmove(buf, start, len);
+        if (len == sizeof(buf) - 1) {
+            buf[len] = 0;
+            port_log("game stderr: %s", buf);
+            len = 0;
+        }
+    }
+    if (len) {
+        buf[len] = 0;
+        port_log("game stderr: %s", buf);
+    }
+    close(fd);
+    return NULL;
+}
+
 const char *ipc_start(const char *exe, const char *rom, const char *save, const char *dir, uint32_t vblank_rate) {
     static char err[1200];
     if (!s) return "The shared memory for the game could not be created.";
@@ -117,8 +149,15 @@ const char *ipc_start(const char *exe, const char *rom, const char *save, const 
     snprintf(vram_arg, sizeof(vram_arg), "%d", s_vram_fd);
     char *argv[] = {(char *) exe, block_arg, vram_arg, (char *) rom, (char *) save, (char *) dir, NULL};
     extern char **environ;
+    int errpipe[2] = {-1, -1};
+    if (pipe(errpipe) != 0) errpipe[0] = errpipe[1] = -1;
     pid_t pid = fork();
     if (pid == 0) {
+        if (errpipe[1] >= 0) {
+            dup2(errpipe[1], 2);
+            if (errpipe[1] != 2) close(errpipe[1]);
+            close(errpipe[0]);
+        }
         // Only async-signal-safe calls between fork and exec.
         fcntl(s_block_fd, F_SETFD, 0);
         fcntl(s_vram_fd, F_SETFD, 0);
@@ -129,8 +168,16 @@ const char *ipc_start(const char *exe, const char *rom, const char *save, const 
         _exit(127);
     }
     if (pid < 0) {
+        if (errpipe[0] >= 0) close(errpipe[0]), close(errpipe[1]);
         snprintf(err, sizeof(err), "The game process could not be started (%s).", strerror(errno));
         return err;
+    }
+    if (errpipe[1] >= 0) close(errpipe[1]);
+    if (errpipe[0] >= 0) {
+        fcntl(errpipe[0], F_SETFD, FD_CLOEXEC);
+        pthread_t r;
+        pthread_create(&r, NULL, read_stderr, (void *) (intptr_t) errpipe[0]);
+        pthread_detach(r);
     }
     s_pid = pid;
     pthread_t t;
@@ -149,6 +196,8 @@ const char *ipc_start(const char *exe, const char *rom, const char *save, const 
             snprintf(err, sizeof(err), "The game process ended while starting (signal %d%s).", s_exit_signal,
                      s_exit_signal == SIGSEGV ? ", segmentation fault" : s_exit_signal == SIGILL ? ", illegal instruction"
                      : s_exit_signal == SIGBUS ? ", bus error" : s_exit_signal == SIGABRT ? ", abort" : "");
+        } else if (s_exit_code == 3 || s_exit_code == 4) {
+            snprintf(err, sizeof(err), "The game process could not use the memory shared with the app (exit code %d).", s_exit_code);
         } else if (s_exit_code == 127) {
             snprintf(err, sizeof(err), "The game process could not be run (exit code 127: the system refused it).");
         } else {

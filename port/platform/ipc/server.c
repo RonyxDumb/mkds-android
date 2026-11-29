@@ -3,6 +3,7 @@
 #include "guest_if.h"
 #include "hostapi.h"
 
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,7 @@ static void fail(const char *what) {
         fclose(maps);
     }
     port_log("game process: %s", s->error);
+    fprintf(stderr, "game process: %s\n", s->error);
     atomic_store(&s->state, IPC_FAILED);
     _exit(1);
 }
@@ -91,9 +93,16 @@ int main(int argc, char **argv) {
 #endif
     int block_fd = atoi(argv[1]), vram_fd = atoi(argv[2]);
     s = mmap(NULL, sizeof(IpcShared), PROT_READ | PROT_WRITE, MAP_SHARED, block_fd, 0);
-    if (s == MAP_FAILED || s->magic != IPC_MAGIC) {
-        port_log("game process: no shared block");
-        return 1;
+    if (s == MAP_FAILED) {
+        // stderr goes to the app's log (the app reads it through a pipe), also when log.txt cannot be opened here.
+        fprintf(stderr, "game process: cannot map the shared block (fd %d: %s)\n", block_fd, strerror(errno));
+        port_log("game process: cannot map the shared block (fd %d: %s)", block_fd, strerror(errno));
+        return 3;
+    }
+    if (s->magic != IPC_MAGIC) {
+        fprintf(stderr, "game process: the shared block is not the app's (magic %08x)\n", s->magic);
+        port_log("game process: the shared block is not the app's (magic %08x)", s->magic);
+        return 4;
     }
     if (!port_mem_init_fd(vram_fd)) fail("The game process cannot reserve the DS address space.\n");
     if (!guest_load()) fail("The game process cannot load the game image.\n");

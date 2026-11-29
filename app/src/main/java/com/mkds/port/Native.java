@@ -37,6 +37,9 @@ final class Native {
      * right, 1 lower left, 2 upper right, 3 upper left. Menus: 0 both screens side by side, 1 the touch screen alone. */
     static native void setHud(int sizePercent, int corner, int menuScreens);
 
+    /** A line in the game's log (log.txt). */
+    static native void log(String line);
+
     /** Textures: 0 original (the DS's sharp texels), 1 smooth, 2 HD (scaled 4x, then smooth). */
     static native void setTextureFilter(int mode);
 

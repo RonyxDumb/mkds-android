@@ -170,12 +170,16 @@ final class Mods {
         File out = merged(c);
         File mod = rom(c, name);
         if (out.isFile() && out.lastModified() >= mod.lastModified() && out.lastModified() >= baseRom.lastModified()) {
+            log("mod: " + name + " (ROM already prepared, " + out.length() + " bytes)");
             return out;
         }
         try {
-            merge(baseRom, mod, out);
+            int[] n = merge(baseRom, mod, out);
+            log("mod: " + name + ": " + n[0] + " files replaced, " + n[1] + " unchanged, " + n[2]
+                    + " new (not used)" + (n[3] != 0 ? ", code changed (its sounds and code not used)" : ""));
             return out;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            log("mod: " + name + " could not be prepared, starting the original game: " + e);
             out.delete();
             return baseRom;
         }
@@ -190,7 +194,16 @@ final class Mods {
     // ------------------------------------------------------------------------------------------ merging
     // The original ROM with, for each of its files that the mod has at the same path, the mod's content (appended,
     // its FAT entry pointing there). The original's file table and IDs stay: the game's code finds its files.
-    static void merge(File baseRom, File modRom, File out) throws IOException {
+    private static void log(String line) {
+        try {
+            Native.log(line);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Returns {files replaced, files the same, files only in the mod, code changed (1 or 0)}. */
+    static int[] merge(File baseRom, File modRom, File out) throws IOException {
+        int replaced = 0, same = 0, added = 0, codeFlag;
         File tmp = new File(out.getPath() + ".tmp");
         copy(baseRom, tmp);
         try (RandomAccessFile base = new RandomAccessFile(baseRom, "r");
@@ -198,12 +211,20 @@ final class Mods {
              RandomAccessFile dst = new RandomAccessFile(tmp, "rw")) {
             Fs b = new Fs(base), m = new Fs(mod);
             boolean code = codeChanged(base, mod);
+            codeFlag = code ? 1 : 0;
+            for (String path : m.files.keySet()) {
+                if (!b.files.containsKey(path)) added++;
+            }
             long end = dst.length();
             for (Map.Entry<String, Integer> e : b.files.entrySet()) {
                 Integer mid = m.files.get(e.getKey());
                 if (mid == null) continue;
                 if (code && e.getKey().endsWith(".sdat")) continue; // its sounds go with its code
-                if (sameFile(base, b, e.getValue(), mod, m, mid)) continue;
+                if (sameFile(base, b, e.getValue(), mod, m, mid)) {
+                    same++;
+                    continue;
+                }
+                replaced++;
                 long[] r = m.range(mod, mid);
                 byte[] data = new byte[(int) (r[1] - r[0])];
                 mod.seek(r[0]);
@@ -219,6 +240,7 @@ final class Mods {
         }
         if (out.exists()) out.delete();
         if (!tmp.renameTo(out)) throw new IOException("cannot store the ROM");
+        return new int[] {replaced, same, added, codeFlag};
     }
 
     private static boolean sameFile(RandomAccessFile a, Fs fa, int ida, RandomAccessFile b, Fs fb, int idb)

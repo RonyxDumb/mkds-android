@@ -804,7 +804,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     static int defaultButtonFor(int keyCode) {
         switch (keyCode) {
-            case KeyEvent.KEYCODE_BUTTON_A: return Native.A;
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_CENTER: return Native.A; // a TV remote's OK
             case KeyEvent.KEYCODE_BUTTON_B: return Native.B;
             case KeyEvent.KEYCODE_BUTTON_X: return Native.X;
             case KeyEvent.KEYCODE_BUTTON_Y: return Native.Y;
@@ -832,8 +833,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             }
             return true;
         }
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_MODE && event.getAction() == KeyEvent.ACTION_DOWN) {
-            showOptions(); // the gamepad's home / guide button
+        int code = event.getKeyCode();
+        if ((code == KeyEvent.KEYCODE_BUTTON_MODE || code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS)
+                && mControls != null) {
+            // The gamepad's home / guide button, a TV remote's menu or settings key (issue #34).
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) openOptionsFromPad();
             return true;
         }
         int button = buttonFor(event.getKeyCode());
@@ -843,8 +847,21 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) mPadButtons |= button;
         else if (event.getAction() == KeyEvent.ACTION_UP) mPadButtons &= ~button;
+        // L + R + X or L + R + Select opens the options (no touch screen on a TV, issue #34).
+        int lr = Native.L | Native.R;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && (mPadButtons & lr) == lr
+                && (mPadButtons & (Native.X | Native.SELECT)) != 0) {
+            openOptionsFromPad();
+            return true;
+        }
         mControls.setPadButtons(mPadButtons);
         return true;
+    }
+
+    private void openOptionsFromPad() {
+        mPadButtons = 0; // released for the game: the options screen takes the next presses
+        if (mControls != null) mControls.setPadButtons(0);
+        showOptions();
     }
 
     // The options screen with a gamepad whose D-pad or stick are axes (most of them): moves as D-pad keys, once per
