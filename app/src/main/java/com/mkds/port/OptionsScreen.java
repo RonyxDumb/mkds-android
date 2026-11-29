@@ -62,6 +62,7 @@ final class OptionsScreen {
 
     /** The largest 3D scale: 0 = as the display needs, 1 = DS resolution, 2..4. */
     static int maxScale(android.content.Context c) { return prefs(c).getInt("max_scale", 0); }
+    static int textureFilter(android.content.Context c) { return prefs(c).getInt("texture_filter", 0); }
 
     /** The on-screen controls stay with a gamepad connected. */
     static boolean touchAlways(android.content.Context c) { return prefs(c).getBoolean("touch_always", false); }
@@ -317,6 +318,8 @@ final class OptionsScreen {
         int[] scales = {0, 1, 2, 3, 4};
         segmented(g, "3D resolution", new String[] {"Auto", "1×", "2×", "3×", "4×"},
                 indexOf(scales, maxScale(mActivity)), i -> putInt("max_scale", scales[i]));
+        segmented(g, "Textures", new String[] {"Original", "Smooth", "HD"}, textureFilter(mActivity),
+                i -> putInt("texture_filter", i));
         segmented(g, "Menus", new String[] {"Both screens", "Touch screen"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
         if (DualScreen.secondDisplay(mActivity) != null) {

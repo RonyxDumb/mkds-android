@@ -87,7 +87,7 @@ The game fills the display, without empty bars:
 **⚙** opens the options over the paused game: sections on the left, their settings on the right (touch, or a gamepad:
 L/R change the section).
 - **Graphics**: frame rate (60 fps, or the display's maximum with interpolated frames), 3D resolution (auto or 1× to
-  4×), menus with both screens or the touch screen alone, the race map (with the ranking and time over it) small,
+  4×), textures (original, smooth, or HD: scaled 4× with Scale2x, then filtered), menus with both screens or the touch screen alone, the race map (with the ranking and time over it) small,
   medium, large or hidden and in any corner, and on devices with two displays the touch screen on the second one.
 - **Controls**: on-screen controls hidden with a gamepad or always shown, auto-accelerate (A held in races, B still
   brakes, only while you drive: not in the title screen's demos nor during the countdown), the drift button above A or

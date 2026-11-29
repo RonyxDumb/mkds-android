@@ -119,8 +119,62 @@ static void cache_flush(void) {
     s_cache_count = 0;
 }
 
+// Texture filtering (Options > Graphics > Textures): 0 the DS's own (nearest texels), 1 smooth (bilinear, with
+// mipmaps), 2 HD (each texture scaled 4x by Scale2x twice, which keeps the edges of pixel art sharp, then smooth).
+static volatile int s_tex_filter_asked;
+static int s_tex_filter;
+void gl3d_set_texture_filter(int mode) { s_tex_filter_asked = mode; }
+
+// A transparent texel takes the colour of its opaque neighbours (it stays transparent): filtering then blends the
+// edge of a cut-out with its own colours, not with black.
+static void bleed_transparent(uint32_t *t, uint32_t w, uint32_t h) {
+    uint32_t *src = malloc(w * h * 4);
+    for (int pass = 0; pass < 2; pass++) {
+        memcpy(src, t, w * h * 4);
+        for (uint32_t y = 0; y < h; y++) {
+            for (uint32_t x = 0; x < w; x++) {
+                if (src[y * w + x] >> 24) continue;
+                uint32_t r = 0, g = 0, b = 0, n = 0;
+                const int dx[4] = {-1, 1, 0, 0}, dy[4] = {0, 0, -1, 1};
+                for (int k = 0; k < 4; k++) {
+                    int nx = (int) x + dx[k], ny = (int) y + dy[k];
+                    if (nx < 0 || ny < 0 || nx >= (int) w || ny >= (int) h) continue;
+                    uint32_t c = src[ny * w + nx];
+                    if (!(c >> 24) && !(c & 0xffffff)) continue; // transparent and not yet given a colour
+                    if (!(c >> 24) && pass == 0) continue;
+                    r += c & 255, g += (c >> 8) & 255, b += (c >> 16) & 255, n++;
+                }
+                if (n) t[y * w + x] = (r / n) | (g / n) << 8 | (b / n) << 16;
+            }
+        }
+    }
+    free(src);
+}
+
+// Scale2x (EPX): each texel becomes 2x2, taking a neighbour's colour where two neighbours agree across a corner.
+static uint32_t *scale2x(const uint32_t *t, uint32_t w, uint32_t h) {
+    uint32_t *out = malloc(w * h * 16);
+    for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+            uint32_t p = t[y * w + x];
+            uint32_t a = t[(y ? y - 1 : y) * w + x], d = t[(y + 1 < h ? y + 1 : y) * w + x];
+            uint32_t c = t[y * w + (x ? x - 1 : x)], b = t[y * w + (x + 1 < w ? x + 1 : x)];
+            uint32_t *o = out + (y * 2) * (w * 2) + x * 2;
+            o[0] = (c == a && c != d && a != b) ? a : p;
+            o[1] = (a == b && a != c && b != d) ? b : p;
+            o[w * 2] = (d == c && d != b && c != a) ? c : p;
+            o[w * 2 + 1] = (b == d && b != a && d != c) ? d : p;
+        }
+    }
+    return out;
+}
+
 // Drops every texture when the texture image or palette VRAM changed since the last frame.
 static void cache_validate(const VramMap *map, const uint8_t *vram) {
+    if (s_tex_filter != s_tex_filter_asked) {
+        s_tex_filter = s_tex_filter_asked;
+        cache_flush();
+    }
     uint64_t h = 0xcbf29ce484222325ull;
     for (int region = VR_TEX; region <= VR_TEXPAL; region++) {
         for (int page = 0; page < 48; page++) {
@@ -155,9 +209,27 @@ static GLuint texture(const VramMap *map, const uint8_t *vram, uint32_t teximage
     GLuint tex;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei) w, (GLsizei) h, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    uint32_t uw = w, uh = h;
+    if (s_tex_filter) bleed_transparent(texels, w, h);
+    if (s_tex_filter == 2) {
+        static GLint max_size;
+        if (!max_size) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_size);
+        for (int pass = 0; pass < 2 && (GLint) (uw * 2) <= max_size && (GLint) (uh * 2) <= max_size; pass++) {
+            uint32_t *big = scale2x(texels, uw, uh);
+            free(texels);
+            texels = big;
+            uw *= 2, uh *= 2;
+        }
+    }
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei) uw, (GLsizei) uh, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+    if (s_tex_filter) {
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    } else {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
     free(texels);
     s_cache[s_cache_count].key = key;
     s_cache[s_cache_count].pltt = pltt;

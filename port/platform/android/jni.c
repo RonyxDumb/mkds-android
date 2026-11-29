@@ -139,6 +139,13 @@ JNIEXPORT void JNICALL Java_com_mkds_port_Native_setGraphics(JNIEnv *env, jclass
 }
 
 // Races: the map's size in percent (0 hidden) and its corner; menus: both screens or the touch screen (gl/present.c).
+// Textures: 0 original, 1 smooth, 2 HD (gl/gl3d.c).
+JNIEXPORT void JNICALL Java_com_mkds_port_Native_setTextureFilter(JNIEnv *env, jclass cls, jint mode) {
+    (void) env, (void) cls;
+    extern void gl3d_set_texture_filter(int mode);
+    gl3d_set_texture_filter(mode);
+}
+
 JNIEXPORT void JNICALL Java_com_mkds_port_Native_setHud(JNIEnv *env, jclass cls, jint size_percent, jint corner,
                                                         jint menu_mode) {
     (void) env, (void) cls;

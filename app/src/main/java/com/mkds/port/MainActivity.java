@@ -446,6 +446,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     private void applyGraphics() {
         Native.setGraphics(OptionsScreen.maxScale(this), OptionsScreen.highFrameRate(this));
+        Native.setTextureFilter(OptionsScreen.textureFilter(this));
         Native.setHud(OptionsScreen.hudSize(this), OptionsScreen.hudCorner(this), OptionsScreen.menuScreens(this));
     }
 

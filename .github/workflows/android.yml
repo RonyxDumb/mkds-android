@@ -42,15 +42,20 @@ jobs:
           name: mkds-android-apk
           path: app/build/outputs/apk/*/release/*.apk
       - name: Release
-        # On main: when docs/releases/v<versionName>.md exists and that release does not, it is published (the tag
-        # included) with the phone APK, as the latest release.
+        # On main: when docs/releases/v<versionName>.md exists, that release is published (the tag included) with the
+        # phone APK, as the latest release; if it exists already, its APK and notes are updated.
         if: github.ref == 'refs/heads/main'
         run: |
           version=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
           tag="v$version"
           [ -f "docs/releases/$tag.md" ] || { echo "no notes for $tag"; exit 0; }
-          if gh release view "$tag" > /dev/null 2>&1; then echo "$tag already released"; exit 0; fi
           cp app/build/outputs/apk/phone/release/app-phone-release.apk "mkds-android-$version.apk"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # Already released: the APK and the notes are brought up to date (a build of the same version).
+            gh release upload "$tag" "mkds-android-$version.apk" --clobber
+            gh release edit "$tag" --notes-file "docs/releases/$tag.md"
+            exit 0
+          fi
           gh release create "$tag" "mkds-android-$version.apk" --target "$GITHUB_SHA" \
             --title "Mario Kart DS Android $tag" --notes-file "docs/releases/$tag.md" --latest
         env:

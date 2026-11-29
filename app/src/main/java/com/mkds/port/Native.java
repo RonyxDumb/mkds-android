@@ -37,6 +37,9 @@ final class Native {
      * right, 1 lower left, 2 upper right, 3 upper left. Menus: 0 both screens side by side, 1 the touch screen alone. */
     static native void setHud(int sizePercent, int corner, int menuScreens);
 
+    /** Textures: 0 original (the DS's sharp texels), 1 smooth, 2 HD (scaled 4x, then smooth). */
+    static native void setTextureFilter(int mode);
+
     /** One screen: where the touch screen's part of the picture is (x, y, w, h in surface pixels; w 0: none). */
     static native void touchRect(float[] out);
 
