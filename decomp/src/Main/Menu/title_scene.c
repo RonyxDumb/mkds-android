@@ -112,7 +112,18 @@ u32 RunTitleScene(SceneNumbers *sceneNumbers) {
 }
 
 void GetClockDateOrDefault(s32 *date) {
+#ifdef PLATFORM_PORT
+    // The callers keep three words (year, month, day); RTCDate has a fourth (the day of the week), which overwrote
+    // the next word on their stack: Android's stack protector stopped the game (issue #31, after a VS race).
+    RTCDate fullDate;
+    if (RTC_GetDate(&fullDate) == 0) {
+        MI_CpuCopy8(&fullDate, date, 3 * sizeof(s32));
+        return;
+    }
+    {
+#else
     if (RTC_GetDate((RTCDate *) date) != 0) {
+#endif
         date[0] = 5;
         date[1] = 1;
         date[2] = 1;

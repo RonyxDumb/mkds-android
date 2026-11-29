@@ -122,6 +122,16 @@ void ExpireWhileRequestedSounds(SoundSource *source) {
 }
 
 static inline s32 ComputeSoundPriority(u32 volumeForPriority, u8 seqArcNo, u16 soundId) {
+#ifdef PLATFORM_PORT
+    // A sound the archive does not have (the game asks for one on Luigi's Mansion's stairs with A and B held, which
+    // stops the DS too; mods): the lowest priority instead of reading through a null pointer (issue #32).
+    if (NNS_SndArcGetSeqArcParam(seqArcNo, soundId) == NULL) {
+        extern void port_log(const char *, ...);
+        static int logged;
+        if (logged++ < 4) port_log("sound: the game asked for sound %d/%d, which the archive does not have", seqArcNo, soundId);
+        return 0;
+    }
+#endif
     s32 priority = volumeForPriority + (NNS_SndArcGetSeqArcParam(seqArcNo, soundId)->mPlayerPrio - 0x40);
     if (priority > 0) {
         if (priority >= 0x7f) {

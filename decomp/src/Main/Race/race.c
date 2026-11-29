@@ -359,6 +359,12 @@ void UpdateRace(void) {
     UpdateModelEffects();
     UpdatePosStrips();
     UpdateEffects();
+#ifdef PLATFORM_PORT
+    {
+        extern int g_port_test_thunder; // tests (MKDS_THUNDER): a lightning strike's darkening at this race frame
+        if (g_port_test_thunder != 0 && gRace->mUpdateFrames == (u32) g_port_test_thunder) StartFadeFog();
+    }
+#endif
     if (gFadeFogActive != 0) {
         if (gFadeFogStepping != 0) {
             if (gFadeFogRemaining == 0) {

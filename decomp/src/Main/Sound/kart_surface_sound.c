@@ -470,7 +470,17 @@ void StartKartPlayingSoundSeq(Kart *kart, PlayingSound *playingSound, s32 player
     playerNo = -1;
     if (kart->mIndex == gRaceSetup->mEntryIndex) {
         seqParam = NNS_SndArcGetSeqArcParam(seqArcNo, soundId);
+#ifdef PLATFORM_PORT
+        // A sound the archive does not have (Luigi's Mansion's stairs with A and B held, issue #32): no player.
+        value = seqParam != NULL ? seqParam->mPlayerNo : 0;
+        if (seqParam == NULL) {
+            extern void port_log(const char *, ...);
+            static int logged;
+            if (logged++ < 4) port_log("sound: kart surface sound %d/%d is not in the archive", seqArcNo, soundId);
+        }
+#else
         value = seqParam->mPlayerNo;
+#endif
         if (value == 2) {
             playerNo = 4;
         } else if (value == 3) {

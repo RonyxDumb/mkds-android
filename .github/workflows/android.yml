@@ -4,6 +4,10 @@ on:
   push:
   workflow_dispatch:
 
+# A tag v* publishes a GitHub release with the phone APK and docs/releases/<tag>.md as its description.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -37,3 +41,12 @@ jobs:
         with:
           name: mkds-android-apk
           path: app/build/outputs/apk/*/release/*.apk
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cp app/build/outputs/apk/phone/release/app-phone-release.apk "mkds-android-$version.apk"
+          gh release create "$GITHUB_REF_NAME" "mkds-android-$version.apk" \
+            --title "Mario Kart DS Android $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" --latest
+        env:
+          GH_TOKEN: ${{ github.token }}

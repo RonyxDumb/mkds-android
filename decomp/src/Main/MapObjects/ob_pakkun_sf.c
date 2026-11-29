@@ -266,7 +266,12 @@ u32 CollideItemObjectWithSecondHand(u32 secondHand, u32 itemObject, u32 firstRes
     return *response;
 }
 
-void ComputeSphereHitOnSecondHand(SecondHand *secondHand, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset) {
+#ifdef PLATFORM_PORT
+s32
+#else
+void
+#endif
+ComputeSphereHitOnSecondHand(SecondHand *secondHand, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset) {
     Vec3 halfSizesNegative;
     s32 extentY;
 
@@ -274,8 +279,15 @@ void ComputeSphereHitOnSecondHand(SecondHand *secondHand, Vec3 *sphereCenter, s3
     halfSizesNegative.x = secondHand->mMapObject.mExtent.x;
     halfSizesNegative.y = extentY;
     halfSizesNegative.z = 0;
+#ifdef PLATFORM_PORT
+    // The hit test's answer (mSphereHitTest): the DS left it in r0, where the caller read it; here a void function
+    // answered garbage, and karts were hit from far away (issues #25, #30).
+    return ComputeSphereHitOnRotatedBox(sphereCenter, &secondHand->mMapObject.mPos, &secondHand->mMapObject.mMatrix.mRows[0],
+                                 &secondHand->mMapObject.mExtent, &halfSizesNegative, sphereRadius, overlapOffset);
+#else
     ComputeSphereHitOnRotatedBox(sphereCenter, &secondHand->mMapObject.mPos, &secondHand->mMapObject.mMatrix.mRows[0],
                                  &secondHand->mMapObject.mExtent, &halfSizesNegative, sphereRadius, overlapOffset);
+#endif
 }
 
 #pragma thumb on

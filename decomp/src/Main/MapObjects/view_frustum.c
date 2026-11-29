@@ -820,7 +820,24 @@ Vec3 *GetFoundMapObjectVector(int index) {
     return gFoundMapObjectVectors + index;
 }
 
+#ifdef PLATFORM_PORT
+static BOOL IsSphereHittingMapObjectShape(Vec3 *position, s32 radius, MapObject *mapObject, Vec3 *overlapOffset);
+int g_port_hit_trace; // tests (MKDS_HITTRACE): every hit of a sphere on a map object in the log
 BOOL IsSphereHittingMapObject(Vec3 *position, s32 radius, MapObject *mapObject, Vec3 *overlapOffset) {
+    BOOL hit = IsSphereHittingMapObjectShape(position, radius, mapObject, overlapOffset);
+    if (hit && g_port_hit_trace) {
+        extern void port_log(const char *, ...);
+        port_log("hit: kind %d shape %d at (%d %d %d) object (%d %d %d) extent (%d %d %d) radius %d", mapObject->mKind,
+                 mapObject->mKindData->mShapeKind, position->x >> 12, position->y >> 12, position->z >> 12,
+                 mapObject->mPos.x >> 12, mapObject->mPos.y >> 12, mapObject->mPos.z >> 12, mapObject->mExtent.x >> 12,
+                 mapObject->mExtent.y >> 12, mapObject->mExtent.z >> 12, radius >> 12);
+    }
+    return hit;
+}
+static BOOL IsSphereHittingMapObjectShape(Vec3 *position, s32 radius, MapObject *mapObject, Vec3 *overlapOffset) {
+#else
+BOOL IsSphereHittingMapObject(Vec3 *position, s32 radius, MapObject *mapObject, Vec3 *overlapOffset) {
+#endif
     s32 combinedRadius;
     s32 combinedHeight;
     s32 dx;

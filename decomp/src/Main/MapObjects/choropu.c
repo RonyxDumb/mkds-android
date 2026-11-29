@@ -437,7 +437,12 @@ u8 CollideItemObjectWithVehicle(Vehicle *vehicle, ItemObject *itemObject, u8 *fi
     return *response;
 }
 
-void ComputeSphereHitOnVehicle(Vehicle *vehicle, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset) {
+#ifdef PLATFORM_PORT
+s32
+#else
+void
+#endif
+ComputeSphereHitOnVehicle(Vehicle *vehicle, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset) {
     Vec3 halfSizesPositive;
     Vec3 halfSizesNegative;
     s32 halfSizeX;
@@ -455,8 +460,15 @@ void ComputeSphereHitOnVehicle(Vehicle *vehicle, Vec3 *sphereCenter, s32 sphereR
     halfSizesNegative.x = halfSizeX;
     halfSizesNegative.y = 0;
     halfSizesNegative.z = halfSizeZ;
+#ifdef PLATFORM_PORT
+    // The hit test's answer (mSphereHitTest): the DS left it in r0, where the caller read it; here a void function
+    // answered garbage, and karts were hit from far away (issues #25, #30).
+    return ComputeSphereHitOnRotatedBox(sphereCenter, &vehicle->mMapObject.mPos, &vehicle->mMapObject.mMatrix.mRows[0],
+                                 &halfSizesPositive, &halfSizesNegative, sphereRadius, overlapOffset);
+#else
     ComputeSphereHitOnRotatedBox(sphereCenter, &vehicle->mMapObject.mPos, &vehicle->mMapObject.mMatrix.mRows[0],
                                  &halfSizesPositive, &halfSizesNegative, sphereRadius, overlapOffset);
+#endif
 }
 
 #pragma thumb on

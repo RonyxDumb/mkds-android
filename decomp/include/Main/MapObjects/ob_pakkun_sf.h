@@ -49,7 +49,11 @@ void CreateSecondHand(void);
 void CreateObPakkunSf(void);
 
 void InitSecondHand(SecondHand *secondHand, CourseMapRow *courseRow);
+#ifdef PLATFORM_PORT
+s32 ComputeSphereHitOnSecondHand(SecondHand *secondHand, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset);
+#else
 void ComputeSphereHitOnSecondHand(SecondHand *secondHand, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset);
+#endif
 void UpdateSecondHand(u32 unused, SecondHand *secondHand);
 void DrawSecondHand(u32 unused, SecondHand *secondHand, u32 unusedArg, u32 alpha);
 MapObjectList *CreateSecondHandUpdateList(void);

@@ -194,7 +194,11 @@ void UpdateVehicle(u32 unused, Vehicle *vehicle);
 void StartVehicleHitReaction(Vehicle *vehicle, Vec3 *hitterPosition);
 u8 CollideKartWithVehicle(Vehicle *vehicle, Kart *kart, u8 *firstResponse, u8 *response);
 u8 CollideItemObjectWithVehicle(Vehicle *vehicle, ItemObject *itemObject, u8 *firstResponse, u8 *response);
+#ifdef PLATFORM_PORT
+s32 ComputeSphereHitOnVehicle(Vehicle *vehicle, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset);
+#else
 void ComputeSphereHitOnVehicle(Vehicle *vehicle, Vec3 *sphereCenter, s32 sphereRadius, Vec3 *overlapOffset);
+#endif
 void InitVehicleUpdateList(MapObjectList *updateList);
 void InitVehicleDrawList(VehicleDrawList *drawList);
 void InitVehicle(Vehicle *vehicle, struct CourseMapRow *courseRow, VehicleKindInfo *kindInfo);

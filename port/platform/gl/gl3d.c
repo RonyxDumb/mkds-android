@@ -31,8 +31,9 @@ static const char *VS = "#version 300 es\n"
                         "out vec4 v_color;\n"
                         "out vec2 v_uv;\n"
                         "flat out float v_mode;\n"
+                        "out float v_w;\n"
                         "void main() {\n"
-                        "  v_color = color; v_uv = uv / (16.0 * tex_size); v_mode = mode;\n"
+                        "  v_color = color; v_uv = uv / (16.0 * tex_size); v_mode = mode; v_w = pos.w;\n"
                         "  gl_Position = vec4(pos.x * wide, pos.y, pos.z, pos.w);\n"
                         "}\n";
 static const char *FS = "#version 300 es\n"
@@ -41,6 +42,14 @@ static const char *FS = "#version 300 es\n"
                         "uniform float alpha_ref;\n"
                         "uniform bool highlight;\n"
                         "uniform vec3 toon[32];\n"
+                        "uniform bool fog_on;\n"       // this polygon is fogged (DISP3DCNT bit 7, polygon bit 15)
+                        "uniform bool fog_alpha;\n"    // fog on the alpha only (DISP3DCNT bit 6)
+                        "uniform vec4 fog_color;\n"
+                        "uniform float fog_offset;\n"  // in 15-bit depth units
+                        "uniform float fog_step;\n"    // depth units per table entry (0x400 >> FOG_SHIFT)
+                        "uniform float fog_table[32];\n"
+                        "uniform bool w_buffer;\n"     // SWAP_BUFFERS bit 1: the depth is W
+                        "in float v_w;\n"
                         "in vec4 v_color;\n"
                         "in vec2 v_uv;\n"
                         "flat in float v_mode;\n"
@@ -63,11 +72,24 @@ static const char *FS = "#version 300 es\n"
                         "  c.rgb = min(c.rgb + add, vec3(1.0));\n"
                         // The DS never draws pixels with alpha 0; the alpha test drops those not above the reference.
                         "  if (c.a < 0.5 / 31.0 || c.a <= alpha_ref) discard;\n"
+                        // Fog: a density from the table by the pixel's depth (15 bits: the 24-bit depth over 0x200;
+                        // with W-buffering the depth is W, 20.12, here W / 4096), between the entries around it.
+                        "  if (fog_on) {\n"
+                        "    float depth = w_buffer ? v_w * 8.0 : gl_FragCoord.z * 32768.0;\n"
+                        "    float t = (depth - fog_offset) / fog_step;\n"
+                        "    float d;\n"
+                        "    if (t <= 0.0) d = fog_table[0];\n"
+                        "    else if (t >= 31.0) d = fog_table[31];\n"
+                        "    else { int i = int(floor(t)); d = mix(fog_table[i], fog_table[i + 1], t - float(i)); }\n"
+                        "    if (!fog_alpha) c.rgb = mix(c.rgb, fog_color.rgb, d);\n"
+                        "    c.a = mix(c.a, fog_color.a, d);\n"
+                        "  }\n"
                         "  color = c;\n"
                         "}\n";
 
 static GLuint s_prog, s_vao, s_vbo, s_fbo, s_color, s_depth;
 static GLint s_u_tex_size, s_u_alpha_ref, s_u_wide, s_u_highlight, s_u_toon;
+static GLint s_u_w_buffer, s_u_fog_on, s_u_fog_alpha, s_u_fog_color, s_u_fog_offset, s_u_fog_step, s_u_fog_table;
 static int s_w, s_h;
 static Vertex *s_verts;
 static size_t s_vert_cap;
@@ -223,6 +245,13 @@ void gl3d_init(void) {
     s_u_wide = glGetUniformLocation(s_prog, "wide");
     s_u_highlight = glGetUniformLocation(s_prog, "highlight");
     s_u_toon = glGetUniformLocation(s_prog, "toon");
+    s_u_fog_on = glGetUniformLocation(s_prog, "fog_on");
+    s_u_w_buffer = glGetUniformLocation(s_prog, "w_buffer");
+    s_u_fog_alpha = glGetUniformLocation(s_prog, "fog_alpha");
+    s_u_fog_color = glGetUniformLocation(s_prog, "fog_color");
+    s_u_fog_offset = glGetUniformLocation(s_prog, "fog_offset");
+    s_u_fog_step = glGetUniformLocation(s_prog, "fog_step");
+    s_u_fog_table = glGetUniformLocation(s_prog, "fog_table");
     glUseProgram(s_prog);
     glUniform1i(glGetUniformLocation(s_prog, "tex"), 0);
     glGenVertexArrays(1, &s_vao);
@@ -760,6 +789,25 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
         toon[i * 3 + 2] = ((c >> 10) & 31) / 31.0f;
     }
     glUniform3fv(s_u_toon, 32, toon);
+    // Fog (Choco Mountain's mist, the darkening of a lightning strike, ...): DISP3DCNT bit 7 on, bit 6 alpha only,
+    // bits 8-11 the depth shift; densities 0-127 (127 is all fog).
+    bool fog = (f->disp3dcnt & 0x80) != 0;
+    if (fog) {
+        uint32_t fc = f->fog_color;
+        glUniform4f(s_u_fog_color, (fc & 31) / 31.0f, ((fc >> 5) & 31) / 31.0f, ((fc >> 10) & 31) / 31.0f,
+                    ((fc >> 16) & 31) / 31.0f);
+        glUniform1i(s_u_fog_alpha, (f->disp3dcnt & 0x40) != 0);
+        glUniform1f(s_u_fog_offset, (float) (f->fog_offset & 0x7fff));
+        glUniform1f(s_u_fog_step, (float) (0x400 >> ((f->disp3dcnt >> 8) & 15)));
+        float table[32];
+        for (int i = 0; i < 32; i++) {
+            uint8_t d = f->fog_table[i] & 127;
+            table[i] = d == 127 ? 1.0f : d / 128.0f;
+        }
+        glUniform1fv(s_u_fog_table, 32, table);
+        glUniform1i(s_u_w_buffer, (f->swap_param & 2) != 0);
+    }
+    glUniform1i(s_u_fog_on, 0);
     glBindVertexArray(s_vao);
     glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) ((out - s_verts) * sizeof(Vertex)), s_verts, GL_STREAM_DRAW);
@@ -770,6 +818,7 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
     for (size_t i = 0; i < nb; i++) {
         Batch *b = &s_batches[i];
         if (!b->count) continue;
+        glUniform1i(s_u_fog_on, fog && (b->attr & 0x8000) != 0);
         int vx = b->viewport[0], vy = b->viewport[1];
         int vw = b->viewport[2] - vx + 1, vh = b->viewport[3] - vy + 1;
         // A polygon keeps the shape its projection gives it: a view projected for 4:3 on a wider target takes the

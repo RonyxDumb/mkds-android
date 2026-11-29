@@ -236,6 +236,10 @@ int main(int argc, char **argv) {
     }
     extern int g_wm7_trace __attribute__((weak));
     if (&g_wm7_trace && getenv("MKDS_WMTRACE")) g_wm7_trace = 1;
+    extern int g_port_hit_trace;
+    if (getenv("MKDS_HITTRACE")) g_port_hit_trace = 1;
+    extern int g_port_test_thunder;
+    if (getenv("MKDS_THUNDER")) g_port_test_thunder = atoi(getenv("MKDS_THUNDER"));
     extern int g_port_course;
     if (getenv("MKDS_COURSE")) g_port_course = atoi(getenv("MKDS_COURSE"));
     extern int g_ds_trace __attribute__((weak));
