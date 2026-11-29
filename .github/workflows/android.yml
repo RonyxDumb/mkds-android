@@ -4,7 +4,7 @@ on:
   push:
   workflow_dispatch:
 
-# A tag v* publishes a GitHub release with the phone APK and docs/releases/<tag>.md as its description.
+# A push to main with docs/releases/v<versionName>.md publishes that release (see the Release step).
 permissions:
   contents: write
 
@@ -42,11 +42,16 @@ jobs:
           name: mkds-android-apk
           path: app/build/outputs/apk/*/release/*.apk
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        # On main: when docs/releases/v<versionName>.md exists and that release does not, it is published (the tag
+        # included) with the phone APK, as the latest release.
+        if: github.ref == 'refs/heads/main'
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
+          tag="v$version"
+          [ -f "docs/releases/$tag.md" ] || { echo "no notes for $tag"; exit 0; }
+          if gh release view "$tag" > /dev/null 2>&1; then echo "$tag already released"; exit 0; fi
           cp app/build/outputs/apk/phone/release/app-phone-release.apk "mkds-android-$version.apk"
-          gh release create "$GITHUB_REF_NAME" "mkds-android-$version.apk" \
-            --title "Mario Kart DS Android $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" --latest
+          gh release create "$tag" "mkds-android-$version.apk" --target "$GITHUB_SHA" \
+            --title "Mario Kart DS Android $tag" --notes-file "docs/releases/$tag.md" --latest
         env:
           GH_TOKEN: ${{ github.token }}
