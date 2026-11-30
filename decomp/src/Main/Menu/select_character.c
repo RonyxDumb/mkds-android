@@ -1216,6 +1216,13 @@ int AdvanceSelectCharacter(void) {
                 selectCharacterReload = gSelectCharacter;
                 switch (selectCharacterReload->mMode) {
                     case SELECT_CHARACTER_MODE_NO_CONNECTION:
+#ifdef PLATFORM_PORT
+                        {
+                            extern void port_log(const char *fmt, ...);
+                            port_log("select character: character %d, kart %d", (int) selectCharacterReload->mCharacterIndex,
+                                     (int) gSelectCharacter->mKartIndex);
+                        }
+#endif
                         GetRaceSetupCopy()->mEntries[gSelectCharacter->mEntryIndex].mCharacterIndex =
                             selectCharacterReload->mCharacterIndex;
                         GetRaceSetupCopy()->mEntries[gSelectCharacter->mEntryIndex].mKartIndex =

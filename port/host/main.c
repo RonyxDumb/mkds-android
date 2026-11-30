@@ -249,7 +249,7 @@ int main(int argc, char **argv) {
     extern int g_ds_trace __attribute__((weak));
     if (&g_ds_trace && getenv("MKDS_DSTRACE")) g_ds_trace = 1;
     // MKDS_ONE: as the phone app, one screen (the game told through its options, see port_option).
-    guest_set_language(lang | (getenv("MKDS_ONE") ? 0x200 : 0));
+    guest_set_language(lang | (getenv("MKDS_ONE") ? 0x200 : 0) | (getenv("MKDS_UNLOCK") ? 0x100 : 0)); // tests: one screen, unlock all
     mkdir(s_out, 0755);
 #ifdef PORT_IPC
     // Two processes, as on arm64 Android: mkds_server (next to this program) runs the game in real time.
