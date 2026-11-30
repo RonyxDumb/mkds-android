@@ -30,12 +30,19 @@ final class LanguageScreen {
     private int mSelected;
     private boolean mDone;
     private String mUpdateText, mUpdateUrl;
+    private final String mVersion;
 
     LanguageScreen(Activity activity, String[] names, int selected, Chosen chosen) {
         mActivity = activity;
         mNames = names;
         mChosen = chosen;
         mSelected = Math.max(0, Math.min(selected, names.length - 1));
+        String version = null;
+        try {
+            version = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+        }
+        mVersion = version;
         mView = new Screen();
         mView.setFocusable(true);
         mView.setFocusableInTouchMode(true);
@@ -144,6 +151,17 @@ final class LanguageScreen {
                 float y = y0 + i * (barH + gap);
                 mBars[i].set(x0, y, x0 + barW, y + barH);
                 drawBar(c, mBars[i], mNames[i], i == mSelected, barH);
+            }
+
+            // The app's version (issue #37), in a lower corner (above the update notice when it shows).
+            if (mVersion != null) {
+                mPaint.setColor(0xc010205a);
+                mPaint.setTypeface(mBarFace);
+                mPaint.setTextSize(u * 0.36f);
+                mPaint.setTextAlign(Paint.Align.RIGHT);
+                float vy = mUpdateText != null ? h - u * 1.3f : h - u * 0.35f;
+                c.drawText("v" + mVersion, w - u * 0.4f, vy, mPaint);
+                mPaint.setTextAlign(Paint.Align.LEFT);
             }
 
             // Update notice.
