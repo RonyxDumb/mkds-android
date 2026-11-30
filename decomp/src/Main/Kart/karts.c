@@ -1435,6 +1435,10 @@ s16 *ComputeKartMenuParams(s32 kartIndex, s32 characterIndex) {
 
 // Asks for a new character in the menu view; -1 clears it at once.
 void RequestKartModelMenuCharacter(s32 characterIndex) {
+#ifdef PLATFORM_PORT
+    // Shy Guy (issue #41): the menus' model archive has no model of him; the preview stays empty.
+    if (characterIndex == CHARACTER_HEYHO) characterIndex = KART_MODEL_MENU_NONE;
+#endif
     KartModelMenuData *menu = gKartModelMenu;
     KartModelMenuView *view = &menu->mView;
     KartModelMenuFiles *files = &menu->mFiles[menu->mLoadSlotIndex];
@@ -1456,6 +1460,9 @@ void RequestKartModelMenuCharacter(s32 characterIndex) {
 }
 
 void RequestKartModelMenuKart(s32 kartIndex) {
+#ifdef PLATFORM_PORT
+    if (kartIndex == KART_INDEX_HEYHO) kartIndex = KART_MODEL_MENU_NONE; // as above
+#endif
     KartModelMenuData *menu = gKartModelMenu;
     KartModelMenuView *view = &menu->mView;
     KartModelMenuFiles *files = &menu->mFiles[menu->mLoadSlotIndex];

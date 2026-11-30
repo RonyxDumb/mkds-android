@@ -58,6 +58,95 @@
 
 SelectCharacter *gSelectCharacter;
 
+#ifdef PLATFORM_PORT
+// Shy Guy, the character of DS Download Play, as a 13th character to choose (issue #41): with every character
+// unlocked the screen gets a 13th place, built from the 12th one (a cell of its own in free OBJ memory, palette 12, its
+// layout entries and touch rectangle).
+#define SELECT_CHARACTER_ROW_SLOTS 13
+#define SHY_GUY_FACE_CELL 17
+#define SHY_GUY_FACE_TILE 448
+static const SelectCharacterRowPosition sSelectCharacterPositions13Rows[13] = {
+    {0x27, 0x1d}, {0x63, 0x1d}, {0x9f, 0x1d}, {0xdb, 0x1d}, {0x24, 0x51}, {0x52, 0x51}, {0x80, 0x51},
+    {0xae, 0x51}, {0xdc, 0x51}, {0x27, 0x85}, {0x63, 0x85}, {0x9f, 0x85}, {0xdb, 0x85}};
+
+// Shy Guy can be chosen on this console alone (not with other consoles: they could not show him).
+static BOOL PortShyGuyChoosable(void) {
+    s32 mode = GetRaceSetupCopy()->mMode;
+    return gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT && gSelectCharacter->mMode == SELECT_CHARACTER_MODE_NO_CONNECTION &&
+           (mode == MODE_GRAND_PRIX || mode == MODE_TIME_ATTACK || mode == MODE_VS || mode == MODE_BATTLE);
+}
+
+// The 13th place: three layout entries (38 its bracket, 39 its face, 40 its offset shadow), one touch rectangle (12),
+// and a face cell of its own.
+static void PortAddThirteenthPlace(void *heap, CellFileSet *parts) {
+    NNSG2dCellDataBank *bank = parts->mCells;
+    u32 stride = (bank->mCellBankAttr & 1) ? 16 : 8;
+    u32 cellCount = bank->mNumCells;
+    if (cellCount != SHY_GUY_FACE_CELL || parts->mCellLayout->mCount != 38 || RectTableGetCount(parts->mRects) != 12) {
+        return; // not the expected files (a mod): no 13th place
+    }
+    NNSG2dCellDataBank *newBank = HeapAlloc(heap, sizeof(*newBank));
+    *newBank = *bank;
+    u8 *cells = HeapAlloc(heap, (cellCount + 1) * stride);
+    MI_CpuCopy8((const void *) bank->mPCellDataArrayHead, cells, cellCount * stride);
+    NNSG2dCellDataWithBR *face = (NNSG2dCellDataWithBR *) (cells + cellCount * stride);
+    MI_CpuCopy8(cells + 11 * stride, face, stride);
+    NNSG2dCellOAMAttrData *oam = HeapAlloc(heap, sizeof(*oam) * face->mNumOAMAttrs);
+    MI_CpuCopy8(face->mPOamAttrArray, oam, sizeof(*oam) * face->mNumOAMAttrs);
+    oam[0].mAttr2 = (u16) ((oam[0].mAttr2 & ~0xf3ffu) | SHY_GUY_FACE_TILE | (12u << 12));
+    face->mPOamAttrArray = oam;
+    newBank->mNumCells = (u16) (cellCount + 1);
+    newBank->mPCellDataArrayHead = (u32) cells;
+    parts->mCells = newBank;
+
+    LayoutEntryTable *layout = parts->mCellLayout;
+    LayoutEntryTable *newLayout = HeapAlloc(heap, sizeof(*layout) + (layout->mCount + 3) * 8);
+    MI_CpuCopy8(layout, newLayout, sizeof(*layout) + layout->mCount * 8);
+    CellLayoutEntry *entries = (CellLayoutEntry *) (newLayout + 1);
+    entries[38] = entries[23];
+    entries[39] = entries[37];
+    entries[39].mCellIndex = SHY_GUY_FACE_CELL;
+    entries[40] = entries[11];
+    newLayout->mCount = (u16) (layout->mCount + 3);
+    parts->mCellLayout = newLayout;
+
+    LayoutEntryTable *rects = parts->mRects;
+    LayoutEntryTable *newRects = HeapAlloc(heap, sizeof(*rects) + 13 * sizeof(RectTableEntry));
+    MI_CpuCopy8(rects, newRects, sizeof(*rects) + 12 * sizeof(RectTableEntry));
+    ((RectTableEntry *) (newRects + 1))[12] = ((RectTableEntry *) (newRects + 1))[11];
+    newRects->mCount = 13;
+    parts->mRects = newRects;
+}
+
+// The rows to move to on each key with 13 places (4, 5 and 4 in three rows): the nearest place that way.
+static void SetSelectCharacterKeyTargets13Rows(void) {
+    const SelectCharacterRowPosition *pos = sSelectCharacterPositions13Rows;
+    s32 from = gSelectCharacter->mTableIndex;
+    for (s32 key = 0; key < 4; key++) { // up, down, right, left
+        s32 best = -1, bestScore = 0x7fffffff;
+        for (s32 to = 0; to < 13; to++) {
+            s32 dx = pos[to].mEntryX - pos[from].mEntryX, dy = pos[to].mEntryY - pos[from].mEntryY;
+            s32 along, across;
+            switch (key) {
+                case 0: along = -dy; across = dx; break;
+                case 1: along = dy; across = dx; break;
+                case 2: along = dx; across = dy; break;
+                default: along = -dx; across = dy; break;
+            }
+            if (along <= 0 || (key >= 2 && across != 0)) continue; // left and right: the same row
+            s32 score = along + 2 * (across < 0 ? -across : across);
+            if (score < bestScore) {
+                bestScore = score;
+                best = to;
+            }
+        }
+        gSelectCharacter->mTableIndexByKey[key] = (s16) best;
+    }
+}
+#else
+#define SELECT_CHARACTER_ROW_SLOTS 12
+#endif
+
 void SetSelectCharacterKeyTargets8Rows(void) {
     SelectCharacter *selectCharacter;
 
@@ -494,7 +583,7 @@ void SetSelectCharacterBracketsResting(void) {
         sParts->mCellTable[24].mVisible = 0;
         sParts->mCellTable[25].mVisible = 1;
         tableRow = gSelectCharacterRowCellIndices;
-        for (rowIndex = 0; rowIndex < 12; rowIndex++) {
+        for (rowIndex = 0; rowIndex < SELECT_CHARACTER_ROW_SLOTS; rowIndex++) {
             sParts->mCellTable[tableRow->mCharacterCellIndex].mOffsetX = 0;
             sParts->mCellTable[tableRow->mCharacterCellIndex].mOffsetY = 0;
             tableRow++;
@@ -531,6 +620,15 @@ void QueueSelectCharacterNameChars(void) {
     CellFileSet *nameParts;
 
     selectCharacter = gSelectCharacter;
+#ifdef PLATFORM_PORT
+    if (selectCharacter->mUsePlayerEntryList == FALSE) {
+        // Shy Guy has no name in the Grand Prix name strip: the strip is hidden while he is highlighted.
+        BOOL named = selectCharacter->mRows[selectCharacter->mTableIndex].mNameLayoutEntryIndex >= 0;
+        selectCharacter->mGpMParts.mCellTable[1].mVisible = named;
+        selectCharacter->mGpMParts.mCellTable[2].mVisible = named;
+        if (!named) return;
+    }
+#endif
     if (selectCharacter->mUsePlayerEntryList == FALSE) {
         nameParts = &selectCharacter->mGpNameMParts;
         QueueCellChars(selectCharacter->mRows[selectCharacter->mTableIndex].mNameLayoutEntryIndex,
@@ -601,6 +699,11 @@ void SetupSelectCharacterRow(s32 previousTableIndex) {
         case 12:
             SetSelectCharacterKeyTargets12Rows();
             break;
+#ifdef PLATFORM_PORT
+        case 13:
+            SetSelectCharacterKeyTargets13Rows();
+            break;
+#endif
     }
     RefreshSelectCharacterRowCells();
     QueueSelectCharacterNameChars();
@@ -657,7 +760,11 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
 
     heap = CreateFrmHeapFromMaxFree(parentHeap);
     gSelectCharacter = HeapAlloc(heap, sizeof(*gSelectCharacter));
+#ifdef PLATFORM_PORT
+    MemFillWordsByBlock_inline(gSelectCharacter, sizeof(*gSelectCharacter));
+#else
     MemFillWordsByBlock_inline(gSelectCharacter, 0x12c);
+#endif
     gSelectCharacter->mHeap = heap;
     gSelectCharacter->mMode = mode;
     switch (GetRaceSetupCopy()->mEntryTransition) {
@@ -747,9 +854,15 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
         LocateCellFileSet(sParts, "select_character_s.nce.ncgr", "select_character_s.nce.ncer",
                           "select_character_s_o.NCLR", "select_character_s.bncl", NULL, "select_character_s.bnbl",
                           FindFileInLoadedArchives);
+#ifdef PLATFORM_PORT
+        if (PortShyGuyChoosable()) PortAddThirteenthPlace(gSelectCharacter->mHeap, sParts);
+#endif
         SetupCellFileSet(SCREEN_SIDE_SUB, gSelectCharacter->mHeap, sParts);
         sParts->mCellTable[24].mVisible = 0;
-        for (rowIndex = 0; rowIndex < 12; rowIndex++) {
+        for (rowIndex = 0; rowIndex < SELECT_CHARACTER_ROW_SLOTS; rowIndex++) {
+#ifdef PLATFORM_PORT
+            if (rowIndex == 12 && sParts->mCellLayout->mCount < 41) break;
+#endif
             sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mOffsetCellIndex].mUseMatrix = 1;
             sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mCharacterCellIndex].mUseMatrix =
                 sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mOffsetCellIndex].mUseMatrix;
@@ -793,7 +906,15 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
         rowIndex++;
         gSelectCharacter->mTableRowCount++;
     }
-    for (; rowIndex < 12; rowIndex++) {
+#ifdef PLATFORM_PORT
+    if (PortShyGuyChoosable() && (gSelectCharacter->mTableRowCount < 12 || gSelectCharacter->mSParts.mCellLayout->mCount >= 41)) {
+        gSelectCharacter->mRows[rowIndex].mCharacterIndex = CHARACTER_HEYHO;
+        gSelectCharacter->mRows[rowIndex].mNameLayoutEntryIndex = -1; // the Grand Prix name strip has no Shy Guy
+        rowIndex++;
+        gSelectCharacter->mTableRowCount++;
+    }
+#endif
+    for (; rowIndex < SELECT_CHARACTER_ROW_SLOTS; rowIndex++) {
         gSelectCharacter->mRows[rowIndex].mCharacterIndex = -1;
     }
     for (tableIndex = 0; tableIndex < gSelectCharacter->mTableRowCount; tableIndex++) {
@@ -845,7 +966,21 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
             case 12:
                 SetSelectCharacterKeyTargets12Rows();
                 break;
+#ifdef PLATFORM_PORT
+            case 13:
+                positions = sSelectCharacterPositions13Rows;
+                SetSelectCharacterKeyTargets13Rows();
+                break;
+#endif
         }
+#ifdef PLATFORM_PORT
+        if (positions == NULL && sParts->mCellLayout->mCount >= 41) { // 12 rows: the 13th place hidden
+            sParts->mCellTable[gSelectCharacterRowCellIndices[12].mBracketCellIndex].mVisible = 0;
+            sParts->mCellTable[gSelectCharacterRowCellIndices[12].mCharacterCellIndex].mVisible = 0;
+            sParts->mCellTable[gSelectCharacterRowCellIndices[12].mOffsetCellIndex].mVisible = 0;
+            RectTableSetEntryXY(gSelectCharacterRowCellIndices[12].mRectEntryId, 0x400, 0x400, sParts->mRects);
+        }
+#endif
         if (positions != NULL) {
             for (rowIndex = 0; rowIndex < gSelectCharacter->mTableRowCount; rowIndex++) {
                 SetCellLayoutEntryXY(gSelectCharacterRowCellIndices[rowIndex].mBracketCellIndex,
@@ -858,7 +993,10 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
                                      (s16) (positions[rowIndex].mEntryX + 3), (s16) (positions[rowIndex].mEntryY + 3),
                                      sParts->mCellLayout);
             }
-            for (; rowIndex < 12; rowIndex++) {
+            for (; rowIndex < SELECT_CHARACTER_ROW_SLOTS; rowIndex++) {
+#ifdef PLATFORM_PORT
+                if (rowIndex == 12 && sParts->mCellLayout->mCount < 41) break;
+#endif
                 sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mBracketCellIndex].mVisible = 0;
                 sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mCharacterCellIndex].mVisible = 0;
                 sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mOffsetCellIndex].mVisible = 0;
@@ -1290,10 +1428,14 @@ void SetupInterpolation(Interpolation *interpolation, s32 state, s32 counterLimi
 
 #pragma thumb off
 
-const SelectCharacterRowCellIndices gSelectCharacterRowCellIndices[12] = {
+const SelectCharacterRowCellIndices gSelectCharacterRowCellIndices[SELECT_CHARACTER_ROW_SLOTS] = {
     {0xc, 0x1a, 0, 0},  {0xd, 0x1b, 1, 1},  {0xe, 0x1c, 2, 2},      {0xf, 0x1d, 3, 3},
     {0x10, 0x1e, 4, 4}, {0x11, 0x1f, 5, 5}, {0x12, 0x20, 6, 6},     {0x13, 0x21, 7, 7},
-    {0x14, 0x22, 8, 8}, {0x15, 0x23, 9, 9}, {0x16, 0x24, 0xa, 0xa}, {0x17, 0x25, 0xb, 0xb}};
+    {0x14, 0x22, 8, 8}, {0x15, 0x23, 9, 9}, {0x16, 0x24, 0xa, 0xa}, {0x17, 0x25, 0xb, 0xb},
+#ifdef PLATFORM_PORT
+    {0x26, 0x27, 0x28, 0xc}, // the 13th place (PortAddThirteenthPlace)
+#endif
+};
 const SelectCharacterRow gSelectCharacterRows[12] = {{0, 0}, {7, 1}, {4, 2}, {6, 3}, {2, 4},     {1, 5},
                                                      {5, 6}, {3, 7}, {9, 8}, {8, 9}, {0xa, 0xa}, {0xb, 0xb}};
 const SelectCharacterRowPosition gSelectCharacterPositions11Rows[11] = {

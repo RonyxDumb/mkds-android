@@ -235,7 +235,11 @@ typedef struct SelectCharacter {
     // Row to move to on up, down, right and left; 0xffff means stay on the row.
     /* 84 */ s16 mTableIndexByKey[4];
     /* 08c */ s32 mResult;
+#ifdef PLATFORM_PORT
+    SelectCharacterRow mRows[13]; // a 13th: Shy Guy (select_character.c)
+#else
     /* 090 */ SelectCharacterRow mRows[12];
+#endif
     /* 0f0 */ s32 mCharacterIndex;
     /* 0f4 */ s32 mKartIndex;
     /* f8 */ Interpolation mInterpolations[3];
