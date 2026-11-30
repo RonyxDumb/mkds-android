@@ -84,6 +84,9 @@ final class OptionsScreen {
 
     static boolean unlockAll(android.content.Context c) { return prefs(c).getBoolean("unlock_all", false); }
 
+    /** The language screen at each start (else the game starts at once in the chosen language, issue #40). */
+    static boolean askLanguage(android.content.Context c) { return prefs(c).getBoolean("ask_language", true); }
+
     /** Outside races: 0 no game buttons (the menus are touched), 1 L and R only, 2 every button and the stick. */
     static int menuButtons(android.content.Context c) { return prefs(c).getInt("menu_buttons", 0); }
 
@@ -382,6 +385,22 @@ final class OptionsScreen {
                         .show();
             }
         });
+        LinearLayout lang = group("Language");
+        // The game's languages (Europe): the IDs the game uses (1 English .. 5 Spanish).
+        String[] names = {"EN", "FR", "DE", "IT", "ES"};
+        int current = prefs(mActivity).getInt("language", MainActivity.gameLanguage());
+        segmented(lang, "Game language", names, Math.max(0, Math.min(4, current - 1)), i -> {
+            if (prefs(mActivity).getInt("language", MainActivity.gameLanguage()) == i + 1) return;
+            prefs(mActivity).edit().putInt("language", i + 1).apply();
+            new android.app.AlertDialog.Builder(mActivity)
+                    .setTitle("Game language")
+                    .setMessage("The game restarts in the new language (progress is saved).")
+                    .setPositiveButton("Restart now", (d, w) -> mHost.restartGame())
+                    .setNegativeButton("Later", null)
+                    .show();
+        });
+        toggle(lang, "Ask at start", "Show the language screen each time the game starts", askLanguage(mActivity),
+                v -> put("ask_language", v));
         LinearLayout s = group("Save file");
         action(s, "Export save file", "Keep a copy anywhere", mHost::exportSave);
         action(s, "Import save file", "From an export, a DS or an emulator", mHost::importSave);

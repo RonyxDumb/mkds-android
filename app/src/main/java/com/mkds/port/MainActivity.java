@@ -234,6 +234,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
         android.content.SharedPreferences prefs = getSharedPreferences("mkds", MODE_PRIVATE);
         int last = prefs.getInt("language", gameLanguage());
+        if (!OptionsScreen.askLanguage(this)) {
+            // Straight into the game (issue #40): the language chosen in the options, or the phone's.
+            mLanguage = LANGUAGE_IDS[indexOfLanguage(last)];
+            UpdateCheck.whenAvailable(this, (version, url) -> runOnUiThread(() -> android.widget.Toast.makeText(this,
+                    "New version " + version + " available on GitHub", android.widget.Toast.LENGTH_LONG).show()));
+            startGame();
+            return;
+        }
         mLanguageScreen = new LanguageScreen(this, LANGUAGE_NAMES, indexOfLanguage(last), index -> {
             mLanguage = LANGUAGE_IDS[index];
             prefs.edit().putInt("language", mLanguage).apply();
@@ -584,7 +592,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     // The phone's language among the game's (English otherwise).
-    private static int gameLanguage() {
+    static int gameLanguage() {
         switch (java.util.Locale.getDefault().getLanguage()) {
             case "fr": return 2;
             case "de": return 3;

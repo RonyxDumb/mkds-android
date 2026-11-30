@@ -146,7 +146,7 @@ static bool gl_frame(const FrameSnapshot *f, const char *path) {
     }
     if (getenv("MKDS_DROPCAP") && f->number % 3 == 0) ((FrameSnapshot *) f)->io[0x67] &= 0x7f; // tests: as on phones
     present_set_wide(g_host_aspect);
-    present_update(f, GL_SCALE);
+    present_update(f, getenv("MKDS_SCALE") ? atoi(getenv("MKDS_SCALE")) : GL_SCALE); // tests: the 3D resolution
     if (!path) return true; // the frame taken, not drawn
     int layout[8] = {0, 0, W, H / 2, 0, H / 2, W, H / 2};
     static int one = -1;
