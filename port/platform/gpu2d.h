@@ -57,6 +57,8 @@ bool gpu2d_engine_a_on_top(const FrameSnapshot *f);
 #define GPU2D_EMPTY 0x00ff00ffu
 void gpu2d_render_part(const FrameSnapshot *f, bool engine_a, unsigned keep, uint32_t *out, uint32_t *below,
                        int margin);
+// A hash of an engine's background VRAM (to tell whether a picture drawn from it is still the same).
+uint64_t gpu2d_bg_vram_hash(const FrameSnapshot *f, bool engine_a);
 // The 2D background layer behind the others (the 3D layer left out): BG number, -1 none.
 int gpu2d_back_layer_2d(const FrameSnapshot *f, bool engine_a);
 // The layers that are on: bits 0-3 BG0-3, bit 4 OBJ.

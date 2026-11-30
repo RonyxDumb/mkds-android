@@ -238,6 +238,8 @@ int main(int argc, char **argv) {
     if (&g_wm7_trace && getenv("MKDS_WMTRACE")) g_wm7_trace = 1;
     extern int g_port_hit_trace;
     if (getenv("MKDS_HITTRACE")) g_port_hit_trace = 1;
+    extern int g_present_prof;
+    if (getenv("MKDS_PROF")) g_present_prof = 1;
     extern void gl3d_set_texture_filter(int mode) __attribute__((weak));
     if (gl3d_set_texture_filter && getenv("MKDS_TEXFILTER")) gl3d_set_texture_filter(atoi(getenv("MKDS_TEXFILTER")));
     extern int g_port_test_thunder;

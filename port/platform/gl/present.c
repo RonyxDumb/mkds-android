@@ -19,6 +19,7 @@
 
 #include <GLES3/gl3.h>
 #include <string.h>
+#include <time.h>
 
 static const char *VS = "#version 300 es\n"
                         "layout(location = 0) in vec2 pos;\n"
@@ -125,7 +126,11 @@ static GLuint make_texture(void) {
 }
 
 // Uploads a 192-line picture `width` wide (widescreen 2D), reallocating the texture when the width changes.
+static double prof_now(void);
+int g_present_prof;
+static double s_prof[4];
 static void upload(GLuint tex, const uint32_t *pixels, int width) {
+    double pt = g_present_prof ? prof_now() : 0;
     static GLuint names[32];
     static int widths[32];
     int i = 0;
@@ -138,6 +143,7 @@ static void upload(GLuint tex, const uint32_t *pixels, int width) {
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, 192, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     }
+    if (g_present_prof) s_prof[2] += prof_now() - pt;
 }
 
 static void draw_quad_uvv(float x, float y, float w, float h, int surface_w, int surface_h, float u0, float u1,
@@ -220,6 +226,7 @@ static bool s_one;           // the last layout asked for one screen
 static bool s_stretch;       // present_draw_screens fills the rectangles (no fitting)
 static int s_one_kind;       // 0 race, 1 menus
 static bool s_one_hud;     // races: the touch screen is shown
+static bool s_one_map_valid; // s_one_tex[ONE_MAP] holds the map drawn from the current registers
 static bool s_one_hud_map; // as the map (else as a panel to touch: the results after the goal)
 static float s_one_touch[4]; // the touch screen's part, surface pixels (x, y, w, h)
 
@@ -236,30 +243,50 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
         const uint8_t *io = f->io + (eng ? 0 : 0x1000);
         uint32_t dc = (uint32_t) io[0] | io[1] << 8 | io[2] << 16 | (uint32_t) io[3] << 24;
         s_one_hud = !s_alt && f->scene == 2 && ((dc >> 16) & 3) == 1 && !(dc & 0x80) && !(eng && (dc & 8));
-        if (!s_one_hud) return;
+        if (!s_one_hud) {
+            s_one_map_valid = false;
+            return;
+        }
         // The map is a bitmap (BG mode 5); after the goal the touch screen shows the results and their menu instead:
         // without its background, to be touched.
         s_one_hud_map = (dc & 7) == 5;
         if (!s_one_hud_map) {
+            s_one_map_valid = false;
             int b = gpu2d_back_layer_2d(f, eng);
             gpu2d_render_part(f, eng, GPU2D_KEEP_ALL & ~GPU2D_KEEP_BD & ~(b >= 0 ? GPU2D_KEEP_BG(b) : 0), buf, NULL,
                               0);
             upload(s_one_tex[ONE_HUD], buf, 256);
             return;
         }
-        gpu2d_render_part(f, eng, GPU2D_KEEP_BG(0) | GPU2D_KEEP_BG(1) | GPU2D_KEEP_BG(2) | GPU2D_KEEP_BG(3) |
-                                      GPU2D_KEEP_BD, buf, NULL, 0);
-        // No map yet (black: the battle intros): nothing is shown.
-        int lit = 0;
-        for (int i = 0; i < 256 * 192; i += 97) {
-            uint32_t c = buf[i];
-            lit += (c & 0xff) + ((c >> 8) & 0xff) + ((c >> 16) & 0xff) > 90;
+        // The map's picture changes less often than the sprites on it (the karts): drawn again only when the engine's
+        // registers, palette or background VRAM change.
+        static uint8_t last_io[0x70], last_pal[0x200]; // up to the master brightness (0x6c)
+        static bool last_lit;
+        const uint8_t *pal = f->palette + (eng ? 0 : 0x400);
+        static uint64_t last_hash;
+        uint64_t hash = gpu2d_bg_vram_hash(f, eng);
+        bool same = s_one_map_valid && hash == last_hash &&
+                    !memcmp(last_io, io, sizeof(last_io)) && !memcmp(last_pal, pal, sizeof(last_pal));
+        if (!same) {
+            gpu2d_render_part(f, eng, GPU2D_KEEP_BG(0) | GPU2D_KEEP_BG(1) | GPU2D_KEEP_BG(2) | GPU2D_KEEP_BG(3) |
+                                          GPU2D_KEEP_BD, buf, NULL, 0);
+            // No map yet (black: the battle intros): nothing is shown.
+            int lit = 0;
+            for (int i = 0; i < 256 * 192; i += 97) {
+                uint32_t c = buf[i];
+                lit += (c & 0xff) + ((c >> 8) & 0xff) + ((c >> 16) & 0xff) > 90;
+            }
+            last_lit = lit >= 256 * 192 / 97 / 20;
+            memcpy(last_io, io, sizeof(last_io));
+            last_hash = hash;
+            memcpy(last_pal, pal, sizeof(last_pal));
+            s_one_map_valid = true;
+            if (last_lit) upload(s_one_tex[ONE_MAP], buf, 256);
         }
-        if (lit < 256 * 192 / 97 / 20) {
+        if (!last_lit) {
             s_one_hud = false;
             return;
         }
-        upload(s_one_tex[ONE_MAP], buf, 256);
         gpu2d_render_part(f, eng, GPU2D_KEEP_OBJ, buf, NULL, 0);
         upload(s_one_tex[ONE_HUD], buf, 256);
         return;
@@ -301,7 +328,32 @@ void present_init(void) {
     gl3d_init();
 }
 
+// Tests (MKDS_PROF): the CPU time of the 2D work per frame, printed every 300 frames.
+static int s_prof_n;
+static double prof_now(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
+}
+static void present_update_impl(const FrameSnapshot *f, int scale);
 void present_update(const FrameSnapshot *f, int scale) {
+    double t0 = g_present_prof ? prof_now() : 0;
+    present_update_impl(f, scale);
+    if (!g_present_prof) return;
+    s_prof[0] += prof_now() - t0;
+    if (++s_prof_n == 300) {
+        extern double g_gpu2d_prof[4];
+        port_log("prof: present_update %.2f ms (one_update %.2f; bg %.2f, obj %.2f, line %.2f, upload %.2f) per frame",
+                 s_prof[0] / 300, s_prof[1] / 300, g_gpu2d_prof[0] / 300, g_gpu2d_prof[1] / 300,
+                 g_gpu2d_prof[2] / 300, s_prof[2] / 300);
+        memset(g_gpu2d_prof, 0, sizeof(double) * 4);
+        memset(s_prof, 0, sizeof(s_prof));
+        s_prof_n = 0;
+    }
+}
+
+static void one_update_timed(const FrameSnapshot *f, bool race, int canvas_w);
+static void present_update_impl(const FrameSnapshot *f, int scale) {
     static uint32_t buf_a[GPU2D_MAX_W * 192], buf_b[GPU2D_MAX_W * 192], buf_below[GPU2D_MAX_W * 192],
         layer3d[256 * 192];
     s_shown.a_on_top = gpu2d_engine_a_on_top(f);
@@ -380,7 +432,7 @@ void present_update(const FrameSnapshot *f, int scale) {
         s_shown.scale = scale;
         s_shown.snap = f;
         s_last_number = f->number;
-        if (s_one) one_update(f, true, top_w);
+        if (s_one) one_update_timed(f, true, top_w);
         return;
     }
     if (capture) {
@@ -396,10 +448,14 @@ void present_update(const FrameSnapshot *f, int scale) {
         upload(s_tex_plain[1], buf_b, 256);
     } else {
         s_shown.software = false;
-        gpu2d_render_split(f, buf_a, buf_below, buf_b, s_shown.a_on_top ? margin : 0, s_shown.a_on_top ? 0 : margin);
+        // One screen in a race: engine B (the touch screen) is not shown as a screen, one_update draws what it needs
+        // of it.
+        bool skip_b = s_one && f->scene == 2;
+        gpu2d_render_split(f, buf_a, buf_below, skip_b ? NULL : buf_b, s_shown.a_on_top ? margin : 0,
+                           s_shown.a_on_top ? 0 : margin);
         upload(s_tex_above, buf_a, width_a);
         upload(s_tex_below, buf_below, width_a);
-        upload(s_tex_plain[1], buf_b, width_b); // engine B
+        if (!skip_b) upload(s_tex_plain[1], buf_b, width_b); // engine B
         s_shown.bright = (uint16_t) (f->io[0x6c] | f->io[0x6d] << 8);
         uint16_t bd = (uint16_t) (f->palette[0] | f->palette[1] << 8);
         s_shown.backdrop[0] = (bd & 31) / 31.0f;
@@ -415,7 +471,13 @@ void present_update(const FrameSnapshot *f, int scale) {
     s_shown.scale = scale;
     s_shown.snap = f;
     s_last_number = f->number;
-    if (s_one) one_update(f, s_shown.race || s_alt, top_w);
+    if (s_one) one_update_timed(f, s_shown.race || s_alt, top_w);
+}
+
+static void one_update_timed(const FrameSnapshot *f, bool race, int canvas_w) {
+    double t0 = g_present_prof ? prof_now() : 0;
+    one_update(f, race, canvas_w);
+    if (g_present_prof) s_prof[1] += prof_now() - t0;
 }
 
 // The largest rectangle of the given aspect ratio centred in r.

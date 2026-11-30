@@ -159,6 +159,7 @@ typedef struct Line { // indexed by DS x + margin
     uint8_t obj_prio[GPU2D_MAX_W]; // 4 = none
     uint8_t obj_alpha[GPU2D_MAX_W]; // 0xff normal, 0xfe semi-transparent, 0..15 bitmap alpha
     uint8_t obj_window[GPU2D_MAX_W];
+    uint8_t obj_prios; // bit p: a sprite pixel of priority p is on this line
 } Line;
 
 // Columns a background layer covers: the whole width for the extended layer, the DS screen otherwise.
@@ -475,6 +476,7 @@ static void draw_objs(const Engine *e, int y, Line *line) {
                 line->obj[lx] = (color & 0x7fff) | 0x8000;
                 line->obj_prio[lx] = (uint8_t) prio;
                 line->obj_alpha[lx] = alpha;
+                line->obj_prios |= (uint8_t) (1u << prio);
             }
         }
     }
@@ -553,12 +555,25 @@ static void windows(const Engine *e, int y, const Line *line, uint8_t *mask) {
 // above the 3D layer (alpha = its opacity over what is below), `below` what lies under it (alpha 0: the 3D pixel
 // replaces it; 255: it is a blend target, translucent 3D mixes with it; 1..254: also the weight of an opaque 3D pixel
 // in an alpha blend).
+#include <time.h>
+// Tests (MKDS_PROF, gl/present.c): where the 2D time goes.
+extern int g_present_prof;
+double g_gpu2d_prof[4];
+static inline double prof_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
+}
 static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, uint32_t *out, uint32_t *below) {
+    double pt0 = g_present_prof ? prof_ms() : 0, pt1 = 0, pt2 = 0;
     Line line;
-    memset(line.bg, 0, sizeof(line.bg));
-    memset(line.obj, 0, sizeof(line.obj));
-    memset(line.obj_prio, 4, sizeof(line.obj_prio));
-    memset(line.obj_window, 0, sizeof(line.obj_window));
+    // Only the columns of this line (256 + 2 * margin), not the whole buffers.
+    size_t cols = (size_t) (256 + 2 * e->margin);
+    for (int bg = 0; bg < 4; bg++) memset(line.bg[bg], 0, cols * sizeof(uint16_t));
+    memset(line.obj, 0, cols * sizeof(uint16_t));
+    memset(line.obj_prio, 4, cols);
+    memset(line.obj_window, 0, cols);
+    line.obj_prios = 0;
     uint32_t mode = e->dispcnt & 7;
     bool bg0_3d = e->is_a && (e->dispcnt & 8);
     for (int bg = 0; bg < 4; bg++) {
@@ -568,8 +583,14 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
         draw_bg_line(e, bg, y, line.bg[bg]);
     }
     (void) mode;
+    if (g_present_prof) pt1 = prof_ms();
     if ((e->dispcnt & 0x1000) && (e->keep & GPU2D_KEEP_OBJ)) {
         draw_objs(e, y, &line);
+    }
+    if (g_present_prof) {
+        pt2 = prof_ms();
+        g_gpu2d_prof[0] += pt1 - pt0;
+        g_gpu2d_prof[1] += pt2 - pt1;
     }
     uint8_t mask[GPU2D_MAX_W];
     windows(e, y, &line, mask);
@@ -590,19 +611,39 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
         prio[0] = io16(e, 0x08) & 3;
     }
 
+    // The layers from front to back, as their priorities order them (sprites first at equal priority): the same
+    // for the whole line. Each entry: the layer (0-3, LAYER_OBJ) and, for sprites, the priority they need.
+    uint8_t order[20], order_prio[20];
+    int norder = 0;
+    for (uint32_t p = 0; p < 4; p++) {
+        if (line.obj_prios & (1u << p)) {
+            order[norder] = LAYER_OBJ;
+            order_prio[norder++] = (uint8_t) p;
+        }
+        for (int bg = 0; bg < 4; bg++) {
+            if (prio[bg] != p || !(e->dispcnt & (0x100u << bg))) continue;
+            order[norder] = (uint8_t) bg;
+            order_prio[norder++] = (uint8_t) p;
+        }
+    }
+
     if (layer3d == GPU2D_SPLIT && bg0_3d) {
         for (int x = 0; x < width; x++) {
             // The three topmost layers, with the 3D layer always present.
             int top[3] = {LAYER_BD, LAYER_BD, LAYER_BD};
             uint32_t color[3] = {backdrop, backdrop, backdrop};
             int found = 0;
-            for (uint32_t p = 0; p < 4 && found < 3; p++) {
-                if (line.obj_prio[x] == p && (mask[x] & 0x10) && (line.obj[x] & 0x8000)) {
-                    top[found] = LAYER_OBJ;
-                    color[found++] = rgb555_to_888(line.obj[x]);
+            for (int k = 0; k < norder && found < 3; k++) {
+                int bg = order[k];
+                if (bg == LAYER_OBJ) {
+                    if (line.obj_prio[x] == order_prio[k] && (mask[x] & 0x10) && (line.obj[x] & 0x8000)) {
+                        top[found] = LAYER_OBJ;
+                        color[found++] = rgb555_to_888(line.obj[x]);
+                    }
+                    continue;
                 }
-                for (int bg = 0; bg < 4 && found < 3; bg++) {
-                    if (prio[bg] != p || !(mask[x] & (1u << bg)) || !(e->dispcnt & (0x100u << bg))) continue;
+                {
+                    if (!(mask[x] & (1u << bg))) continue;
                     if (bg == 0) {
                         top[found] = 0;
                         color[found++] = 0;
@@ -664,15 +705,18 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
         uint32_t color[2] = {backdrop, backdrop};
         uint32_t alpha3d = 31;
         int found = 0;
-        for (uint32_t p = 0; p < 4 && found < 2; p++) {
-            if (line.obj_prio[x] == p && (mask[x] & 0x10) && (line.obj[x] & 0x8000)) {
-                top[found] = LAYER_OBJ;
-                color[found] = rgb555_to_888(line.obj[x]);
-                found++;
-                if (found == 2) break;
+        for (int k = 0; k < norder && found < 2; k++) {
+            int bg = order[k];
+            if (bg == LAYER_OBJ) {
+                if (line.obj_prio[x] == order_prio[k] && (mask[x] & 0x10) && (line.obj[x] & 0x8000)) {
+                    top[found] = LAYER_OBJ;
+                    color[found] = rgb555_to_888(line.obj[x]);
+                    found++;
+                }
+                continue;
             }
-            for (int bg = 0; bg < 4 && found < 2; bg++) {
-                if (prio[bg] != p || !(mask[x] & (1u << bg)) || !(e->dispcnt & (0x100u << bg))) continue;
+            {
+                if (!(mask[x] & (1u << bg))) continue;
                 if (bg == 0 && bg0_3d) {
                     int dx = x - e->margin;
                     if (!layer3d || dx < 0 || dx > 255) continue;
@@ -853,7 +897,9 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
         } else if (display == 3) {
             for (int x = 0; x < width; x++) line[x] = 0xff000000u;
         } else {
+            double lt = g_present_prof ? prof_ms() : 0;
             render_engine_line(&e, y, layer3d, line, below ? below + y * width : NULL);
+            if (g_present_prof) g_gpu2d_prof[2] += prof_ms() - lt;
         }
         if (is_a) {
             memcpy(engine_a_out + y * 256, line + margin, 256 * 4);
@@ -887,7 +933,7 @@ void gpu2d_render_split(const FrameSnapshot *f, uint32_t *engine_a_above, uint32
     VramMap map;
     vram_map_build(&map, f->vramcnt);
     render_engine(f, &map, true, GPU2D_SPLIT, engine_a_above, engine_a_below, margin_a, GPU2D_KEEP_ALL);
-    render_engine(f, &map, false, NULL, engine_b, NULL, margin_b, GPU2D_KEEP_ALL);
+    if (engine_b) render_engine(f, &map, false, NULL, engine_b, NULL, margin_b, GPU2D_KEEP_ALL);
 }
 
 void gpu2d_render_part(const FrameSnapshot *f, bool engine_a, unsigned keep, uint32_t *out, uint32_t *below,
@@ -895,6 +941,29 @@ void gpu2d_render_part(const FrameSnapshot *f, bool engine_a, unsigned keep, uin
     VramMap map;
     vram_map_build(&map, f->vramcnt);
     render_engine(f, &map, engine_a, below ? GPU2D_SPLIT : NULL, out, below, margin, (uint8_t) keep);
+}
+
+uint64_t gpu2d_bg_vram_hash(const FrameSnapshot *f, bool engine_a) {
+    VramMap map;
+    vram_map_build(&map, f->vramcnt);
+    int region = engine_a ? VR_BG_A : VR_BG_B;
+    uint32_t size = engine_a ? 0x80000u : 0x20000u;
+    uint64_t h = 0;
+    for (uint32_t off = 0; off < size; off += PAGE) {
+        const uint8_t *p = vram_ptr(&map, f->vram, region, off);
+        if (!p) {
+            h = h * 31 + off;
+            continue;
+        }
+        const uint64_t *w = (const uint64_t *) (const void *) p;
+        uint64_t a = 0, b = 0;
+        for (uint32_t i = 0; i < PAGE / 8; i += 2) {
+            a = (a ^ w[i]) * 0x100000001b3ull;
+            b += w[i + 1] ^ (b >> 7);
+        }
+        h = (h ^ a ^ (b << 1)) * 0x9e3779b97f4a7c15ull + (uintptr_t) (p - f->vram);
+    }
+    return h;
 }
 
 int gpu2d_back_layer_2d(const FrameSnapshot *f, bool engine_a) {
