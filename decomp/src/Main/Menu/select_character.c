@@ -72,7 +72,8 @@ static const SelectCharacterRowPosition sSelectCharacterPositions13Rows[13] = {
 // Shy Guy can be chosen on this console alone (not with other consoles: they could not show him).
 static BOOL PortShyGuyChoosable(void) {
     s32 mode = GetRaceSetupCopy()->mMode;
-    return gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT && gSelectCharacter->mMode == SELECT_CHARACTER_MODE_NO_CONNECTION &&
+    // With a mod his files are not known to be there (a mod can replace the archives he comes from).
+    return !port_option(PORT_OPTION_MOD) && gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT && gSelectCharacter->mMode == SELECT_CHARACTER_MODE_NO_CONNECTION &&
            (mode == MODE_GRAND_PRIX || mode == MODE_TIME_ATTACK || mode == MODE_VS || mode == MODE_BATTLE);
 }
 

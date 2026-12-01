@@ -197,6 +197,18 @@ void CopyKartPhysicalParams(u32 slot, u16 kartRow, u16 characterRow) {
     } else if (gRaceSetup->mMode == MODE_BATTLE) {
         kartRow = (u16) (characterRow + 0x25);
     }
+#ifdef PLATFORM_PORT
+    {
+        extern void port_log(const char *fmt, ...);
+        // The files have 0x25 + 13 kart rows (karts, then battle rows) and 13 character rows: a row beyond them
+        // reads past the file (a crash on phones), so it is logged and replaced by the first row.
+        if (kartRow >= 0x25 + 13 || characterRow >= 13) {
+            port_log("race: kart %u has rows %u / %u beyond the files, row 0 used", slot, kartRow, characterRow);
+            if (kartRow >= 0x25 + 13) kartRow = 0;
+            if (characterRow >= 13) characterRow = 0;
+        }
+    }
+#endif
     MI_CpuCopy8(&kartParamFile[kartRow], &gKartPhysicalParamTable->mKartParams[slot], sizeof(KartPhysicalParam));
     MI_CpuCopy8(&characterParamFile[characterRow * 2], &gKartPhysicalParamTable->mCharParams[slot * 2], 8);
 }

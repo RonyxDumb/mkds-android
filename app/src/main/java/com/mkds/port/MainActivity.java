@@ -300,7 +300,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             // 0x200: one screen (what the game shows on two screens is made for one, gl/present.c).
             // Dual-screen devices: the two screens as on a DS (no 0x200), the touch screen on the second display.
             sDual = OptionsScreen.secondDisplay(this) && DualScreen.secondDisplay(this) != null;
-            Native.setLanguage(mLanguage | (sDual ? 0 : 0x200) | (OptionsScreen.unlockAll(this) ? 0x100 : 0));
+            // 0x400: a mod is active (Shy Guy is not offered: its files may not be the original game's).
+            Native.setLanguage(mLanguage | (sDual ? 0 : 0x200) | (OptionsScreen.unlockAll(this) ? 0x100 : 0)
+                    | (Mods.active(this).isEmpty() ? 0 : 0x400));
             applyGraphics();
             mOnline.applyVolume();
             String err = Native.start(mGameRom.getAbsolutePath(), saveFile().getAbsolutePath());

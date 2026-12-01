@@ -10,6 +10,7 @@ extern void *port_player_name(void *saved); // the player's name for races and o
 // The app's options for the game, set before the start (platform/os.c).
 #define PORT_OPTION_UNLOCK_ALL 1 // every cup, class, character and kart: Grand Prix records with gold and three stars
 #define PORT_OPTION_ONE_SCREEN 2 // the app shows one screen: what the game spreads over both is made for one
+#define PORT_OPTION_MOD 4 // a mod is active: its files may differ from the original game's (no Shy Guy, issue #41)
 extern int port_option(int option);
 
 
