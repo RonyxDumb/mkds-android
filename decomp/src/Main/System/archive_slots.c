@@ -115,17 +115,17 @@ static BOOL PortContains(const char *s, const char *what) {
     return FALSE;
 }
 // Shy Guy in the menus (issue #41): the menus' model folder (data/KartModelMenu) has no files of him; they are taken
-// from the race's model archive (data/KartModelMain.carc, LZ-compressed NARC), unpacked once into memory of the
-// port's own.
+// from the race's model archive (data/KartModelMainB.carc, LZ-compressed NARC), unpacked once into memory of the
+// port's own. (data/KartModelMain.carc has files of his name too, but its menu model is another character's.)
 static u8 *sKartModelMain;
 static u32 sKartModelMainSize;
 
 static const u8 *PortKartModelMainMember(const char *name, u32 *sizeOut) {
     if (sKartModelMain == NULL) {
-        static u8 packed[0x48000], unpacked[0x70000];
+        static u8 packed[0x20000], unpacked[0x28000];
         FSFile carc;
         FS_InitFile(&carc);
-        if (!FS_OpenFile(&carc, (const u8 *) "data/KartModelMain.carc")) return NULL;
+        if (!FS_OpenFile(&carc, (const u8 *) "data/KartModelMainB.carc")) return NULL;
         u32 packedSize = carc.mProp.p.mUnk_08 - carc.mProp.p.mUnk_04;
         s32 read = packedSize <= sizeof(packed) ? FS_ReadFile(&carc, packed, (s32) packedSize) : -1;
         FS_CloseFile(&carc);
