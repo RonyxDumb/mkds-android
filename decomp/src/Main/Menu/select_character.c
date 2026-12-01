@@ -142,6 +142,17 @@ static void PortQueueTextName(s32 characterIndex) {
         }
         DrawTextOnCanvas(&text, x, 10, 6, 0, name);
     }
+    // The strip's own shading: the text's colour from light at the top to dark at the bottom (colours 4-9).
+    for (s32 half = 0; half < 2; half++) {
+        for (s32 y = 8; y < 26; y++) {
+            u8 shade = (u8) (4 + (y - 8) * 6 / 18);
+            for (s32 x = 0; x < 64; x++) {
+                u8 *p = &sNameChars[half][((y >> 3) * 8 + (x >> 3)) * 32 + (y & 7) * 4 + ((x & 7) >> 1)];
+                s32 shift = (x & 1) * 4;
+                if (((*p >> shift) & 15) == 6) *p = (u8) ((*p & ~(15 << shift)) | shade << shift);
+            }
+        }
+    }
     DC_FlushRange(sNameChars, sizeof(sNameChars));
     NNS_GfdRegisterNewVramTransferTask(VRAM_TARGET_ENGINE_A_SPRITE_TILES, 160 << 5, sNameChars, sizeof(sNameChars));
 }

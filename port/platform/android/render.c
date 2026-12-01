@@ -27,6 +27,10 @@ static bool s_thread_running;
 // frames are interpolated above 60 Hz.
 static volatile int s_max_scale, s_interpolate = 1;
 
+// The FPS counter (Options -> Graphics): frames shown and game frames drawn in the last second.
+static volatile int s_fps_display, s_fps_game;
+int android_render_fps(void) { return s_fps_display << 16 | s_fps_game; }
+
 void android_render_set_options(int max_scale, bool interpolate) {
     s_max_scale = max_scale;
     s_interpolate = interpolate;
@@ -108,6 +112,9 @@ static void *render_thread(void *arg) {
         }
         int w = ANativeWindow_getWidth(window), h = ANativeWindow_getHeight(window);
         const FrameSnapshot *f = guest_frame_acquire();
+        static int games, swaps;
+        static uint64_t fps_since;
+        if (f) games++;
         if (f) {
             // Internal 3D resolution: enough for the larger on-screen rectangle.
             int rect_h = layout[3] > layout[7] ? layout[3] : layout[7];
@@ -146,6 +153,15 @@ static void *render_thread(void *arg) {
             if (d < 0.1) swap_interval = swap_interval * 0.95 + d * 0.05;
         }
         last_swap = after;
+        swaps++;
+        if (!fps_since) fps_since = after;
+        if (after - fps_since >= 1000000000ull) {
+            double secs = (double) (after - fps_since) / 1e9;
+            s_fps_display = (int) (swaps / secs + 0.5);
+            s_fps_game = (int) (games / secs + 0.5);
+            swaps = games = 0;
+            fps_since = after;
+        }
     }
     return NULL;
 }

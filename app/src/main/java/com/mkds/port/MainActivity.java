@@ -300,9 +300,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             // 0x200: one screen (what the game shows on two screens is made for one, gl/present.c).
             // Dual-screen devices: the two screens as on a DS (no 0x200), the touch screen on the second display.
             sDual = OptionsScreen.secondDisplay(this) && DualScreen.secondDisplay(this) != null;
-            // 0x400: a mod is active (Shy Guy is not offered: its files may not be the original game's).
+            // 0x400: a mod is active (Shy Guy is not offered: its files may not be the original game's); bits 12-14:
+            // Shy Guy's colour.
             Native.setLanguage(mLanguage | (sDual ? 0 : 0x200) | (OptionsScreen.unlockAll(this) ? 0x100 : 0)
-                    | (Mods.active(this).isEmpty() ? 0 : 0x400));
+                    | (Mods.active(this).isEmpty() ? 0 : 0x400) | (OptionsScreen.shyGuyColour(this) & 7) << 12);
             applyGraphics();
             mOnline.applyVolume();
             String err = Native.start(mGameRom.getAbsolutePath(), saveFile().getAbsolutePath());
@@ -325,6 +326,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateVoice();
         root.addView(surface);
         root.addView(mControls);
+        // The FPS counter (issue #43): updated twice a second while the option is on.
+        mFps = new android.widget.TextView(this);
+        mFps.setTextColor(0xffffffff);
+        mFps.setShadowLayer(4, 0, 0, 0xff000000);
+        mFps.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        mFps.setPadding(16, 8, 16, 8);
+        root.addView(mFps, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END));
+        mFps.post(mFpsTick);
         mGamepad = false;
         updateGamepads(false);
         setContentView(root);
@@ -453,6 +463,21 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 FrameLayout.LayoutParams.MATCH_PARENT));
         mOptions.view().bringToFront();
     }
+
+    private android.widget.TextView mFps;
+    private final Runnable mFpsTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mFps == null) return;
+            boolean on = OptionsScreen.showFps(MainActivity.this);
+            mFps.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (on) {
+                int f = Native.fps();
+                mFps.setText((f >>> 16) + " fps  (game " + (f & 0xffff) + ")");
+            }
+            mFps.postDelayed(this, 500);
+        }
+    };
 
     private void applyGraphics() {
         Native.setGraphics(OptionsScreen.maxScale(this), OptionsScreen.highFrameRate(this));

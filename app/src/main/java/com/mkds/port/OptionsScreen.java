@@ -82,6 +82,12 @@ final class OptionsScreen {
 
     static boolean haptics(android.content.Context c) { return prefs(c).getBoolean("haptics", true); }
 
+    /** Shy Guy's colour in races (issue #41): a row of the game's HH_color palette; 3 is his red. */
+    static int shyGuyColour(android.content.Context c) { return prefs(c).getInt("shy_guy_colour", 3); }
+
+    /** The FPS counter in a corner (issue #43). */
+    static boolean showFps(android.content.Context c) { return prefs(c).getBoolean("show_fps", false); }
+
     static boolean unlockAll(android.content.Context c) { return prefs(c).getBoolean("unlock_all", false); }
 
     /** The language screen at each start (else the game starts at once in the chosen language, issue #40). */
@@ -325,6 +331,8 @@ final class OptionsScreen {
                 i -> putInt("texture_filter", i));
         segmented(g, "Menus", new String[] {"Both screens", "Touch screen"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
+        toggle(g, "Show FPS", "Frames shown per second, and the game's own frames", showFps(mActivity),
+                v -> put("show_fps", v));
         if (DualScreen.secondDisplay(mActivity) != null) {
             toggle(g, "Second display", "The touch screen on the second display (restarts the game)",
                     secondDisplay(mActivity), v -> {
@@ -385,6 +393,14 @@ final class OptionsScreen {
                         .show();
             }
         });
+        LinearLayout sg = group("Shy Guy");
+        // The game's own colour rows of Shy Guy (HH_color.NCLR), in their order.
+        int[] rows = {3, 0, 1, 2, 4, 5, 6, 7};
+        segmented(sg, "Colour in races", new String[] {"Red", "Green", "Blue", "Yellow", "Black", "Light blue", "Pink",
+                "White"}, indexOf(rows, shyGuyColour(mActivity)), i -> {
+                    putInt("shy_guy_colour", rows[i]);
+                    mHost.restartGame();
+                });
         LinearLayout lang = group("Language");
         // The game's languages (Europe): the IDs the game uses (1 English .. 5 Spanish).
         String[] names = {"EN", "FR", "DE", "IT", "ES"};

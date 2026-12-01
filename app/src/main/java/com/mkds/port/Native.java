@@ -37,6 +37,9 @@ final class Native {
      * right, 1 lower left, 2 upper right, 3 upper left. Menus: 0 both screens side by side, 1 the touch screen alone. */
     static native void setHud(int sizePercent, int corner, int menuScreens);
 
+    /** Frames shown (high 16 bits) and game frames drawn (low 16 bits) in the last second. */
+    static native int fps();
+
     /** A line in the game's log (log.txt). */
     static native void log(String line);
 

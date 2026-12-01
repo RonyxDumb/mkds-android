@@ -207,6 +207,12 @@ JNIEXPORT void JNICALL Java_com_mkds_port_Native_setGameVolume(JNIEnv *env, jcla
 
 // Whether the game shows a race (the activity picks the screen layout from it).
 // The player drives a race (auto-accelerate): after the countdown, before the goal, not in a demo.
+JNIEXPORT jint JNICALL Java_com_mkds_port_Native_fps(JNIEnv *env, jclass cls) {
+    (void) env, (void) cls;
+    extern int android_render_fps(void);
+    return android_render_fps();
+}
+
 JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isDriving(JNIEnv *env, jclass cls) {
     (void) env, (void) cls;
     extern bool present_is_driving(void);

@@ -1856,6 +1856,16 @@ void CopyHeyhoPaletteIndices(void) {
     for (paletteIndex = 0; paletteIndex < 8; paletteIndex++) {
         gKartModels->mHeyhoPaletteIndices[paletteIndex] = gMenuShared->mShuffledIndices[paletteIndex];
     }
+#ifdef PLATFORM_PORT
+    // Shy Guy chosen on this console (issue #41): the colour chosen in the app's options (a row of HH_color.NCLR; red,
+    // row 3, as in the menus, unless another was chosen), instead of a colour of the Download Play order.
+    if (gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT && gStartupWork->mConnectionKind == CONNECTION_KIND_NONE) {
+        extern int port_shy_guy_colour(void);
+        for (paletteIndex = 0; paletteIndex < 8; paletteIndex++) {
+            gKartModels->mHeyhoPaletteIndices[paletteIndex] = (u8) port_shy_guy_colour();
+        }
+    }
+#endif
 }
 
 void SetupHeyhoPalettes(void) {
