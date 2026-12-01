@@ -209,6 +209,28 @@ const char *gCharacterSubDirNames[13] = {gCharacterSubDirMario, gCharacterSubDir
 const char *gKartDirName = gKartDirKart;
 const char *gCharacterDirName = gCharacterDirCharacter;
 
+#ifdef PLATFORM_PORT
+// A character or kart index beyond the tables (a kart left without one) reads a name past them: a crash on phones.
+// It is logged and replaced by a valid one (Mario, his standard kart).
+static u16 PortValidCharacter(u32 index) {
+    if (index < 13) return (u16) index;
+    extern void port_log(const char *fmt, ...);
+    port_log("kart model path: character %u beyond the tables, Mario used", (unsigned) index);
+    return 0;
+}
+static u16 PortValidKart(u32 index) {
+    if (index < 37) return (u16) index;
+    extern void port_log(const char *fmt, ...);
+    port_log("kart model path: kart %u beyond the tables, the standard kart used", (unsigned) index);
+    return 0;
+}
+#define PORT_CHARACTER(i) (i = PortValidCharacter(i))
+#define PORT_KART(i) (i = PortValidKart(i))
+#else
+#define PORT_CHARACTER(i)
+#define PORT_KART(i)
+#endif
+
 void SetKartModelPathPrefix(int value) {
     if (value) {
         gKartModelPathPrefix = "/data/KartModelMenu/";
@@ -218,6 +240,7 @@ void SetKartModelPathPrefix(int value) {
 }
 
 char *BuildCharacterNsbmdPath(u16 characterIndex, s32 usePNames) {
+    PORT_CHARACTER(characterIndex);
     const char *ext = "nsbmd";
     const char *name;
     if (usePNames != 0) {
@@ -232,6 +255,7 @@ char *BuildCharacterNsbmdPath(u16 characterIndex, s32 usePNames) {
 }
 
 char *BuildCharacterNsbtxPath(u16 characterIndex, s32 usePNames) {
+    PORT_CHARACTER(characterIndex);
     const char *ext = "nsbtx";
     const char *name;
     if (usePNames != 0) {
@@ -246,6 +270,7 @@ char *BuildCharacterNsbtxPath(u16 characterIndex, s32 usePNames) {
 }
 
 char *BuildKartNsbmdPath(u16 kartIndex) {
+    PORT_KART(kartIndex);
     const char *ext = "nsbmd";
     snprintf(gKartModelPathBuffer, 0x100, "%s%s%skart_%s.%s", gKartModelPathPrefix, gKartDirName,
              kartIndex % 3 == 0 ? "mario/" : gCharacterSubDirNames[kartIndex / 3], gKartNames[kartIndex].mName, ext);
@@ -253,6 +278,7 @@ char *BuildKartNsbmdPath(u16 kartIndex) {
 }
 
 char *BuildKartNsbtxPath(u16 kartIndex) {
+    PORT_KART(kartIndex);
     const char *ext = "nsbtx";
     snprintf(gKartModelPathBuffer, 0x100, "%s%s%skart_%s.%s", gKartModelPathPrefix, gKartDirName,
              kartIndex % 3 == 0 ? "mario/" : gCharacterSubDirNames[kartIndex / 3], gKartNames[kartIndex].mName, ext);
@@ -272,12 +298,14 @@ char *BuildTireNsbtxPath(u16 unusedValue, const char *name) {
 }
 
 char *BuildKartShadowNsbmdPath(u16 kartIndex) {
+    PORT_KART(kartIndex);
     snprintf(gKartModelPathBuffer, 0x100, "%s%sshadow/sh_%s.nsbmd", gKartModelPathPrefix, gKartDirName,
              gKartNames[kartIndex].mShadowName);
     return gKartModelPathBuffer;
 }
 
 const char *LookupCharacterPOrEName(s32 characterIndex, s32 usePNames) {
+    PORT_CHARACTER(characterIndex);
     if (usePNames != 0) {
         return gCharacterNames[characterIndex].mPName;
     } else {
@@ -286,6 +314,7 @@ const char *LookupCharacterPOrEName(s32 characterIndex, s32 usePNames) {
 }
 
 char *BuildCharacterDirPath(s32 characterIndex) {
+    PORT_CHARACTER(characterIndex);
     snprintf(gKartModelPathBuffer, 0x100, "%s%s%s", gKartModelPathPrefix, gCharacterDirName,
              gCharacterSubDirNames[characterIndex]);
     return gKartModelPathBuffer;
@@ -297,6 +326,7 @@ s8 *BuildPFaceanimNsbtpPath(void) {
 }
 
 char *BuildEmblemNsbtxPath(u16 characterIndex) {
+    PORT_CHARACTER(characterIndex);
     snprintf(gKartModelPathBuffer, 0x100, "%semblem/%s_emblem.nsbtx", gKartModelPathPrefix,
              gCharacterNames[characterIndex].mEmblemName);
     return gKartModelPathBuffer;
