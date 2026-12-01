@@ -1,4 +1,7 @@
 #include "Main/Menu/select_character.h"
+#include "vram_transfer_queue.h"
+#include "char_canvas_text_draw.h"
+#include "Main/Graphics/text_canvas.h"
 #include "Main/Menu/menu_screen_switch.h"
 #include "Main/Graphics/cell_layout_entry.h"
 #include "Main/Menu/select_race_rule_state.h"
@@ -77,7 +80,7 @@ static BOOL PortShyGuyChoosable(void) {
            (mode == MODE_GRAND_PRIX || mode == MODE_TIME_ATTACK || mode == MODE_VS || mode == MODE_BATTLE);
 }
 
-// The 13th place: three layout entries (38 its bracket, 39 its face, 40 its offset shadow), one touch rectangle (12),
+// The 13th place: three layout entries (38 its offset shadow, 39 its bracket, 40 its face), one touch rectangle (12),
 // and a face cell of its own.
 static void PortAddThirteenthPlace(void *heap, CellFileSet *parts) {
     NNSG2dCellDataBank *bank = parts->mCells;
@@ -104,10 +107,11 @@ static void PortAddThirteenthPlace(void *heap, CellFileSet *parts) {
     LayoutEntryTable *newLayout = HeapAlloc(heap, sizeof(*layout) + (layout->mCount + 3) * 8);
     MI_CpuCopy8(layout, newLayout, sizeof(*layout) + layout->mCount * 8);
     CellLayoutEntry *entries = (CellLayoutEntry *) (newLayout + 1);
-    entries[38] = entries[23];
-    entries[39] = entries[37];
-    entries[39].mCellIndex = SHY_GUY_FACE_CELL;
-    entries[40] = entries[11];
+    // In the original order: the shadow first, the bracket, then the face (drawn from the last entry: on top).
+    entries[38] = entries[11];
+    entries[39] = entries[23];
+    entries[40] = entries[37];
+    entries[40].mCellIndex = SHY_GUY_FACE_CELL;
     newLayout->mCount = (u16) (layout->mCount + 3);
     parts->mCellLayout = newLayout;
 
@@ -117,6 +121,29 @@ static void PortAddThirteenthPlace(void *heap, CellFileSet *parts) {
     ((RectTableEntry *) (newRects + 1))[12] = ((RectTableEntry *) (newRects + 1))[11];
     newRects->mCount = 13;
     parts->mRects = newRects;
+}
+
+// The name strip of the Grand Prix screen (two 64x32 sprites, tiles 160-223 of the main screen's sprites, the
+// picture and its shadow drawn from the same tiles): a character's name from the game's texts, with the game's font,
+// outlined in the strip's dark colour.
+static void PortQueueTextName(s32 characterIndex) {
+    static u8 sNameChars[2][32 * 32]; // two 64x32 sprites, 4 bits per pixel
+    NNSG2dCharCanvas canvas;
+    TextCanvas text;
+    void *name = GetCharacterBmgEntry((u32) characterIndex, 0);
+    MI_CpuFill8(sNameChars, 0, sizeof(sNameChars));
+    for (s32 half = 0; half < 2; half++) {
+        NNS_G2dCharCanvasInitForOBJ1D(&canvas, sNameChars[half], 8, 4, 4);
+        InitTextCanvas(&text, &canvas, GetFontByIndex(0), 1, 0);
+        if (name == NULL) continue;
+        s32 x = 6 - half * 64; // the text runs on from the left sprite into the right one
+        for (s32 dy = -1; dy <= 1; dy++) {
+            for (s32 dx = -1; dx <= 1; dx++) DrawTextOnCanvas(&text, x + dx, 10 + dy, 1, 0, name);
+        }
+        DrawTextOnCanvas(&text, x, 10, 6, 0, name);
+    }
+    DC_FlushRange(sNameChars, sizeof(sNameChars));
+    NNS_GfdRegisterNewVramTransferTask(VRAM_TARGET_ENGINE_A_SPRITE_TILES, 160 << 5, sNameChars, sizeof(sNameChars));
 }
 
 // The rows to move to on each key with 13 places (4, 5 and 4 in three rows): the nearest place that way.
@@ -623,11 +650,12 @@ void QueueSelectCharacterNameChars(void) {
     selectCharacter = gSelectCharacter;
 #ifdef PLATFORM_PORT
     if (selectCharacter->mUsePlayerEntryList == FALSE) {
-        // Shy Guy has no name in the Grand Prix name strip: the strip is hidden while he is highlighted.
-        BOOL named = selectCharacter->mRows[selectCharacter->mTableIndex].mNameLayoutEntryIndex >= 0;
-        selectCharacter->mGpMParts.mCellTable[1].mVisible = named;
-        selectCharacter->mGpMParts.mCellTable[2].mVisible = named;
-        if (!named) return;
+        // Shy Guy has no picture of his name in the Grand Prix name strip: his name from the game's texts is written
+        // there with the game's font instead.
+        if (selectCharacter->mRows[selectCharacter->mTableIndex].mNameLayoutEntryIndex < 0) {
+            PortQueueTextName(selectCharacter->mRows[selectCharacter->mTableIndex].mCharacterIndex);
+            return;
+        }
     }
 #endif
     if (selectCharacter->mUsePlayerEntryList == FALSE) {
@@ -1441,7 +1469,7 @@ const SelectCharacterRowCellIndices gSelectCharacterRowCellIndices[SELECT_CHARAC
     {0x10, 0x1e, 4, 4}, {0x11, 0x1f, 5, 5}, {0x12, 0x20, 6, 6},     {0x13, 0x21, 7, 7},
     {0x14, 0x22, 8, 8}, {0x15, 0x23, 9, 9}, {0x16, 0x24, 0xa, 0xa}, {0x17, 0x25, 0xb, 0xb},
 #ifdef PLATFORM_PORT
-    {0x26, 0x27, 0x28, 0xc}, // the 13th place (PortAddThirteenthPlace)
+    {0x27, 0x28, 0x26, 0xc}, // the 13th place (PortAddThirteenthPlace)
 #endif
 };
 const SelectCharacterRow gSelectCharacterRows[12] = {{0, 0}, {7, 1}, {4, 2}, {6, 3}, {2, 4},     {1, 5},

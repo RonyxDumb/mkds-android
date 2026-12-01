@@ -24,6 +24,7 @@ static int s_write = 0, s_read = 2;
 static _Atomic int s_ready = 1;
 int g_port_test_thunder; // tests: see decomp race.c
 int g_port_course; // tests: a course to race instead of the chosen one (decomp menu.c)
+int g_port_vram_trace; // tests: MKDS_VRAMTRACE, the VRAM transfer tasks
 static atomic_bool s_fresh;
 static uint64_t s_number;
 

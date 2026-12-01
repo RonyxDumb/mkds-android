@@ -288,6 +288,10 @@ s32 NNS_GfdRegisterNewVramTransferTask(u32 type, u32 dstAddr, void *pSrc, u32 sz
     NNSGfdVramTransferTask *task;
 
     queue = &s_VramTransferManager;
+    {
+        extern int g_port_vram_trace; extern void port_log(const char *fmt, ...);
+        if (g_port_vram_trace) port_log("vram task type %u dst %x size %x", type, dstAddr, szByte);
+    }
     if (IsVramTransferTaskQueueFull_(queue) != 0) {
         return 0;
     }

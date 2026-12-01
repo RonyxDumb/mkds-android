@@ -61,7 +61,7 @@ static bool s_bglog;
 static int32_t s_wide_fx;
 static bool on_frame(const FrameSnapshot *f, uint64_t n) {
     if (s_bglog && getenv("MKDS_OAM") && n == (uint64_t) atoi(getenv("MKDS_OAM"))) {
-        const uint16_t *oam = (const uint16_t *) f->oam;
+        const uint16_t *oam = (const uint16_t *) (f->oam + (getenv("MKDS_OAM_SUB") ? 0x400 : 0)); // tests: the sub engine's
         for (int i = 0; i < 128; i++) {
             uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
             if (!(a0 & 0x100) && (a0 & 0x200)) continue;
@@ -238,6 +238,8 @@ int main(int argc, char **argv) {
     if (&g_wm7_trace && getenv("MKDS_WMTRACE")) g_wm7_trace = 1;
     extern int g_port_hit_trace;
     if (getenv("MKDS_HITTRACE")) g_port_hit_trace = 1;
+    extern int g_port_vram_trace;
+    if (getenv("MKDS_VRAMTRACE")) g_port_vram_trace = 1;
     extern int g_present_prof;
     if (getenv("MKDS_PROF")) g_present_prof = 1;
     extern void gl3d_set_texture_filter(int mode) __attribute__((weak));
