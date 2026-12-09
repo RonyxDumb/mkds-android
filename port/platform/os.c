@@ -704,6 +704,8 @@ int g_port_language = 1;
 int port_option(int option) { return (g_port_language >> 8) & option; }
 // Shy Guy's colour (issue #41): bits 12-14 of the start options, a row of HH_color.NCLR.
 int port_shy_guy_colour(void) { return (g_port_language >> 12) & 7; }
+// How far objects are drawn (issue #60): bits 16-17, 0 as on the DS, 1 twice as far, 2 always.
+int port_draw_distance(void) { return (g_port_language >> 16) & 3; }
 
 // The player's name for multiplayer and races, when the app's network settings give one (10 characters, UTF-16, as
 // the save file's nickname; the host writes it, at any time). The game takes its name through port_player_name

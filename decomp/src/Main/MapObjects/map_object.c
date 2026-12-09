@@ -97,6 +97,20 @@ void SetMapObjectDrawDistance(MapObject *mapObject, s32 drawDistance) {
         mapObject->mDrawDistance = MAP_OBJECT_FAR_VALUE;
         return;
     }
+#ifdef PLATFORM_PORT
+    {
+        // Options (issue #60): objects drawn farther than on the DS: twice their distance, or always.
+        extern int port_draw_distance(void);
+        switch (port_draw_distance()) {
+            case 1:
+                if (mapObject->mDrawDistance < MAP_OBJECT_FAR_VALUE / 2) mapObject->mDrawDistance *= 2;
+                return;
+            case 2:
+                mapObject->mDrawDistance = MAP_OBJECT_FAR_VALUE;
+                return;
+        }
+    }
+#endif
     maxDistance = gCourseMap->mSettings->mMapObjectDrawDistanceMax;
     if (maxDistance == 0) {
         return;

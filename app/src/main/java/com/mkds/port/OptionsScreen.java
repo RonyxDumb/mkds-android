@@ -94,6 +94,9 @@ final class OptionsScreen {
     /** Shy Guy's colour in races (issue #41): a row of the game's HH_color palette; 3 is his red. */
     static int shyGuyColour(android.content.Context c) { return prefs(c).getInt("shy_guy_colour", 3); }
 
+    /** How far objects are drawn (issue #60): 0 as on the DS, 1 twice as far, 2 always (read at the game's start). */
+    static int drawDistance(android.content.Context c) { return prefs(c).getInt("draw_distance", 0); }
+
     /** The FPS counter in a corner (issue #43). */
     static boolean showFps(android.content.Context c) { return prefs(c).getBoolean("show_fps", false); }
 
@@ -340,6 +343,10 @@ final class OptionsScreen {
                 i -> putInt("texture_filter", i));
         segmented(g, "Menus", new String[] {"Both screens", "Touch screen"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
+        segmented(g, "Objects drawn", new String[] {"As on DS", "Farther", "Always"}, drawDistance(mActivity), i -> {
+            putInt("draw_distance", i);
+            mHost.restartGame();
+        });
         toggle(g, "Show FPS", "Frames shown per second, and the game's own frames", showFps(mActivity),
                 v -> put("show_fps", v));
         if (DualScreen.secondDisplay(mActivity) != null) {
