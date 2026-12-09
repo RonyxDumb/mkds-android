@@ -834,13 +834,14 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private int buttonFor(int keyCode) {
         int mapped = GamepadMapping.buttonFor(this, keyCode);
         if (mapped >= 0) return mapped;
+        // A TV remote's OK, when the option is on (issue #47).
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER) return OptionsScreen.dpadCenterA(this) ? Native.A : 0;
         return defaultButtonFor(keyCode);
     }
 
     static int defaultButtonFor(int keyCode) {
         switch (keyCode) {
-            case KeyEvent.KEYCODE_BUTTON_A:
-            case KeyEvent.KEYCODE_DPAD_CENTER: return Native.A; // a TV remote's OK
+            case KeyEvent.KEYCODE_BUTTON_A: return Native.A;
             case KeyEvent.KEYCODE_BUTTON_B: return Native.B;
             case KeyEvent.KEYCODE_BUTTON_X: return Native.X;
             case KeyEvent.KEYCODE_BUTTON_Y: return Native.Y;

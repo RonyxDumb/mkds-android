@@ -82,6 +82,9 @@ final class OptionsScreen {
 
     static boolean haptics(android.content.Context c) { return prefs(c).getBoolean("haptics", true); }
 
+    /** A gamepad's or remote's D-pad centre (OK) works as A (issue #47: off by default, it is easy to press by mistake). */
+    static boolean dpadCenterA(android.content.Context c) { return prefs(c).getBoolean("dpad_center_a", false); }
+
     /** Shy Guy's colour in races (issue #41): a row of the game's HH_color palette; 3 is his red. */
     static int shyGuyColour(android.content.Context c) { return prefs(c).getInt("shy_guy_colour", 3); }
 
@@ -374,6 +377,8 @@ final class OptionsScreen {
                 i -> putInt("menu_buttons", i));
         LinearLayout pad = group("Gamepad");
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
+        toggle(pad, "D-pad centre is A", "For TV remotes: the OK button presses A", dpadCenterA(mActivity),
+                v -> put("dpad_center_a", v));
         footnote("With auto-accelerate, one thumb steers with the stick and the other drifts with R. Buttons in menus: "
                 + "for mods whose menus use L and R (or the stick and A), shown outside races too.");
     }
@@ -407,7 +412,7 @@ final class OptionsScreen {
         int current = prefs(mActivity).getInt("language", MainActivity.gameLanguage());
         segmented(lang, "Game language", names, Math.max(0, Math.min(4, current - 1)), i -> {
             if (prefs(mActivity).getInt("language", MainActivity.gameLanguage()) == i + 1) return;
-            prefs(mActivity).edit().putInt("language", i + 1).apply();
+            prefs(mActivity).edit().putInt("language", i + 1).commit();
             new android.app.AlertDialog.Builder(mActivity)
                     .setTitle("Game language")
                     .setMessage("The game restarts in the new language (progress is saved).")
@@ -471,13 +476,15 @@ final class OptionsScreen {
         void flipped(boolean on);
     }
 
+    // commit, not apply: some options restart the game right after, and the process ends before an asynchronous write
+    // (issue #53).
     private void put(String key, boolean value) {
-        prefs(mActivity).edit().putBoolean(key, value).apply();
+        prefs(mActivity).edit().putBoolean(key, value).commit();
         mHost.onOptionsChanged();
     }
 
     private void putInt(String key, int value) {
-        prefs(mActivity).edit().putInt(key, value).apply();
+        prefs(mActivity).edit().putInt(key, value).commit();
         mHost.onOptionsChanged();
     }
 
