@@ -25,6 +25,7 @@ static _Atomic int s_ready = 1;
 int g_port_test_thunder; // tests: see decomp race.c
 int g_port_course; // tests: a course to race instead of the chosen one (decomp menu.c)
 int g_port_vram_trace; // tests: MKDS_VRAMTRACE, the VRAM transfer tasks
+int g_port_look_back; // X held with the look-back option (decomp camera.c)
 static atomic_bool s_fresh;
 static uint64_t s_number;
 
@@ -86,6 +87,10 @@ void port_input_get(PortInput *out) {
 static void update_input_registers(void) {
     PortInput in;
     port_input_get(&in);
+    // Look back (an option): X turns the race camera round instead of reaching the game (decomp camera.c).
+    extern int port_option(int option);
+    g_port_look_back = port_option(8) && (in.buttons & PAD_X);
+    if (g_port_look_back) in.buttons &= (uint16_t) ~PAD_X;
     IO16(0x130) = (uint16_t) (~in.buttons & 0x3ff); // KEYINPUT, active low
     // What the ARM7 leaves at 0x027fffa8, in KEYINPUT positions: X (bit 10), Y (bit 11) and debug (bit 13), active
     // low, and the hinge (bit 15, set when closed).

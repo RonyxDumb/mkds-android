@@ -73,6 +73,12 @@ final class OptionsScreen {
     /** Drift button: R separate from A, larger, placed for the thumb (true), or R right above A (false). */
     static boolean bigDrift(android.content.Context c) { return prefs(c).getBoolean("big_drift", false); }
 
+    /** X looks back in races instead of using the item (issues #55, #58; read at the game's start). */
+    static boolean lookBack(android.content.Context c) { return prefs(c).getBoolean("look_back", false); }
+
+    /** Steering (issues #48, #59): 0 the stick, 1 a D-pad, 2 tilting the phone like a wheel. */
+    static int steering(android.content.Context c) { return prefs(c).getInt("steering", 0); }
+
     /** The stick: a fixed base (true) or one that appears where the thumb lands (false). */
     static boolean fixedStick(android.content.Context c) { return prefs(c).getBoolean("stick_fixed", true); }
 
@@ -360,6 +366,8 @@ final class OptionsScreen {
                 v -> put("touch_always", v));
         toggle(g, "Auto-accelerate", "A is held in races; B still brakes", autoAccelerate(mActivity),
                 v -> put("auto_accel", v));
+        segmented(g, "Steering", new String[] {"Stick", "D-pad", "Tilt"}, steering(mActivity),
+                i -> putInt("steering", i));
         segmented(g, "Stick", new String[] {"Fixed", "Floating"}, fixedStick(mActivity) ? 0 : 1,
                 i -> put("stick_fixed", i == 0));
         segmented(g, "Drift button (R)", new String[] {"Above A", "Large, apart"}, bigDrift(mActivity) ? 1 : 0,
@@ -377,9 +385,16 @@ final class OptionsScreen {
                 i -> putInt("menu_buttons", i));
         LinearLayout pad = group("Gamepad");
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
+        toggle(pad, "X looks back", "In races X turns the camera round (L still uses the item); restarts the game",
+                lookBack(mActivity), v -> {
+                    put("look_back", v);
+                    mHost.restartGame();
+                });
         toggle(pad, "D-pad centre is A", "For TV remotes: the OK button presses A", dpadCenterA(mActivity),
                 v -> put("dpad_center_a", v));
-        footnote("With auto-accelerate, one thumb steers with the stick and the other drifts with R. Buttons in menus: "
+        footnote("Tilt: hold the phone like a wheel and tilt it to steer (the stick still works). D-pad: a cross "
+                + "instead of the stick. In Balloon Battle, Select also blows into the microphone: balloons inflate "
+                + "while driving. With auto-accelerate, one thumb steers with the stick and the other drifts with R. Buttons in menus: "
                 + "for mods whose menus use L and R (or the stick and A), shown outside races too.");
     }
 

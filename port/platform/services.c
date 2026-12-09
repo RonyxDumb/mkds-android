@@ -131,7 +131,7 @@ void PM_DeletePreSleepCallback(PMSleepCallbackInfo *info) { (void) info; }
 void PM_DeletePostSleepCallback(PMSleepCallbackInfo *info) { (void) info; }
 
 // ------------------------------------------------------------------------------------------------ microphone
-// Silence (blowing into the microphone is not supported yet).
+// Silence, or a loud tone while Select is held (MIC_GetLastSamplingAddress).
 static const MICAutoParam *s_mic;
 void MIC_Init(void) { *(u32 *) 0x027fff90 = 0; }
 MICResult MIC_StartAutoSampling(const MICAutoParam *param) {
@@ -148,7 +148,37 @@ MICResult MIC_StopAutoSampling(void) {
     s_mic = NULL;
     return MIC_RESULT_SUCCESS;
 }
-void *MIC_GetLastSamplingAddress(void) { return (void *) (uintptr_t) *(u32 *) 0x027fff90; }
+// Blowing (issues #50, #57): while Select is held the samples are a loud tone instead of silence, so that the
+// balloons of Balloon Battle inflate while driving, as blowing into a DS's microphone does.
+void *MIC_GetLastSamplingAddress(void) {
+    const MICAutoParam *param = s_mic;
+    if (param && param->mBuffer && param->mSize) {
+        PortInput in;
+        port_input_get(&in);
+        bool blow = (in.buttons & PAD_SELECT) != 0;
+        bool is_unsigned = param->mType == MIC_SAMPLING_TYPE_8BIT || param->mType == MIC_SAMPLING_TYPE_12BIT ||
+                           param->mType == MIC_SAMPLING_TYPE_12BIT_FILTER_OFF;
+        bool wide = param->mType != MIC_SAMPLING_TYPE_8BIT && param->mType != MIC_SAMPLING_TYPE_SIGNED_8BIT;
+        static bool blew;
+        if (blow || blew) {
+            if (wide) {
+                u16 *s = (u16 *) param->mBuffer;
+                for (u32 i = 0; i < param->mSize / 2; i++) {
+                    s16 v = blow ? ((i / 4) & 1 ? 0x6000 : -0x6000) : 0;
+                    s[i] = (u16) (is_unsigned ? (u16) (v + 0x8000) : (u16) v);
+                }
+            } else {
+                u8 *s = (u8 *) param->mBuffer;
+                for (u32 i = 0; i < param->mSize; i++) {
+                    s8 v = blow ? ((i / 4) & 1 ? 0x60 : -0x60) : 0;
+                    s[i] = (u8) (is_unsigned ? (u8) (v + 0x80) : (u8) v);
+                }
+            }
+            blew = blow;
+        }
+    }
+    return (void *) (uintptr_t) *(u32 *) 0x027fff90;
+}
 
 // ------------------------------------------------------------------------------------------------ PXI
 // The services above are called directly; the FIFO only carries what the sound library sends (port/platform/sound.c).

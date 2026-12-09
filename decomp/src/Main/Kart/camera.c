@@ -127,7 +127,33 @@ void SetupCameraBehindKart(void) {
     gChaseCamera->mLookAt.y = kart->mPos.y + gChaseCamera->mLookAtHeight;
 }
 
+#ifdef PLATFORM_PORT
+// Looking back (issues #55, #58: an option puts it on X): the chase camera turned round, at once, while X is held.
+static Camera *sLookBackCamera;
+static BOOL sLookingBack;
+static void PortUpdateLookBack(Camera *camera, Kart *kart) {
+    extern int g_port_look_back;
+    BOOL wanted = g_port_look_back && camera == gChaseCamera && kart == GetKart(gRaceSetup->mEntryIndex) &&
+                  !(kart->mEntryFlags & KART_ENTRY_REMOVED);
+    if (sLookBackCamera != camera) { // a new race's camera: it starts looking forward
+        sLookBackCamera = camera;
+        sLookingBack = FALSE;
+    }
+    if (wanted == sLookingBack) return;
+    sLookingBack = wanted;
+    {
+        extern void port_log(const char *fmt, ...);
+        port_log("camera: %s", wanted ? "looking back" : "looking forward");
+    }
+    camera->mFollowDirectionSign = -camera->mFollowDirectionSign;
+    ResetCameraBehind(&kart->mPos, &kart->mHeadingQuaternion);
+}
+#endif
+
 void UpdateChaseCamera(Camera *camera, Kart *kart) {
+#ifdef PLATFORM_PORT
+    PortUpdateLookBack(camera, kart);
+#endif
     Vec3 kartPos = kart->mPos;
     Vec3 adjustedKartPos;
     Vec3 kartMovement;

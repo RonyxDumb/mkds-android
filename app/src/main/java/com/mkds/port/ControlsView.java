@@ -55,6 +55,7 @@ final class ControlsView extends View {
     private Runnable mOnNetwork, mOnMic, mOnOptions;
     // From the options screen (OptionsScreen): see applyOptions.
     private boolean mFixedStick = true, mTouchAlways, mAutoAccel, mBigDrift, mHaptics = true;
+    private int mSteering; // 0 stick, 1 D-pad (the fixed base drawn as a cross), 2 tilt (and the stick)
     private int mMenuButtons; // outside races: 0 none, 1 L and R, 2 every game button and the stick
     private float mSizeScale = 1f, mOpacity = 1f;
     private long mAReleaseUntil; // auto-accelerate: A let go briefly when the A button is touched (a fresh press)
@@ -135,7 +136,9 @@ final class ControlsView extends View {
         mTouchAlways = OptionsScreen.touchAlways(c);
         mAutoAccel = OptionsScreen.autoAccelerate(c);
         mBigDrift = OptionsScreen.bigDrift(c);
-        mFixedStick = OptionsScreen.fixedStick(c);
+        mSteering = OptionsScreen.steering(c);
+        mFixedStick = OptionsScreen.fixedStick(c) || mSteering == 1; // the D-pad has a place of its own
+        updateTilt();
         mHaptics = OptionsScreen.haptics(c);
         mMenuButtons = OptionsScreen.menuButtons(c);
         mSizeScale = OptionsScreen.buttonSizePercent(c) / 100f;
@@ -453,6 +456,7 @@ final class ControlsView extends View {
 
     private void send() {
         int buttons = mTouchButtons | mPadButtons | mStickButtons | mPulseButtons;
+        if ((buttons & (Native.LEFT | Native.RIGHT)) == 0) buttons |= mTiltButtons; // the stick wins over tilting
         // Auto-accelerate: A held while the player drives (not in the title screen's demos, not during the countdown,
         // where holding A would rev the engine, and not after the goal), except while braking (B) and for a moment
         // when A itself is touched, so that the touch is a fresh press (the pause menu takes A).
@@ -473,6 +477,90 @@ final class ControlsView extends View {
             if (b.hit(x, y, 1.25f)) bits |= b.bits;
         }
         return bits;
+    }
+
+    // ---------------------------------------------------------------------------------------------- tilt steering
+    // Tilting the phone like a wheel (issue #59). The DS steers with a digital pad: a small tilt is a short press
+    // repeated, a larger one a longer press, full from TILT_FULL degrees (a dead zone of TILT_DEAD degrees).
+    private static final float TILT_DEAD = 6f, TILT_FULL = 24f;
+    private static final long TILT_PERIOD_MS = 90;
+    private android.hardware.SensorManager mSensors;
+    private float mTiltDegrees; // > 0: right
+    private int mTiltButtons;
+    private boolean mTiltOn;
+    private final android.hardware.SensorEventListener mTiltListener = new android.hardware.SensorEventListener() {
+        @Override
+        public void onSensorChanged(android.hardware.SensorEvent e) {
+            float ax = e.values[0], ay = e.values[1];
+            // The component of "up" (the sensor's reading at rest) along the screen's right side, by its rotation.
+            int rotation = getDisplay() != null ? getDisplay().getRotation() : android.view.Surface.ROTATION_90;
+            float right;
+            switch (rotation) {
+                case android.view.Surface.ROTATION_90: right = -ay; break;
+                case android.view.Surface.ROTATION_180: right = -ax; break;
+                case android.view.Surface.ROTATION_270: right = ay; break;
+                default: right = ax; break;
+            }
+            float g = (float) Math.sqrt(ax * ax + ay * ay + e.values[2] * e.values[2]);
+            if (g < 1f) return;
+            float s = Math.max(-1f, Math.min(1f, -right / g)); // turning the phone clockwise: right
+            mTiltDegrees = (float) Math.toDegrees(Math.asin(s));
+        }
+
+        @Override
+        public void onAccuracyChanged(android.hardware.Sensor sensor, int accuracy) {}
+    };
+    private final Runnable mTiltTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!mTiltOn) return;
+            int bits = 0;
+            if (Native.isDriving()) {
+                float a = Math.abs(mTiltDegrees);
+                if (a > TILT_DEAD) {
+                    float duty = Math.min(1f, (a - TILT_DEAD) / (TILT_FULL - TILT_DEAD));
+                    long phase = android.os.SystemClock.uptimeMillis() % TILT_PERIOD_MS;
+                    if (duty >= 1f || phase < duty * TILT_PERIOD_MS) bits = mTiltDegrees > 0 ? Native.RIGHT : Native.LEFT;
+                }
+            }
+            if (bits != mTiltButtons) {
+                mTiltButtons = bits;
+                send();
+            }
+            postDelayed(this, 15);
+        }
+    };
+
+    private void updateTilt() {
+        boolean on = mSteering == 2 && isAttachedToWindow();
+        if (on == mTiltOn) return;
+        if (mSensors == null) mSensors = getContext().getSystemService(android.hardware.SensorManager.class);
+        android.hardware.Sensor sensor = mSensors == null ? null
+                : mSensors.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (on && sensor != null) {
+            mSensors.registerListener(mTiltListener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+            mTiltOn = true;
+            post(mTiltTick);
+        } else {
+            if (mSensors != null) mSensors.unregisterListener(mTiltListener);
+            mTiltOn = false;
+            removeCallbacks(mTiltTick);
+            mTiltButtons = 0;
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateTilt();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        mSteering = mSteering == 2 ? -2 : mSteering; // keeps the choice, stops the sensor
+        updateTilt();
+        if (mSteering == -2) mSteering = 2;
     }
 
     private int stickDirection(Finger f) {
@@ -662,6 +750,10 @@ final class ControlsView extends View {
             if (mFingers.valueAt(i).role == ROLE_STICK) thumb = mFingers.valueAt(i);
         }
         int dirs = thumb != null ? stickDirection(thumb) : 0;
+        if (mSteering == 1) { // the D-pad: a cross, its arms lit while pressed
+            drawDpad(c, cx, cy, r, dirs);
+            return;
+        }
         mFill.setColor(0x40000000);
         mFill.setAlpha(Math.round(0x40 * mOpacity));
         c.drawCircle(cx, cy, r, mFill);
@@ -699,6 +791,28 @@ final class ControlsView extends View {
         mFill.setColor(thumb != null ? 0xe0ffffff : 0xa0ffffff);
         mFill.setAlpha(Math.round((thumb != null ? 0xe0 : 0xa0) * mOpacity));
         c.drawCircle(kx, ky, r * 0.42f, mFill);
+        mRing.setAlpha(0x60);
+    }
+
+    private void drawDpad(Canvas c, float cx, float cy, float r, int dirs) {
+        float arm = r * 0.36f, len = r * 0.95f;
+        android.graphics.RectF h = new android.graphics.RectF(cx - len, cy - arm, cx + len, cy + arm);
+        android.graphics.RectF v = new android.graphics.RectF(cx - arm, cy - len, cx + arm, cy + len);
+        mFill.setColor(0x50000000);
+        mFill.setAlpha(Math.round(0x50 * mOpacity));
+        c.drawRoundRect(h, arm * 0.4f, arm * 0.4f, mFill);
+        c.drawRoundRect(v, arm * 0.4f, arm * 0.4f, mFill);
+        mRing.setAlpha(Math.round(0x70 * mOpacity));
+        c.drawRoundRect(h, arm * 0.4f, arm * 0.4f, mRing);
+        c.drawRoundRect(v, arm * 0.4f, arm * 0.4f, mRing);
+        int[] bits = {Native.UP, Native.RIGHT, Native.DOWN, Native.LEFT};
+        float[][] centres = {{cx, cy - len * 0.6f}, {cx + len * 0.6f, cy}, {cx, cy + len * 0.6f}, {cx - len * 0.6f, cy}};
+        for (int k = 0; k < 4; k++) {
+            boolean on = (dirs & bits[k]) != 0;
+            mFill.setColor(on ? 0xffffd21f : 0x90ffffff);
+            mFill.setAlpha(Math.round((on ? 0xff : 0x70) * mOpacity));
+            c.drawCircle(centres[k][0], centres[k][1], arm * 0.45f, mFill);
+        }
         mRing.setAlpha(0x60);
     }
 

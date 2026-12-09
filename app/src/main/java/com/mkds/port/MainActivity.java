@@ -303,7 +303,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             // 0x400: a mod is active (Shy Guy is not offered: its files may not be the original game's); bits 12-14:
             // Shy Guy's colour.
             Native.setLanguage(mLanguage | (sDual ? 0 : 0x200) | (OptionsScreen.unlockAll(this) ? 0x100 : 0)
-                    | (Mods.active(this).isEmpty() ? 0 : 0x400) | (OptionsScreen.shyGuyColour(this) & 7) << 12);
+                    | (Mods.active(this).isEmpty() ? 0 : 0x400) | (OptionsScreen.lookBack(this) ? 0x800 : 0)
+                    | (OptionsScreen.shyGuyColour(this) & 7) << 12);
             applyGraphics();
             mOnline.applyVolume();
             String err = Native.start(mGameRom.getAbsolutePath(), saveFile().getAbsolutePath());
