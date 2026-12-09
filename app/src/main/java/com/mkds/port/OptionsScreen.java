@@ -121,8 +121,10 @@ final class OptionsScreen {
     static int hudCorner(android.content.Context c) { return prefs(c).getInt("hud_corner", 0); }
 
     // ---------------------------------------------------------------------------------------- look
-    private static final int NAVY = 0xff0a1a44, BLUE = 0xff1747b8, BLUE_LIGHT = 0xff2f6fe8;
-    private static final int RED = 0xffe60012, YELLOW = 0xffffd21f;
+    // A light look in the spirit of a handheld's system menu (issue #58): pale striped background, sky-blue bars and
+    // selections, white bordered panels.
+    private static final int NAVY = 0xff1d3557, BLUE = 0xff1f6fd1, BLUE_LIGHT = 0xff3a8ee6;
+    private static final int RED = 0xff2a7fdc, YELLOW = 0xff9fd3ff, PAPER = 0xffeef2f7, BORDER = 0xffb9d3ee;
     private static final int CARD = 0xf7ffffff, INK = 0xff11151c, INK_2 = 0xff6b7280, HAIRLINE = 0x1f0a1a44;
     private static final int TRACK = 0xffe9edf5;
     private static final String[] SECTIONS = {"Graphics", "Controls", "Game", "Mods"};
@@ -146,7 +148,7 @@ final class OptionsScreen {
 
         mRoot = new FrameLayout(activity);
         // Opaque: the game does not show through (a translucent view over the game's surface is drawn unevenly).
-        mRoot.setBackgroundColor(NAVY);
+        mRoot.setBackgroundColor(PAPER);
         mRoot.setClickable(true); // nothing reaches the game under it
         mRoot.setTranslationZ(dp(64)); // over the on-screen controls
         View backdrop = new View(activity);
@@ -166,9 +168,9 @@ final class OptionsScreen {
         TextView title = new TextView(activity);
         title.setText("Options");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(24);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
-        title.setShadowLayer(dp(3), 0, dp(2), 0x80000000);
+        title.setTextSize(22);
+        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        title.setShadowLayer(dp(2), 0, dp(1), 0x60000000);
         mSidebar.addView(title);
         View stripe = new View(activity);
         GradientDrawable stripeBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -526,13 +528,15 @@ final class OptionsScreen {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
         if (selected) {
-            bg.setColors(new int[] {RED, 0xffff3b30});
-            bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            bg.setColors(new int[] {BLUE_LIGHT, BLUE});
+            bg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+            bg.setStroke(dp(2), 0xffffffff);
         } else {
-            bg.setColor(0x00000000);
+            bg.setColor(0xffffffff);
+            bg.setStroke(dp(1), BORDER);
         }
-        tab.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), bg, maskOf(dp(12))));
-        tab.setTextColor(selected ? Color.WHITE : 0xccffffff);
+        tab.setBackground(new RippleDrawable(ColorStateList.valueOf(0x332a7fdc), bg, maskOf(dp(12))));
+        tab.setTextColor(selected ? Color.WHITE : NAVY);
         tab.setElevation(selected ? dp(4) : 0);
     }
 
@@ -542,11 +546,12 @@ final class OptionsScreen {
         t.setTextSize(15);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(strong ? NAVY : Color.WHITE);
+        t.setTextColor(strong ? Color.WHITE : BLUE);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(22));
-        bg.setColor(strong ? YELLOW : 0x26ffffff);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40ffffff), bg, maskOf(dp(22))));
+        bg.setColor(strong ? BLUE : 0xffffffff);
+        bg.setStroke(dp(2), strong ? 0xffffffff : BORDER);
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x402a7fdc), bg, maskOf(dp(22))));
         t.setFocusable(true);
         t.setClickable(true);
         return t;
@@ -567,7 +572,7 @@ final class OptionsScreen {
             h.setTextSize(12);
             h.setLetterSpacing(0.08f);
             h.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            h.setTextColor(0xb3ffffff);
+            h.setTextColor(0xff4a6a8f);
             h.setPadding(dp(16), mContent.getChildCount() == 0 ? 0 : dp(20), 0, dp(8));
             mContent.addView(h);
         } else {
@@ -577,8 +582,9 @@ final class OptionsScreen {
         LinearLayout card = new LinearLayout(mActivity);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(16));
+        bg.setCornerRadius(dp(14));
         bg.setColor(CARD);
+        bg.setStroke(dp(2), BORDER);
         card.setBackground(bg);
         card.setElevation(dp(2));
         card.setClipToOutline(true);
@@ -591,7 +597,7 @@ final class OptionsScreen {
         TextView t = new TextView(mActivity);
         t.setText(text);
         t.setTextSize(12);
-        t.setTextColor(0x99ffffff);
+        t.setTextColor(0xff5b6b80);
         t.setLineSpacing(dp(2), 1f);
         t.setPadding(dp(16), dp(8), dp(16), 0);
         mContent.addView(t);
@@ -843,27 +849,23 @@ final class OptionsScreen {
         @Override
         public void draw(Canvas c) {
             float w = getBounds().width(), h = getBounds().height();
-            mPaint.setShader(new LinearGradient(0, 0, w, h, new int[] {0xff0a1a44, 0xff123a9a, 0xff0a1a44}, null,
-                    Shader.TileMode.CLAMP));
+            // Pale paper with thin diagonal stripes.
+            mPaint.setShader(null);
+            mPaint.setColor(PAPER);
             c.drawRect(0, 0, w, h, mPaint);
-            mPaint.setShader(null);
-            // Checkered band across the lower right, faint.
-            float s = dp(14);
-            c.save();
-            c.rotate(-18, w * 0.75f, h * 0.85f);
-            mPaint.setColor(0x10ffffff);
-            for (int row = 0; row < 3; row++) {
-                for (float x = -w; x < w * 2; x += 2 * s) {
-                    float ox = row % 2 == 0 ? 0 : s;
-                    c.drawRect(x + ox, h * 0.85f + row * s, x + ox + s, h * 0.85f + (row + 1) * s, mPaint);
-                }
-            }
-            c.restore();
-            // A thin red and yellow stripe along the top.
-            mPaint.setShader(new LinearGradient(0, 0, w, 0, new int[] {RED, YELLOW, RED}, null,
+            mPaint.setColor(0xffe3e9f1);
+            mPaint.setStrokeWidth(dp(6));
+            for (float x = -h; x < w; x += dp(18)) c.drawLine(x, h, x + h, 0, mPaint);
+            // A sky-blue bar along the top (behind the title) and a thin one along the bottom.
+            float bar = dp(56);
+            mPaint.setShader(new LinearGradient(0, 0, 0, bar, new int[] {0xff5aa9f0, BLUE}, null,
                     Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, dp(3), mPaint);
+            c.drawRect(0, 0, w, bar, mPaint);
             mPaint.setShader(null);
+            mPaint.setColor(0xffffffff);
+            c.drawRect(0, bar, w, bar + dp(2), mPaint);
+            mPaint.setColor(BLUE_LIGHT);
+            c.drawRect(0, h - dp(6), w, h, mPaint);
         }
 
         @Override
