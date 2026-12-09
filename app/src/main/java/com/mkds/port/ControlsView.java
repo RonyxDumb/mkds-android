@@ -92,7 +92,7 @@ final class ControlsView extends View {
                 mNetShown = net;
                 invalidate();
             }
-            if (mAutoAccel) send(); // A follows races starting and ending
+            if (mAutoAccel || mSteering == 2) send(); // A follows races starting and ending
             postDelayed(this, 200);
         }
     };
@@ -412,6 +412,7 @@ final class ControlsView extends View {
         if ((b.bits & OWN) != 0 || b.bits == Native.START || b.bits == Native.SELECT) return mGamepadMode && !mTouchAlways
                 && b.bits != OPT;
         if (mGamepadMode && !mTouchAlways) return true;
+        if (race && mSteering == 2) return b != mL && b != mR; // tilt: the wheel, L and R
         if (race) return false; // the game's buttons: in races
         // In menus, if chosen (mods whose menus use L and R, issues #16 and #18).
         return mMenuButtons == 0 || (mMenuButtons == 1 && b != mL && b != mR);
@@ -419,6 +420,7 @@ final class ControlsView extends View {
 
     // The stick is used and shown: in races, and in menus when every button is shown there.
     private boolean stickOn(boolean race) {
+        if (race && mSteering == 2) return false; // tilt: a wheel instead
         return race || mMenuButtons == 2;
     }
 
@@ -460,7 +462,7 @@ final class ControlsView extends View {
         // Auto-accelerate: A held while the player drives (not in the title screen's demos, not during the countdown,
         // where holding A would rev the engine, and not after the goal), except while braking (B) and for a moment
         // when A itself is touched, so that the touch is a fresh press (the pause menu takes A).
-        if (mAutoAccel && Native.isDriving() && (buttons & Native.B) == 0) {
+        if ((mAutoAccel || mSteering == 2) && Native.isDriving() && (buttons & Native.B) == 0) {
             if (android.os.SystemClock.uptimeMillis() >= mAReleaseUntil) buttons |= Native.A;
             else buttons &= ~Native.A;
         }
@@ -481,8 +483,9 @@ final class ControlsView extends View {
 
     // ---------------------------------------------------------------------------------------------- tilt steering
     // Tilting the phone like a wheel (issue #59). The DS steers with a digital pad: a small tilt is a short press
-    // repeated, a larger one a longer press, full from TILT_FULL degrees (a dead zone of TILT_DEAD degrees).
-    private static final float TILT_DEAD = 6f, TILT_FULL = 24f;
+    // repeated, a larger one a longer press, full from TILT_FULL degrees (a dead zone of TILT_DEAD degrees). In races
+    // the screen then shows a wheel turning with the phone, and only L (item) and R (drift): A is held (auto-accelerate).
+    private static final float TILT_DEAD = 2.5f, TILT_FULL = 13f;
     private static final long TILT_PERIOD_MS = 90;
     private android.hardware.SensorManager mSensors;
     private float mTiltDegrees; // > 0: right
@@ -527,6 +530,7 @@ final class ControlsView extends View {
                 mTiltButtons = bits;
                 send();
             }
+            if (Native.isRace()) invalidate(); // the wheel turns with the phone
             postDelayed(this, 15);
         }
     };
@@ -719,6 +723,10 @@ final class ControlsView extends View {
             mText.setTextAlign(Paint.Align.CENTER);
             mText.setTextSize(size);
         }
+        if (race && mSteering == 2 && (!mGamepadMode || mTouchAlways)) {
+            drawWheel(c);
+            return;
+        }
         if (mFixedStick) {
             if (stickOn(race) && (!mGamepadMode || mTouchAlways)) drawFixedStick(c);
             return;
@@ -792,6 +800,39 @@ final class ControlsView extends View {
         mFill.setAlpha(Math.round((thumb != null ? 0xe0 : 0xa0) * mOpacity));
         c.drawCircle(kx, ky, r * 0.42f, mFill);
         mRing.setAlpha(0x60);
+    }
+
+    // Tilt: a wheel where the stick is, turned as the phone is (up to 90 degrees), its rim lit on the side it steers.
+    private void drawWheel(Canvas c) {
+        float cx = mStick.x, cy = mStick.y, r = mStick.r * 1.15f;
+        float angle = Math.max(-90f, Math.min(90f, mTiltDegrees * 3f));
+        c.save();
+        c.rotate(angle, cx, cy);
+        Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rim.setStyle(Paint.Style.STROKE);
+        rim.setStrokeWidth(r * 0.2f);
+        rim.setColor(0xc0303030);
+        rim.setAlpha(Math.round(0xc0 * mOpacity));
+        c.drawCircle(cx, cy, r * 0.88f, rim);
+        rim.setStrokeWidth(r * 0.06f);
+        rim.setColor(0xd0ffffff);
+        rim.setAlpha(Math.round(0xb0 * mOpacity));
+        c.drawCircle(cx, cy, r * 0.98f, rim);
+        // Spokes and the hub.
+        rim.setStrokeWidth(r * 0.14f);
+        rim.setColor(0xb0303030);
+        rim.setAlpha(Math.round(0xb0 * mOpacity));
+        c.drawLine(cx - r * 0.8f, cy, cx + r * 0.8f, cy, rim);
+        c.drawLine(cx, cy, cx, cy + r * 0.8f, rim);
+        mFill.setColor(0xd0ffffff);
+        mFill.setAlpha(Math.round(0xd0 * mOpacity));
+        c.drawCircle(cx, cy, r * 0.22f, mFill);
+        // The top mark: where straight ahead is.
+        mFill.setColor((mTiltButtons & (Native.LEFT | Native.RIGHT)) != 0 ? 0xffffd21f : 0xffffffff);
+        mFill.setAlpha(Math.round(0xff * mOpacity));
+        c.drawCircle(cx, cy - r * 0.88f, r * 0.1f, mFill);
+        c.restore();
+        // While the phone is turning the wheel: invalidated by the tilt tick.
     }
 
     private void drawDpad(Canvas c, float cx, float cy, float r, int dirs) {

@@ -88,14 +88,18 @@ The game fills the display, without empty bars:
 L/R change the section).
 - **Graphics**: frame rate (60 fps, or the display's maximum with interpolated frames), 3D resolution (auto or 1× to
   4×), textures (original, smooth, or HD: scaled 4× with Scale2x, then filtered), menus with both screens or the touch screen alone, the race map (with the ranking and time over it) small,
-  medium, large or hidden and in any corner, and on devices with two displays the touch screen on the second one.
-- **Controls**: on-screen controls hidden with a gamepad or always shown, auto-accelerate (A held in races, B still
+  medium, large or hidden and in any corner, how far objects are drawn (as on the DS, farther or always), an FPS
+  counter, and on devices with two displays the touch screen on the second one.
+- **Controls**: steering with the stick, a D-pad, or **Tilt** (the phone as a wheel: in races only a wheel, L and R are
+  shown and A is held), X looking back in races, the D-pad centre as A (for TV remotes), on-screen controls hidden with a
+  gamepad or always shown, auto-accelerate (A held in races, B still
   brakes, only while you drive: not in the title screen's demos nor during the countdown), the drift button above A or
   large and apart, button size and opacity, vibration, the stick fixed or floating, and **Edit layout**: drag the buttons (and the fixed stick) where you want them, pinch
   (or − / +) to resize, Save keeps the layout, Reset brings back the original one. **Buttons in menus**: none, L and R,
   or every button and the stick, outside races too (for mods whose menus use them). **Map gamepad buttons**: choose
   the gamepad's button for each DS button.
-- **Game**: unlock everything (every Grand Prix gets a gold trophy with three stars in the save file, which unlocks
+- **Game**: Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), the
+  game's language and whether to ask it at each start, unlock everything (every Grand Prix gets a gold trophy with three stars in the save file, which unlocks
   every cup, class, character and kart; applied when the game starts, it restarts for it), export and import of the
   save file.
 - **Mods**: the mods added, the active one, and Add a mod (see Mods).

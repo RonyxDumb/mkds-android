@@ -947,6 +947,10 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
         gSelectCharacter->mTableRowCount++;
     }
 #ifdef PLATFORM_PORT
+    {
+        extern void port_log(const char *fmt, ...);
+        port_log("select character: open (mode %d)", (int) GetRaceSetupCopy()->mMode);
+    }
     if (PortShyGuyChoosable() && (gSelectCharacter->mTableRowCount < 12 || gSelectCharacter->mSParts.mCellLayout->mCount >= 41)) {
         gSelectCharacter->mRows[rowIndex].mCharacterIndex = CHARACTER_HEYHO;
         gSelectCharacter->mRows[rowIndex].mNameLayoutEntryIndex = -1; // the Grand Prix name strip has no Shy Guy

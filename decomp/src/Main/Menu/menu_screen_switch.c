@@ -1,3 +1,4 @@
+#include "Main/Menu/picks_holder.h"
 #include "Main/Race/race_setup.h"
 #include "Main/Kart/karts.h"
 #include "Main/Race/race_setup_block.h"
@@ -45,8 +46,13 @@ void SwitchMenuScreen(s32 screenNumber, s32 nextScreenNumber) {
             if (screenNumber != screens[i][0]) continue;
             if (gMenuScene->mScreenNumber == screens[i][1]) {
                 if (GetRaceSetupCopy()->mEntries[0].mCharacterIndex == CHARACTER_HEYHO) {
+                    // What the kart screen does when it opens (the picks learn every entry's character) and when
+                    // its choice is confirmed (the computer players' karts are drawn): without it, in VS, they kept
+                    // no kart and their drivers were placed from no kart's offsets.
+                    ClearNonParticipantKartIndices();
                     GetRaceSetupCopy()->mEntries[0].mKartIndex = KART_INDEX_HEYHO;
                     GetRaceSetupCopy()->mEntries[0].mKartStored = 1;
+                    FillRandomKartIndices();
                     screenNumber = screens[i][2];
                 }
             } else if (GetRaceSetupCopy()->mEntries[0].mCharacterIndex == CHARACTER_HEYHO) {

@@ -399,7 +399,8 @@ final class OptionsScreen {
                 });
         toggle(pad, "D-pad centre is A", "For TV remotes: the OK button presses A", dpadCenterA(mActivity),
                 v -> put("dpad_center_a", v));
-        footnote("Tilt: hold the phone like a wheel and tilt it to steer (the stick still works). D-pad: a cross "
+        footnote("Tilt: hold the phone like a wheel and tilt it to steer; in races only a wheel, L (item) and R (drift) "
+                + "are shown and A is held for you. D-pad: a cross "
                 + "instead of the stick. In Balloon Battle, Select also blows into the microphone: balloons inflate "
                 + "while driving. With auto-accelerate, one thumb steers with the stick and the other drifts with R. Buttons in menus: "
                 + "for mods whose menus use L and R (or the stick and A), shown outside races too.");
