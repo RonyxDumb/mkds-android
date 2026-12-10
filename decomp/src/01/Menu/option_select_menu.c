@@ -21,6 +21,9 @@
 #include "registers.h"
 #include "Main/Save/ghost_record_file.h"
 #include "Main/System/init_after_startup.h"
+#ifdef PLATFORM_PORT
+#include "01/Menu/option_port_settings.h"
+#endif
 
 const u8 gOptionSelectMenuMLabelIndices[2] = {0, 1};
 const u8 gOptionSelectMenuXluCellIndices[2] = {0, 1};
@@ -79,6 +82,9 @@ void InitOptionSelectMenuTexts(void) {
                 GetBmgEntry(subMessages, subMessageIndices[labelIndex]), gOptionSelectMenu->mOptionSelectMenuSBncl,
                 gOptionSelectMenu->mOptionSelectMenuSTable);
         }
+#ifdef PLATFORM_PORT
+        subRemainingSize = PortOptionSettingsInitLabels(subRemainingSize);
+#endif
     }
 }
 
@@ -163,6 +169,9 @@ void LocateAndQueueOptionSelectMenu(void) {
     gOptionSelectMenu->mOptionSelectMenuSBnbl = FindSceneFile("Option_select_menu_s.bnbl");
     gOptionSelectMenu->mOptionSelectMenuMBnll = FindSceneFile("Option_select_menu_m.bnll");
     gOptionSelectMenu->mOptionSelectMenuSBnll = FindSceneFile("Option_select_menu_s.bnll");
+#ifdef PLATFORM_PORT
+    gOptionSelectMenu->mOptionSelectMenuSBnll = PortOptionSettingsLabelLayout(gOptionSelectMenu->mOptionSelectMenuSBnll);
+#endif
     LocateNcgr2(&gOptionSelectMenu->mOptionSelectMenuMNcgr, FindSceneFile("Option_select_menu_m.nce.ncgr"));
     LocateNcer(&gOptionSelectMenu->mOptionSelectMenuMNcer, FindSceneFile("Option_select_menu_m.nce.ncer"));
     LocateNclr(&gOptionSelectMenu->mOptionSelectMenuMONclr, FindSceneFile("Option_select_menu_m_o.nclr"));
@@ -305,6 +314,9 @@ void AdvanceOptionSelectMenuWaitInput(void) {
             for (rowIndex = 0; rowIndex < 2; rowIndex++) {
                 gOptionSelectMenu->mRowValues[rowIndex] = gOptionSelectMenu->mSavedRowValues[rowIndex];
             }
+#ifdef PLATFORM_PORT
+            PortOptionSettingsRevert();
+#endif
             RequestSelectReturnPressWithSound(0);
             goto end;
         }
@@ -312,6 +324,9 @@ void AdvanceOptionSelectMenuWaitInput(void) {
     if (((u16) (gInputSlots[idx].mPressedBits & PAD_KEY_A) != 0 && gOptionSelectMenu->mIndex == OPTION_SELECT_ROW_OK) ||
         touchedRect == OPTION_SELECT_ROW_OK) {
         SetSoundModeFromOptionRow();
+#ifdef PLATFORM_PORT
+        PortOptionSettingsCommit();
+#endif
         if (gOptionSelectMenu->mRowValues[OPTION_SELECT_ROW_LOCATE_FRIEND] == 0) {
             gBackupBuffers->mFirstBlock->mLocateFriendOff = 0;
         } else {
@@ -477,6 +492,9 @@ void AdvanceOptionSelectMenuWaitBackup(void) {
         }
     }
     if (IsTxtSystemClosedNoOpenRequest() != 0 && IsSelectReturnShownNoRequest() != 0) {
+#ifdef PLATFORM_PORT
+        PortOptionSettingsClosed();
+#endif
         RequestOptionState(gOptionSelectMenu->mNextOptionState);
     }
 }
@@ -612,6 +630,9 @@ void AdvanceOptionSelectMenu(void) {
             AdvanceOptionSelectMenuSlideInBg2();
             break;
         case OPTION_SELECT_STATE_WAIT_INPUT:
+#ifdef PLATFORM_PORT
+            if (PortOptionSettingsInput()) break;
+#endif
             AdvanceOptionSelectMenuWaitInput();
             break;
         case OPTION_SELECT_STATE_OK_PRESSED_DELAY:
@@ -629,6 +650,9 @@ void AdvanceOptionSelectMenu(void) {
     SetOptionSelectMenuValuesOnOff();
     SetOptionSelectMenuRowsOnOff();
     AdvanceOptionSelectMenuOffsetTimers();
+#ifdef PLATFORM_PORT
+    PortOptionSettingsUpdate();
+#endif
     menu = gOptionSelectMenu;
     DrawLayoutTable(menu->mOptionSelectMenuMBncl, menu->mOptionSelectMenuMNcer, menu->mOptionSelectMenuMBnll,
                     GetOptionFirstBuffer(), menu->mOptionSelectMenuMTable);
@@ -660,3 +684,7 @@ void RegisterOptionSelectMenuCallbacks(void) {
 
     SetOptionStateCallbacks(&table);
 }
+
+#ifdef PLATFORM_PORT
+#include "01/Menu/option_port_settings_impl.h"
+#endif

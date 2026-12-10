@@ -308,6 +308,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     | (OptionsScreen.showRanking(this) ? 1 << 18 : 0));
             applyGraphics();
             mOnline.applyVolume();
+            Native.setSettings(GameSettings.bytes(this, mLanguage));
             String err = Native.start(mGameRom.getAbsolutePath(), saveFile().getAbsolutePath());
             if (err != null) {
                 showStartError(err);
@@ -337,6 +338,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         root.addView(mFps, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END));
         mFps.post(mFpsTick);
+        mFps.post(mSettingsTick);
         mGamepad = false;
         updateGamepads(false);
         setContentView(root);
@@ -366,100 +368,103 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private FrameLayout mRoot;
     private OptionsScreen mOptions;
 
+    // What the options screen and the game's Options menu ask the app for.
+    private final OptionsScreen.Host mOptionsHost = new OptionsScreen.Host() {
+        @Override
+        public void onOptionsChanged() {
+            if (mControls != null) mControls.applyOptions();
+            applyGraphics();
+            preferHighRefreshRate();
+        }
+
+        @Override
+        public void onOptionsClosed() {
+            mOptions = null;
+            if (mControls != null) mControls.setVisibility(View.VISIBLE);
+            if (sStarted && mResumed) Native.setPaused(false);
+            hideSystemBars();
+        }
+
+        @Override
+        public void exportSave() {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/octet-stream");
+            intent.putExtra(Intent.EXTRA_TITLE, "mkds.sav");
+            startActivityForResult(intent, EXPORT_SAVE);
+        }
+
+        @Override
+        public void importSave() {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, IMPORT_SAVE);
+        }
+
+        @Override
+        public void restartGame() {
+            MainActivity.this.restartGame();
+        }
+
+        @Override
+        public void addMod() {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, ADD_MOD);
+        }
+
+        @Override
+        public void shareLog() {
+            // The end of log.txt (the game's messages: Nintendo WFC's are "wfc:"), shared as text.
+            try {
+                byte[] all = java.nio.file.Files.readAllBytes(new File(getFilesDir(), "log.txt").toPath());
+                int from = Math.max(0, all.length - 200000);
+                String text = "Mario Kart DS " + BuildConfig.VERSION_NAME + " (Android "
+                        + android.os.Build.VERSION.RELEASE + ", " + android.os.Build.MODEL + ")\n"
+                        + new String(all, from, all.length - from, "UTF-8");
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Mario Kart DS log").putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(send, "Share the log"));
+            } catch (Exception e) {
+                toast("No log yet");
+            }
+        }
+
+        @Override
+        public void remapGamepad() {
+            GamepadMapping.showEditor(MainActivity.this);
+        }
+
+        @Override
+        public void editLayout() {
+            // The editor is drawn by the controls over the paused game; the options come back after it.
+            if (mOptions != null) mOptions.close();
+            if (mControls == null) return;
+            if (sStarted) Native.setPaused(true);
+            mControls.setVisibility(View.VISIBLE);
+            mControls.startEditing(() -> {
+                if (sStarted && mResumed) Native.setPaused(false);
+                showOptions();
+            });
+        }
+
+        @Override
+        public void onModChosen() {
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(Mods.active(MainActivity.this).isEmpty() ? "Original game" : Mods.active(MainActivity.this))
+                    .setMessage("The game restarts to load it.")
+                    .setPositiveButton("Restart now", (d, w) -> MainActivity.this.restartGame())
+                    .setNegativeButton("Later", null)
+                    .show();
+        }
+    };
+
     private void showOptions() {
         if (mOptions != null || mRoot == null) return;
         if (sStarted) Native.setPaused(true); // also writes the save file
-        mOptions = new OptionsScreen(this, new OptionsScreen.Host() {
-            @Override
-            public void onOptionsChanged() {
-                if (mControls != null) mControls.applyOptions();
-                applyGraphics();
-                preferHighRefreshRate();
-            }
-
-            @Override
-            public void onOptionsClosed() {
-                mOptions = null;
-                if (mControls != null) mControls.setVisibility(View.VISIBLE);
-                if (sStarted && mResumed) Native.setPaused(false);
-                hideSystemBars();
-            }
-
-            @Override
-            public void exportSave() {
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("application/octet-stream");
-                intent.putExtra(Intent.EXTRA_TITLE, "mkds.sav");
-                startActivityForResult(intent, EXPORT_SAVE);
-            }
-
-            @Override
-            public void importSave() {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                startActivityForResult(intent, IMPORT_SAVE);
-            }
-
-            @Override
-            public void restartGame() {
-                MainActivity.this.restartGame();
-            }
-
-            @Override
-            public void addMod() {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                startActivityForResult(intent, ADD_MOD);
-            }
-
-            @Override
-            public void shareLog() {
-                // The end of log.txt (the game's messages: Nintendo WFC's are "wfc:"), shared as text.
-                try {
-                    byte[] all = java.nio.file.Files.readAllBytes(new File(getFilesDir(), "log.txt").toPath());
-                    int from = Math.max(0, all.length - 200000);
-                    String text = "Mario Kart DS " + BuildConfig.VERSION_NAME + " (Android "
-                            + android.os.Build.VERSION.RELEASE + ", " + android.os.Build.MODEL + ")\n"
-                            + new String(all, from, all.length - from, "UTF-8");
-                    Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(Intent.EXTRA_SUBJECT, "Mario Kart DS log").putExtra(Intent.EXTRA_TEXT, text);
-                    startActivity(Intent.createChooser(send, "Share the log"));
-                } catch (Exception e) {
-                    toast("No log yet");
-                }
-            }
-
-            @Override
-            public void remapGamepad() {
-                GamepadMapping.showEditor(MainActivity.this);
-            }
-
-            @Override
-            public void editLayout() {
-                // The editor is drawn by the controls over the paused game; the options come back after it.
-                if (mOptions != null) mOptions.close();
-                if (mControls == null) return;
-                if (sStarted) Native.setPaused(true);
-                mControls.setVisibility(View.VISIBLE);
-                mControls.startEditing(() -> {
-                    if (sStarted && mResumed) Native.setPaused(false);
-                    showOptions();
-                });
-            }
-
-            @Override
-            public void onModChosen() {
-                new AlertDialog.Builder(MainActivity.this)
-                        .setTitle(Mods.active(MainActivity.this).isEmpty() ? "Original game" : Mods.active(MainActivity.this))
-                        .setMessage("The game restarts to load it.")
-                        .setPositiveButton("Restart now", (d, w) -> MainActivity.this.restartGame())
-                        .setNegativeButton("Later", null)
-                        .show();
-            }
-        });
+        mOptions = new OptionsScreen(this, mOptionsHost);
         if (mControls != null) mControls.setVisibility(View.INVISIBLE);
         mRoot.addView(mOptions.view(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -480,6 +485,58 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             mFps.postDelayed(this, 500);
         }
     };
+
+    // The game's Options menu: its saved settings go to the preferences, its rows' requests are carried out.
+    private static int sSettingsSeq, sActionSeq;
+    private final byte[] mSettings = new byte[32];
+    private final Runnable mSettingsTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mFps == null) return;
+            int seq = Native.settings(mSettings);
+            if (seq != sSettingsSeq) {
+                sSettingsSeq = seq;
+                GameSettings.save(MainActivity.this, mSettings);
+                mOptionsHost.onOptionsChanged();
+            }
+            long action = Native.action();
+            if ((int) (action >>> 8) != sActionSeq) {
+                sActionSeq = (int) (action >>> 8);
+                onGameAction((int) (action & 0xff));
+            }
+            mFps.postDelayed(this, 150);
+        }
+    };
+
+    private void onGameAction(int action) {
+        switch (action) {
+            case GameSettings.EDIT_LAYOUT:
+                if (mControls == null) return;
+                if (sStarted) Native.setPaused(true);
+                mControls.setVisibility(View.VISIBLE);
+                mControls.startEditing(() -> {
+                    if (sStarted && mResumed) Native.setPaused(false);
+                });
+                break;
+            case GameSettings.GAMEPAD: mOptionsHost.remapGamepad(); break;
+            case GameSettings.EXPORT_SAVE: mOptionsHost.exportSave(); break;
+            case GameSettings.IMPORT_SAVE: mOptionsHost.importSave(); break;
+            case GameSettings.MODS:
+                showOptions();
+                if (mOptions != null) mOptions.openSection(3);
+                break;
+            case GameSettings.SHARE_LOG: mOptionsHost.shareLog(); break;
+            case GameSettings.RESTART: restartGame(); break;
+            case GameSettings.UPDATES:
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://github.com/RonyxDumb/mkds-android/releases")));
+                } catch (Exception e) {
+                    toast("No browser");
+                }
+                break;
+        }
+    }
 
     private void applyGraphics() {
         Native.setGraphics(OptionsScreen.maxScale(this), OptionsScreen.highFrameRate(this));

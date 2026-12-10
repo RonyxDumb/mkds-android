@@ -271,5 +271,8 @@ void guest_set_aspect(int32_t fx12) {
 void guest_set_vblank_rate(uint32_t mhz) {
     if (s) atomic_store(&s->vblank_rate, mhz);
 }
+void guest_set_settings(const uint8_t *v) {
+    if (s) memcpy(s->settings, v, sizeof(s->settings));
+}
 uint64_t guest_frame_count(void) { return s ? atomic_load(&s->frame_count) : 0; }
 void guest_set_lockstep(void *ready, void *done) { (void) ready, (void) done; }

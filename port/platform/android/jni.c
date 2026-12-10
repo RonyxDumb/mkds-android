@@ -231,3 +231,32 @@ JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isRace(JNIEnv *env, jclass 
     extern bool present_is_race(void);
     return present_is_race();
 }
+
+// The port's settings (PORT_SETTINGS bytes, see port/platform/os.c), before the start.
+JNIEXPORT void JNICALL Java_com_mkds_port_Native_setSettings(JNIEnv *env, jclass cls, jbyteArray values) {
+    (void) cls;
+    uint8_t v[PORT_SETTINGS] = {0};
+    jsize n = (*env)->GetArrayLength(env, values);
+    (*env)->GetByteArrayRegion(env, values, 0, n < PORT_SETTINGS ? n : PORT_SETTINGS, (jbyte *) v);
+    guest_set_settings(v);
+}
+
+// The settings as the game's Options menu last saved them; returns how many times it saved them.
+JNIEXPORT jint JNICALL Java_com_mkds_port_Native_settings(JNIEnv *env, jclass cls, jbyteArray out) {
+    (void) cls;
+    extern uint32_t present_settings(uint8_t *out);
+    uint8_t v[PORT_SETTINGS];
+    uint32_t seq = present_settings(v);
+    jsize n = (*env)->GetArrayLength(env, out);
+    (*env)->SetByteArrayRegion(env, out, 0, n < PORT_SETTINGS ? n : PORT_SETTINGS, (const jbyte *) v);
+    return (jint) seq;
+}
+
+// The last request of the Options menu (the action in the low byte) and how many there were (above it).
+JNIEXPORT jlong JNICALL Java_com_mkds_port_Native_action(JNIEnv *env, jclass cls) {
+    (void) env, (void) cls;
+    extern uint32_t present_action(uint32_t *action);
+    uint32_t action;
+    uint32_t seq = present_action(&action);
+    return (jlong) seq << 8 | (action & 0xff);
+}

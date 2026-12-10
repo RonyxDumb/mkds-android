@@ -7,6 +7,8 @@
 extern "C" {
 #endif
 
+#define PORT_SETTINGS 32
+
 typedef struct FrameSnapshot {
     uint8_t io[0x1070];          // 0x04000000..: both 2D engines' registers (engine B at 0x1000)
     uint8_t palette[0x800];      // 0x05000000
@@ -16,6 +18,12 @@ typedef struct FrameSnapshot {
     uint8_t scene;               // the game's scene number (2: race)
     uint8_t driving;             // the player drives a race (after the countdown, before the goal; not a demo)
     uint8_t net;                 // the wireless unit is on (local or online play: its menus can ask for A)
+    // The port's settings as the game's Options menu last saved them (PORT_SETTINGS bytes, see os.c), and the
+    // request of an Options entry that the app carries out (an editor, a file picker, a restart).
+    uint8_t settings[PORT_SETTINGS];
+    uint32_t settings_seq; // counts the saves
+    uint32_t action_seq;   // counts the requests
+    uint32_t action;
     uint64_t time_ns;            // when it was captured (CLOCK_MONOTONIC, host time)
     Gx3dFrame frame3d;           // displayed 3D list (only the used vertices and polygons are copied)
     uint64_t number;

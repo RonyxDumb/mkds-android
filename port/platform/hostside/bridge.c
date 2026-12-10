@@ -262,6 +262,7 @@ void guest_set_player_name(const uint16_t *name) {
     memcpy((void *) (uintptr_t) s_header->player_name, name, PORT_PLAYER_NAME * sizeof(uint16_t));
 }
 
+void guest_set_settings(const uint8_t *v) { memcpy((void *) (uintptr_t) s_header->settings, v, PORT_SETTINGS); }
 uint64_t guest_frame_count(void) { return *(volatile uint64_t *) (uintptr_t) s_header->frame_count; }
 void guest_set_lockstep(void *ready, void *done) {
     *(uint32_t *) (uintptr_t) s_header->lockstep_ready = (uint32_t) (uintptr_t) ready;

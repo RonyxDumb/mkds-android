@@ -65,6 +65,8 @@ extern uint16_t g_port_player_name[12];
 void guest_set_player_name(const uint16_t *name) {
     __builtin_memcpy(g_port_player_name, name, PORT_PLAYER_NAME * sizeof(uint16_t));
 }
+extern uint8_t g_port_settings[PORT_SETTINGS];
+void guest_set_settings(const uint8_t *v) { __builtin_memcpy(g_port_settings, v, PORT_SETTINGS); }
 uint64_t guest_frame_count(void) { return g_frame_count; }
 void guest_set_lockstep(void *ready, void *done) {
     g_lockstep_ready = ready;

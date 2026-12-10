@@ -54,6 +54,12 @@ static void capture(FrameSnapshot *f) {
     if (port_wm7_active()) net_scene = f->scene;
     else if (f->scene != net_scene) net_scene = -1;
     f->net = net_scene >= 0;
+    extern uint8_t g_port_settings[PORT_SETTINGS];
+    extern uint32_t g_port_settings_seq, g_port_action_seq, g_port_action;
+    memcpy(f->settings, g_port_settings, sizeof(f->settings));
+    f->settings_seq = g_port_settings_seq;
+    f->action_seq = g_port_action_seq;
+    f->action = g_port_action;
     f->time_ns = hapi_now_ns();
     f->number = ++s_number;
 }

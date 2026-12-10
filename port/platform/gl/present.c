@@ -297,6 +297,23 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
 void present_set_wide(float aspect) { s_wide = aspect > 4.0f / 3.0f ? aspect / (4.0f / 3.0f) : 1.0f; }
 bool present_is_race(void) { return s_shown.race; }
 static bool s_driving, s_net;
+// The port's settings and the Options menu's requests, from the newest snapshot (jni.c hands them to the app).
+static uint8_t s_settings[PORT_SETTINGS];
+static uint32_t s_settings_seq, s_action_seq, s_action;
+static void note_settings(const FrameSnapshot *f) {
+    memcpy(s_settings, f->settings, sizeof(s_settings));
+    s_settings_seq = f->settings_seq;
+    s_action = f->action;
+    s_action_seq = f->action_seq;
+}
+uint32_t present_settings(uint8_t *out) {
+    memcpy(out, s_settings, sizeof(s_settings));
+    return s_settings_seq;
+}
+uint32_t present_action(uint32_t *action) {
+    *action = s_action;
+    return s_action_seq;
+}
 bool present_is_driving(void) { return s_driving; }
 bool present_is_net(void) { return s_net; }
 
@@ -428,6 +445,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         s_have_prev = false;
         s_shown.race = f->scene == 2;
         s_driving = f->driving;
+        note_settings(f);
     s_net = f->net;
         s_shown.scale = scale;
         s_shown.snap = f;
@@ -467,6 +485,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     }
     s_shown.race = f->scene == 2;
     s_driving = f->driving;
+    note_settings(f);
     s_net = f->net;
     s_shown.scale = scale;
     s_shown.snap = f;

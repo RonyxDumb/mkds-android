@@ -37,6 +37,7 @@ typedef struct IpcShared {
     _Atomic int32_t language;  // console language, read at the start (0 = default)
     _Atomic uint32_t player_name_seq; // counts the changes of player_name
     uint16_t player_name[12];         // the player's name for multiplayer and races
+    uint8_t settings[PORT_SETTINGS];  // the port's settings, read at the start
 
     // game -> app
     _Atomic uint32_t frame_count;
@@ -59,6 +60,7 @@ static inline void ipc_copy_snapshot(FrameSnapshot *dst, const FrameSnapshot *sr
     dst->number = src->number;
     dst->scene = src->scene;
     dst->driving = src->driving;
+    dst->net = src->net;
     dst->time_ns = src->time_ns;
 }
 

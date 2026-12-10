@@ -26,6 +26,8 @@ void guest_set_language(int language); // 1 English, 2 French, 3 German, 4 Itali
 // the save file's nickname. At any time; used from the next multiplayer session or race.
 #define PORT_PLAYER_NAME 12
 void guest_set_player_name(const uint16_t *name);
+// The port's settings (PORT_SETTINGS bytes, port/platform/os.c), before the start.
+void guest_set_settings(const uint8_t *settings);
 uint64_t guest_frame_count(void);
 // Tests: the game stops after each frame until `done` is posted; `ready` is posted when a frame is captured.
 void guest_set_lockstep(void *ready, void *done);

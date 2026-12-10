@@ -709,6 +709,25 @@ int port_draw_distance(void) { return (g_port_language >> 16) & 3; }
 // One screen: the ranking beside the race map (bit 18; off: the map alone).
 int port_show_ranking(void) { return (g_port_language >> 18) & 1; }
 
+// The port's settings, one byte each (PORT_SETTING_* in port/compat/port_prefix.h): the app sets them before the
+// start from its preferences; the game's Options menu changes them (decomp 01/Menu/option_port_settings.c) and the
+// app reads them back from the frame snapshots (settings_seq counts the changes) and saves them. An entry of the
+// Options menu that needs the app (an editor, a file picker, a restart) is a request: action_seq counts them.
+u8 g_port_settings[32];
+u32 g_port_settings_seq, g_port_action_seq, g_port_action;
+
+int port_setting(int id) { return id >= 0 && id < 32 ? g_port_settings[id] : 0; }
+
+void port_settings_saved(const u8 *settings) {
+    memcpy(g_port_settings, settings, sizeof(g_port_settings));
+    g_port_settings_seq++;
+}
+
+void port_request_action(int action) {
+    g_port_action = (u32) action;
+    g_port_action_seq++;
+}
+
 // The player's name for multiplayer and races, when the app's network settings give one (10 characters, UTF-16, as
 // the save file's nickname; the host writes it, at any time). The game takes its name through port_player_name
 // where it tells it to other players and where it sets up a race (tools/portify.py).

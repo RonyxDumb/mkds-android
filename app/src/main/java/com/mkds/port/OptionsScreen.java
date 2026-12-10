@@ -125,7 +125,7 @@ final class OptionsScreen {
     static boolean unlockAll(android.content.Context c) { return prefs(c).getBoolean("unlock_all", false); }
 
     /** The language screen at each start (else the game starts at once in the chosen language, issue #40). */
-    static boolean askLanguage(android.content.Context c) { return prefs(c).getBoolean("ask_language", true); }
+    static boolean askLanguage(android.content.Context c) { return prefs(c).getBoolean("ask_language", false); }
 
     /** Outside races: 0 no game buttons (the menus are touched), 1 L and R only, 2 every button and the stick. */
     static int menuButtons(android.content.Context c) { return prefs(c).getInt("menu_buttons", 0); }
@@ -349,6 +349,11 @@ final class OptionsScreen {
 
     // ---------------------------------------------------------------------------------------- sections
     private int mLastSection;
+
+    /** Opens on a section (the game's Options menu opens the mods). */
+    void openSection(int index) {
+        showSection(index);
+    }
 
     private void showSection(int index) {
         mSection = index;
