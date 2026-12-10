@@ -580,9 +580,13 @@ static void draw_one_race_hud(const int *r, int w, int h) {
     if (!s_one_hud) return;
     if (s_one_hud_map && s_hud_size == 0) return;
     float k = r[3] / 192.0f;
-    float scale = s_one_hud_map ? 0.62f * s_hud_size / 100.0f : 0.6f, pw = 256 * scale * k, ph = 192 * scale * k;
+    float scale = s_one_hud_map ? 0.62f * s_hud_size / 100.0f : 0.8f, pw = 256 * scale * k, ph = 192 * scale * k;
     int corner = s_one_hud_map ? s_hud_corner : 0;
     float x = (corner & 1) ? r[0] : r[0] + r[2] - pw, y = (corner & 2) ? r[1] : r[1] + r[3] - ph;
+    if (!s_one_hud_map) { // the pause menu, the results after the goal: in the middle, larger
+        x = r[0] + (r[2] - pw) / 2;
+        y = r[1] + (r[3] - ph) / 2;
+    }
     if (!s_one_hud_map) {
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

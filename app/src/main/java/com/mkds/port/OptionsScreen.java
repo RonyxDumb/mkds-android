@@ -113,6 +113,9 @@ final class OptionsScreen {
     /** Shy Guy's colour in races (issue #41): a row of the game's HH_color palette; 3 is his red. */
     static int shyGuyColour(android.content.Context c) { return prefs(c).getInt("shy_guy_colour", 3); }
 
+    /** One screen: the ranking beside the race map (off: the map alone). */
+    static boolean showRanking(android.content.Context c) { return prefs(c).getBoolean("show_ranking", false); }
+
     /** How far objects are drawn (issue #60): 0 as on the DS, 1 twice as far, 2 always (read at the game's start). */
     static int drawDistance(android.content.Context c) { return prefs(c).getInt("draw_distance", 0); }
 
@@ -406,6 +409,10 @@ final class OptionsScreen {
                 indexOf(hudSizes, hudSize(mActivity)), i -> putInt("hud_size", hudSizes[i]));
         segmented(hud, "Corner", new String[] {"↘", "↙", "↗", "↖"}, hudCorner(mActivity),
                 i -> putInt("hud_corner", i));
+        toggle(hud, "Ranking beside the map", "Off: the map alone (restarts the game)", showRanking(mActivity), v -> {
+            put("show_ranking", v);
+            mHost.restartGame();
+        });
         footnote("Display max draws extra frames between the game's own on 90, 120 and 144 Hz displays. 60 fps and a "
                 + "lower 3D resolution save battery. The race map shows the ranking and the time over it; hidden, the "
                 + "pause menu is chosen with the stick and A.");

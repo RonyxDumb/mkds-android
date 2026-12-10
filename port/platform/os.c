@@ -706,6 +706,8 @@ int port_option(int option) { return (g_port_language >> 8) & option; }
 int port_shy_guy_colour(void) { return (g_port_language >> 12) & 7; }
 // How far objects are drawn (issue #60): bits 16-17, 0 as on the DS, 1 twice as far, 2 always.
 int port_draw_distance(void) { return (g_port_language >> 16) & 3; }
+// One screen: the ranking beside the race map (bit 18; off: the map alone).
+int port_show_ranking(void) { return (g_port_language >> 18) & 1; }
 
 // The player's name for multiplayer and races, when the app's network settings give one (10 characters, UTF-16, as
 // the save file's nickname; the host writes it, at any time). The game takes its name through port_player_name

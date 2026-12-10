@@ -182,6 +182,14 @@ void DrawRaceRankList(RaceHudOamBuffer *oamBuffer) {
     if (GetRaceStartSequenceFrames() < 0x168) {
         return;
     }
+#ifdef PLATFORM_PORT
+    {
+        // One screen: the race map alone, without the ranking beside it (unless the option asks for it); battles keep
+        // theirs (the balloons and shines).
+        extern int port_show_ranking(void);
+        if (port_option(PORT_OPTION_ONE_SCREEN) && !port_show_ranking() && gRaceSetup->mMode != MODE_BATTLE) return;
+    }
+#endif
     gRaceRankList->mOamMatrixIndex = AllocOamMatrixIndex(oamBuffer);
     switch (gRaceSetup->mMode) {
         case MODE_GRAND_PRIX:
