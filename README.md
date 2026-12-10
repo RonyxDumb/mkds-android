@@ -84,8 +84,8 @@ The game fills the display, without empty bars:
   right one. Outside races the game's buttons and the stick are not shown.
 
 ## Options
-**⚙** opens the options over the paused game: sections on the left, their settings on the right (touch, or a gamepad:
-L/R change the section).
+**⚙** opens the options over the paused game, in a clean tablet settings style: sections on the left, their settings
+on the right (touch, or a gamepad: L/R change the section).
 - **Graphics**: frame rate (60 fps, or the display's maximum with interpolated frames), 3D resolution (auto or 1× to
   4×), textures (original, smooth, or HD: scaled 4× with Scale2x, then filtered), menus with both screens or the touch screen alone, the race map (with the ranking and time over it) small,
   medium, large or hidden and in any corner, how far objects are drawn (as on the DS, farther or always), an FPS
@@ -98,7 +98,7 @@ L/R change the section).
   (or − / +) to resize, Save keeps the layout, Reset brings back the original one. **Buttons in menus**: none, L and R,
   or every button and the stick, outside races too (for mods whose menus use them). **Map gamepad buttons**: choose
   the gamepad's button for each DS button.
-- **Game**: Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), the
+- **Game**: the app icon (the original one or a player's fan art), Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), the
   game's language and whether to ask it at each start, unlock everything (every Grand Prix gets a gold trophy with three stars in the save file, which unlocks
   every cup, class, character and kart; applied when the game starts, it restarts for it), export and import of the
   save file.
