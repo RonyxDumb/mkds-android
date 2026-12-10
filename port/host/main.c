@@ -248,6 +248,8 @@ int main(int argc, char **argv) {
     if (getenv("MKDS_THUNDER")) g_port_test_thunder = atoi(getenv("MKDS_THUNDER"));
     extern int g_port_course;
     if (getenv("MKDS_COURSE")) g_port_course = atoi(getenv("MKDS_COURSE"));
+    extern int g_port_mission;
+    if (getenv("MKDS_MISSION")) g_port_mission = atoi(getenv("MKDS_MISSION"));
     extern int g_ds_trace __attribute__((weak));
     if (&g_ds_trace && getenv("MKDS_DSTRACE")) g_ds_trace = 1;
     // MKDS_ONE: as the phone app, one screen (the game told through its options, see port_option).

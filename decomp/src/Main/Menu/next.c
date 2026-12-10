@@ -216,6 +216,12 @@ void SetNextRaceSetupFromCopy(void) {
         SetNextCourseListMode(GetRaceSetupCopy()->mCourseListMode);
         if (GetRaceSetupCopy()->mMode == MODE_MISSION_RUN && MenuMB_IsMultiBootChildWrapper() == 0) {
             rowIndex = GetRaceSetupCopy()->mMissionFileRowIndex;
+#ifdef PLATFORM_PORT
+            {
+                extern int g_port_mission; // tests: MKDS_MISSION, a mission row instead of the chosen one
+                if (g_port_mission > 0) rowIndex = g_port_mission - 1;
+            }
+#endif
             FindMissionTableCell(GetRaceSetupCopy()->mMissionFileRows[rowIndex].mMissionTableValue, &tableRowColumn[0],
                                  &tableRowColumn[1]);
             SetNextRaceFromMissionRow(&GetRaceSetupCopy()->mMissionFileRows[rowIndex], tableRowColumn[0],

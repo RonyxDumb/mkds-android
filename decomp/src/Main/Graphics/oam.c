@@ -298,6 +298,10 @@ u32 ReverseBytes32(u32 value) {
 void *GetCharacterBmgEntry(u32 characterIndex, u32 fullName) {
     u32 messageIndexes[13] = {20, 25, 24, 27, 22, 26, 23, 21, 29, 28, 30, 31, 32};
     u32 messageIndex;
+#ifdef PLATFORM_PORT
+    // An entry that is no character (a mission's boss): no name, instead of one read past the table (a crash).
+    if (characterIndex >= 13) return NULL;
+#endif
 
     if (fullName != 0 && characterIndex == 1) {
         messageIndex = 0x21;
