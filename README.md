@@ -30,13 +30,13 @@ DS hardware replaced by a native platform layer (OpenGL ES 3 graphics, native so
 2. On first launch, select your ROM file. It is copied into the app's private storage; the original is not modified.
 3. Play. Saves are kept in the app's storage and survive updates (from 0.29 every build is signed with the same key:
    an update installs over the app; earlier builds had a different key each, and an uninstall deletes the save).
-   **⚙ → Export save file** keeps a copy anywhere you like; **Import save file** loads one (also a save of the European
-   game from a DS or an emulator).
+   **Options → Settings → Export save** keeps a copy anywhere you like; **Import save** loads one (also a save of the
+   European game from a DS or an emulator).
 
 ## Controls
 | Touch | Action |
 | --- | --- |
-| Stick (lower left) | Fixed stick: touch it or anywhere on the left half; Options can make it floating (it appears where your thumb lands) |
+| Stick (lower left) | Fixed stick: touch it or anywhere on the left half; the settings can make it floating (it appears where your thumb lands) |
 | **A** (large) / **R** (above it) | Accelerate / drift — one thumb between them holds both |
 | **B** | Brake / reverse |
 | **L** | Use item |
@@ -44,16 +44,15 @@ DS hardware replaced by a native platform layer (OpenGL ES 3 graphics, native so
 | **SELECT**, **START** | As on the DS |
 | **MIC** (with voice chat) | Microphone on / off |
 | **NET** (outside races) | Network settings: local or online play |
-| **⚙** | Options (also the gamepad's home button) |
 | The menus' choices (right part of the picture) | Stylus input |
 
 The Android back gesture pauses the game during a race and does nothing elsewhere.
 
-With a gamepad connected, the on-screen controls are hidden (the options button stays). If the gamepad
+With a gamepad connected, the on-screen controls are hidden. If the gamepad
 disconnects during a race, the game pauses and the touch controls come back. L2/R2 also work as L/R.
 
 ## Mods
-**⚙ → Mods → Add a mod…** takes an **.xdelta** patch made for Mario Kart DS (Europe), the usual way ROM hacks are
+**Options → Settings → Mods → Add a mod…** takes an **.xdelta** patch made for Mario Kart DS (Europe), the usual way ROM hacks are
 shared, or a ROM already patched; the app applies the patch to your ROM itself. Choose the mod in the list (or None)
 and the game restarts with it. Each mod keeps its own save file.
 
@@ -83,33 +82,33 @@ The game fills the display, without empty bars:
 - **Menus**: the two screens side by side as the game draws them, each filling its half of the display; touch the
   right one. Outside races the game's buttons and the stick are not shown.
 
-## Options
-**⚙** opens the options over the paused game, in a clean tablet settings style: sections on the left, their settings
-on the right (touch, or a gamepad: L/R change the section).
-- **Graphics**: frame rate (60 fps, or the display's maximum with interpolated frames), 3D resolution (auto or 1× to
-  4×), textures (original, smooth, or HD: scaled 4× with Scale2x, then filtered), menus with both screens or the touch screen alone, the race map (with the ranking and time over it) small,
-  medium, large or hidden and in any corner, how far objects are drawn (as on the DS, farther or always), an FPS
-  counter, and on devices with two displays the touch screen on the second one.
+## Settings
+All the settings are in the game's own menu: **Options → Settings**. After the game's Sound and Locate Friend come
+pages of two settings each, drawn like the game's own, with a description on the top screen in the game's language.
+Turn the pages with the **‹ 2/17 ›** label (or L / R, or by moving down past the last row); change a value with the
+arrows (or left / right); **OK** saves, back cancels.
 - **Controls**: steering with the stick, a D-pad, or **Tilt** (the phone as a wheel: in races only a wheel, L and R are
-  shown and A is held), X looking back in races, the D-pad centre as A (for TV remotes), on-screen controls hidden with a
-  gamepad or always shown, auto-accelerate (A held in races, B still
-  brakes, only while you drive: not in the title screen's demos nor during the countdown), the drift button above A or
-  large and apart, button size and opacity, vibration, the stick fixed or floating, and **Edit layout**: drag the buttons (and the fixed stick) where you want them, pinch
-  (or − / +) to resize, Save keeps the layout, Reset brings back the original one. **Buttons in menus**: none, L and R,
-  or every button and the stick, outside races too (for mods whose menus use them). **Map gamepad buttons**: choose
-  the gamepad's button for each DS button.
-- **Game**: the app icon (the original one or a player's fan art), Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), the
-  game's language and whether to ask it at each start, unlock everything (every Grand Prix gets a gold trophy with three stars in the save file, which unlocks
-  every cup, class, character and kart; applied when the game starts, it restarts for it), export and import of the
-  save file.
-- **Mods**: the mods added, the active one, and Add a mod (see Mods).
+  shown and A is held), auto-accelerate (A held in races, B still brakes), the stick fixed or floating, the drift
+  button above A or large and apart, button size and opacity, vibration, buttons in menus (for mods whose menus use
+  them), touch controls with a gamepad, **Button layout** (drag the buttons where you want them, pinch to resize),
+  **Gamepad** (choose the gamepad's button for each DS button), X looking back in races, the D-pad centre as A (TV
+  remotes).
+- **Display**: the language (the game restarts in it), frame rate (60 fps, or the display's maximum with interpolated
+  frames), 3D resolution, textures (original, smooth or HD), menus with both screens or the touch screen alone, the
+  race map's size and corner, the ranking beside it, how far objects are drawn, an FPS counter.
+- **Game**: Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), unlock
+  everything (gold trophies with three stars: every cup, class, character and kart; the game restarts for it), the app
+  icon (the original one or a player's fan art), export and import of the save file, **Mods**, sharing the game's log,
+  the version and the releases page.
+
+L + R + X on a gamepad still opens the app's own settings screen (also reached from **Mods**).
 
 The app's icon is an adaptive icon with a monochrome layer: with themed icons on (Android 13+), it takes the colours of
 the wallpaper (Material You).
 
 ## Two displays
 On devices with a second display (dual-screen handhelds), the top screen fills the first display and the touch
-screen is shown, and touched, on the second one, as on a DS. **⚙ → Graphics → Second display** turns it off.
+screen is shown, and touched, on the second one, as on a DS. Its switch is in the app's settings screen (**Options → Settings → Mods**, Graphics).
 
 ## Local multiplayer
 1. Connect both phones to the same Wi-Fi network (a hotspot from one of them works too).
@@ -168,7 +167,7 @@ connect to, and the game's Nintendo WFC settings get a connection to it the firs
   Wiimmfi and gets its friend code.
 - Names of Nintendo's servers are asked of Wiimmfi's DNS server (167.235.229.36), as on a DS set up for Wiimmfi; when it
   cannot be reached, the phone's own DNS looks them up under wiimmfi.de.
-- The game's network messages (lines starting with `wfc:`) can be sent with **⚙ → Game → Share the log**, for
+- The game's network messages (lines starting with `wfc:`) can be sent with **Options → Settings → Game log**, for
   reporting problems.
 
 ## Meta Quest (VR)
