@@ -54,6 +54,8 @@ static void capture(FrameSnapshot *f) {
     if (port_wm7_active()) net_scene = f->scene;
     else if (f->scene != net_scene) net_scene = -1;
     f->net = net_scene >= 0;
+    extern int port_race_pause(void); // decomp Main/Race/race.c
+    f->pause = f->scene == 2 && port_race_pause();
     extern uint8_t g_port_settings[PORT_SETTINGS];
     extern uint32_t g_port_settings_seq, g_port_action_seq, g_port_action;
     memcpy(f->settings, g_port_settings, sizeof(f->settings));

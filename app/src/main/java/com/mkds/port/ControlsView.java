@@ -696,19 +696,7 @@ final class ControlsView extends View {
         boolean race = Native.isRace();
         for (Button b : mButtons) {
             if (hidden(b, race)) continue;
-            boolean on = (b.bits & OWN) == 0 && (pressed & b.bits) == b.bits;
-            mFill.setColor(on ? 0x80ffffff : b.bits == NET && mOnline ? 0x7030a060
-                    : b.bits == MIC ? (mMicOn ? 0x7030a060 : 0x70a03030) : 0x38000000);
-            float alpha = (b.bits & OWN) == 0 ? mOpacity : 1f;
-            mFill.setAlpha(Math.round(mFill.getAlpha() * alpha));
-            mRing.setAlpha(Math.round(0x60 * alpha));
-            mText.setAlpha(Math.round(0xc0 * alpha));
-            c.drawCircle(b.x, b.y, b.r, mFill);
-            c.drawCircle(b.x, b.y, b.r, mRing);
-            float size = mText.getTextSize();
-            if (b.label.length() > 2) mText.setTextSize(b.r * 0.55f);
-            c.drawText(b.label, b.x, b.y - (mText.descent() + mText.ascent()) / 2, mText);
-            mText.setTextSize(size);
+            drawButton(c, b, (b.bits & OWN) == 0 && (pressed & b.bits) == b.bits);
         }
         mRing.setAlpha(0x60);
         mText.setAlpha(0xc0);
@@ -749,6 +737,86 @@ final class ControlsView extends View {
             c.drawCircle(mUnit * 2.2f, mHeight - mUnit * 2.2f, mUnit * 1.2f, mRing);
             mRing.setAlpha(0x60);
         }
+    }
+
+    // ------------------------------------------------------------------------------------------ the buttons' look
+    // Glass buttons: a dark translucent body lit from above, a thin rim and a soft shadow; the face buttons' letters in
+    // the colours of the classic four (A red, B yellow, X blue, Y green). L and R are shoulder pills, START and SELECT
+    // small pills. Pressed: a little smaller, light, the rim in the button's colour.
+    private final Paint mBody = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF mBox = new RectF();
+
+    private int tint(Button b) {
+        if ((b.bits & OWN) != 0) return 0xffffffff;
+        switch (b.bits) {
+            case Native.A: return 0xffff6b6b;
+            case Native.B: return 0xffffcf4a;
+            case Native.X: return 0xff5aa9ff;
+            case Native.Y: return 0xff4fd67f;
+            default: return 0xffffffff;
+        }
+    }
+
+    private void drawButton(Canvas c, Button b, boolean on) {
+        float alpha = (b.bits & OWN) != 0 ? 1f : mOpacity;
+        boolean shoulder = b == mL || b == mR;
+        boolean pill = shoulder || b.label.length() > 2;
+        float r = b.r * (on ? 0.93f : 1f);
+        float hw = r, hh = shoulder ? r * 0.64f : pill ? r * 0.56f : r;
+        float corner = pill ? hh : r;
+        mBox.set(b.x - hw, b.y - hh, b.x + hw, b.y + hh);
+        // The shadow, a little below.
+        mBody.setShader(null);
+        mBody.setColor(0xff000000);
+        mBody.setAlpha(Math.round(0x38 * alpha));
+        mBox.offset(0, r * 0.07f);
+        c.drawRoundRect(mBox, corner, corner, mBody);
+        mBox.offset(0, -r * 0.07f);
+        // The body: lit from above.
+        int top, bottom;
+        if (on) {
+            top = 0xe8ffffff;
+            bottom = 0xc8d8dee8;
+        } else if (b.bits == NET && mOnline || b.bits == MIC && mMicOn) {
+            top = 0xc04cc97a;
+            bottom = 0xc0238a4a;
+        } else if (b.bits == MIC) {
+            top = 0xc0e25b5b;
+            bottom = 0xc0a02c2c;
+        } else {
+            top = 0x70505866;
+            bottom = 0x70101418;
+        }
+        mBody.setShader(new android.graphics.LinearGradient(0, mBox.top, 0, mBox.bottom, top, bottom,
+                android.graphics.Shader.TileMode.CLAMP));
+        mBody.setAlpha(Math.round(0xff * alpha));
+        c.drawRoundRect(mBox, corner, corner, mBody);
+        mBody.setShader(null);
+        // The rim, and a highlight along the top.
+        int tint = tint(b);
+        float stroke = mRing.getStrokeWidth();
+        mRing.setColor(on ? tint : 0xffffffff);
+        mRing.setAlpha(Math.round((on ? 0xff : 0x58) * alpha));
+        c.drawRoundRect(mBox, corner, corner, mRing);
+        if (!on) {
+            mRing.setStrokeWidth(stroke * 0.8f);
+            mRing.setAlpha(Math.round(0x30 * alpha));
+            mBox.inset(stroke * 1.6f, stroke * 1.6f);
+            c.drawArc(mBox, 200, 140, false, mRing);
+            mBox.inset(-stroke * 1.6f, -stroke * 1.6f);
+            mRing.setStrokeWidth(stroke);
+        }
+        mRing.setColor(0xffffffff);
+        // The label.
+        float size = mText.getTextSize();
+        if (pill && !shoulder) mText.setTextSize(hh * 0.78f);
+        else if (shoulder) mText.setTextSize(hh * 1.05f);
+        else mText.setTextSize(r * 0.95f);
+        mText.setColor(on ? 0xff20242c : tint);
+        mText.setAlpha(Math.round((on ? 0xff : 0xe6) * alpha));
+        c.drawText(b.label, b.x, b.y - (mText.descent() + mText.ascent()) / 2, mText);
+        mText.setTextSize(size);
+        mText.setColor(0xc0ffffff);
     }
 
     // The fixed stick: a base with the four directions marked (lit while pressed) and the knob, which follows the

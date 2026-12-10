@@ -547,6 +547,14 @@ int port_race_driving(void) {
     if (!gRace->mStarted) return 0;
     return !IsKartEnded(GetFollowedKartOrEntryIndex());
 }
+
+// The pause menu (Continue, Quit) is open during a race (gl/present.c shows it in the middle of the display).
+#include "Main/Menu/choises_s.h"
+#include "Main/Item/item_objects_and_race_progress.h"
+int port_race_pause(void) {
+    if (gRace == NULL || gRaceProgress == NULL) return 0;
+    return IsChoisesSOpen() != 0 && gRaceProgress->mRaceDone == 0;
+}
 #endif
 
 void StartRace(void) {

@@ -218,8 +218,8 @@ static void copy_list(Gx3dFrame *d, const Gx3dFrame *g) {
 //  - races (and the 3D intros, the pause): the top screen fills it; from the touch screen, its map shows as a round
 //    map in a corner (only around the player) and its sprites (time, ranking) over it, as part of the race display;
 //    after the goal, the results and their menu as a panel to touch;
-//  - elsewhere (menus): the two screens side by side as they are, each filling its half of the display; touches go
-//    to the right half.
+//  - elsewhere (menus): the two screens side by side in their proportions, the touch screen larger, on the right;
+//    touches go to it.
 enum { ONE_MAP, ONE_HUD, ONE_TEXTURES };
 static GLuint s_one_tex[ONE_TEXTURES];
 static bool s_one;           // the last layout asked for one screen
@@ -228,6 +228,8 @@ static int s_one_kind;       // 0 race, 1 menus
 static bool s_one_hud;     // races: the touch screen is shown
 static bool s_one_map_valid; // s_one_tex[ONE_MAP] holds the map drawn from the current registers
 static bool s_one_hud_map; // as the map (else as a panel to touch: the results after the goal)
+static int s_one_hud_dy;   // the panel: how far down to move it (DS pixels) to centre what it shows
+static bool s_one_pause;   // the panel is the pause menu: below the middle, under the top screen's PAUSE
 static float s_one_touch[4]; // the touch screen's part, surface pixels (x, y, w, h)
 
 void present_one_touch_rect(float *out) { memcpy(out, s_one_touch, sizeof(s_one_touch)); }
@@ -249,12 +251,28 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
         }
         // The map is a bitmap (BG mode 5); after the goal the touch screen shows the results and their menu instead:
         // without its background, to be touched.
-        s_one_hud_map = (dc & 7) == 5;
+        // The pause menu too, though the map is still behind it: in the middle of the display, as large as the results.
+        s_one_hud_map = (dc & 7) == 5 && !f->pause;
         if (!s_one_hud_map) {
             s_one_map_valid = false;
             int b = gpu2d_back_layer_2d(f, eng);
-            gpu2d_render_part(f, eng, GPU2D_KEEP_ALL & ~GPU2D_KEEP_BD & ~(b >= 0 ? GPU2D_KEEP_BG(b) : 0), buf, NULL,
-                              0);
+            // The pause menu: its list alone (BG 0; the map and its karts stay out of it).
+            uint32_t keep = f->pause ? GPU2D_KEEP_BG(0)
+                                     : GPU2D_KEEP_ALL & ~GPU2D_KEEP_BD & ~(b >= 0 ? GPU2D_KEEP_BG(b) : 0);
+            gpu2d_render_part(f, eng, keep, buf, NULL, 0);
+            // What is drawn is centred on the display: the middle of its rows (DS pixels from the screen's middle).
+            int top = -1, bottom = -1;
+            for (int y = 0; y < 192; y++) {
+                for (int x = 0; x < 256; x += 2) {
+                    if (buf[y * 256 + x] >> 24) {
+                        if (top < 0) top = y;
+                        bottom = y;
+                        break;
+                    }
+                }
+            }
+            s_one_hud_dy = top < 0 ? 0 : 96 - (top + bottom + 1) / 2;
+            s_one_pause = f->pause;
             upload(s_one_tex[ONE_HUD], buf, 256);
             return;
         }
@@ -604,7 +622,7 @@ static void draw_one_race_hud(const int *r, int w, int h) {
     float x = (corner & 1) ? r[0] : r[0] + r[2] - pw, y = (corner & 2) ? r[1] : r[1] + r[3] - ph;
     if (!s_one_hud_map) { // the pause menu, the results after the goal: in the middle, larger
         x = r[0] + (r[2] - pw) / 2;
-        y = r[1] + (r[3] - ph) / 2;
+        y = r[1] + r[3] * (s_one_pause ? 0.69f : 0.5f) - ph / 2 + s_one_hud_dy * scale * k;
     }
     if (!s_one_hud_map) {
         glEnable(GL_BLEND);
@@ -667,10 +685,25 @@ void present_draw(const int layout[8], int w, int h, float t) {
             return;
         }
         if (s_one_kind == 1 && !s_alt) {
-            // Menus: the two screens side by side, each filling its half of the display (stretched to it).
-            int half = layout[2] / 2;
-            int sides[8] = {layout[0], layout[1], half, layout[3], layout[0] + half, layout[1], layout[2] - half,
-                            layout[3]};
+            // Menus: the two screens side by side in their own proportions. The touch screen, the one to play
+            // with, is as large as the display's height allows (at most 62% of the width), on the right; the top
+            // screen fills what is left of the width, centred in the height, a small gap between them.
+            float bw = s_shown.width_bottom > 0 ? (float) s_shown.width_bottom : 256.0f;
+            float tw = s_shown.width_top > 0 ? (float) s_shown.width_top : 256.0f;
+            int W = layout[2], H = layout[3], gap = W / 64;
+            int pw = (int) (bw / 192.0f * (float) H + 0.5f), ph = H;
+            if (pw > W * 62 / 100) {
+                pw = W * 62 / 100;
+                ph = (int) (192.0f / bw * (float) pw + 0.5f);
+            }
+            int qw = W - pw - gap, qh = (int) (192.0f / tw * (float) qw + 0.5f);
+            if (qh > H) {
+                qh = H;
+                qw = (int) (tw / 192.0f * (float) qh + 0.5f);
+            }
+            // The pair in the middle of the display.
+            int x0 = layout[0] + (W - qw - gap - pw) / 2;
+            int sides[8] = {x0, layout[1] + (H - qh) / 2, qw, qh, x0 + qw + gap, layout[1] + (H - ph) / 2, pw, ph};
             s_stretch = true;
             present_draw_screens(sides, w, h, t);
             s_stretch = false;
