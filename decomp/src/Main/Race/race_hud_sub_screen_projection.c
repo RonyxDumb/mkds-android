@@ -156,11 +156,12 @@ u16 GetRaceHudSubScreenKartAngle(s32 kartIndex) {
     return (0x18000 - GetKartHeadingAngle(kartIndex)) % 0x10000;
 }
 
-void ComputeSubScreenKartIconsKartPosition(s32 kartIndex, IntPair *out) {
+// The course-wide page (kart icons): where a point of the course is on the sub screen. (Port: from the kart's position
+// alone to any position, for the items out on the course too; the kart function below uses it.)
+void ComputeSubScreenKartIconsPosition(const Vec3 *pos, IntPair *out) {
     IntPair kartIconsMin = gRaceHudSubScreenProjection->mKartIconsMin;
-    Vec3 kartPos;
+    Vec3 kartPos = *pos;
 
-    GetKartPos(&kartPos, (u8) kartIndex);
     switch (RaceHudSubScreenGetCurrentCourseId()) {
         case COURSE_ID_OLD_MOMO_64:
         case COURSE_ID_CROSS:
@@ -216,6 +217,13 @@ void ComputeSubScreenKartIconsKartPosition(s32 kartIndex, IntPair *out) {
                 0x28;
             break;
     }
+}
+
+void ComputeSubScreenKartIconsKartPosition(s32 kartIndex, IntPair *out) {
+    Vec3 kartPos;
+
+    GetKartPos(&kartPos, (u8) kartIndex);
+    ComputeSubScreenKartIconsPosition(&kartPos, out);
 }
 
 void ComputeRaceHudSubScreenCoursePosition(const Vec3 *pos, IntPair *out) {

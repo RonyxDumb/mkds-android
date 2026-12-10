@@ -210,6 +210,42 @@ void ClearRaceHudSubScreenKarts(void) {
     gRaceHudSubScreenKarts = NULL;
 }
 
+#ifdef PLATFORM_PORT
+// The course-wide page (Y): the items out on the course too (an addition, as on the map pages), with the game's own
+// map icons: the Spiny Shell, red and green shells, bananas, fake boxes and bombs. Held ones are not shown here.
+void ComputeSubScreenKartIconsPosition(const Vec3 *pos, IntPair *out);
+static struct {
+    s16 x, y;
+    u8 cell;
+} sPortItemIcons[48];
+static s32 sPortItemIconCount;
+
+static void PortCollectCourseItemIcons(void) {
+    static const struct {
+        u8 kind;
+        u8 cell;
+    } kinds[] = {
+        {ITEM_OBJECT_KIND_BANANA, 0x4b}, {ITEM_OBJECT_KIND_F_BOX, 0x54},  {ITEM_OBJECT_KIND_KOURA_G, 0x4c},
+        {ITEM_OBJECT_KIND_KOURA_R, 0x4d}, {ITEM_OBJECT_KIND_BOMB, 0x55}, {ITEM_OBJECT_KIND_KOURA_W, 0x56},
+    };
+    sPortItemIconCount = 0;
+    for (u32 k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++) {
+        ItemPool *pool = &gItemPools[kinds[k].kind];
+        for (s32 i = 0; i < pool->mActiveCount && sPortItemIconCount < 48; i++) {
+            ItemObject *object = pool->mObjects[i];
+            if (object->mFlags & (ITEM_OBJECT_FLAG_ENDED | ITEM_OBJECT_FLAG_IN_USE)) continue;
+            IntPair at;
+            ComputeSubScreenKartIconsPosition(&object->mPos, &at);
+            if (at.mFirst <= -0x10 || at.mFirst >= 0x110 || at.mSecond <= -0x10 || at.mSecond >= 0xd0) continue;
+            sPortItemIcons[sPortItemIconCount].x = (s16) at.mFirst;
+            sPortItemIcons[sPortItemIconCount].y = (s16) at.mSecond;
+            sPortItemIcons[sPortItemIconCount].cell = kinds[k].cell;
+            sPortItemIconCount++;
+        }
+    }
+}
+#endif
+
 void UpdateRaceHudSubScreenKarts(void) {
     s32 sortKeys[8];
     u32 scale;
@@ -237,6 +273,9 @@ void UpdateRaceHudSubScreenKarts(void) {
     }
     switch (GetRaceHudSubScreenState()) {
         case RACE_HUD_SUB_SCREEN_KART_ICONS:
+#ifdef PLATFORM_PORT
+            PortCollectCourseItemIcons();
+#endif
             for (kartIndex = 0; kartIndex < (u32) gRaceSetup->mKartCount; kartIndex++) {
                 ComputeSubScreenKartIconsKartPosition(kartIndex, &gRaceHudSubScreenKarts->mScreenPos[kartIndex]);
                 screenX = gRaceHudSubScreenKarts->mScreenPos[kartIndex].mFirst;
@@ -493,6 +532,12 @@ void DrawRaceHudSubScreenKarts(RaceHudOamBuffer *oamBuffer) {
                     }
                 }
             }
+#ifdef PLATFORM_PORT
+            for (s32 i = 0; i < sPortItemIconCount; i++) { // after the karts: under them
+                AddRaceHudSubScreenCellOams(oamBuffer, GetRaceSNcerEntry(sPortItemIcons[i].cell), NULL,
+                                            sPortItemIcons[i].x, sPortItemIcons[i].y, 0, -1, -1);
+            }
+#endif
             break;
         case RACE_HUD_SUB_SCREEN_MAP_TURNING:
         case RACE_HUD_SUB_SCREEN_MAP_FIXED_SCROLL:
