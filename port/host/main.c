@@ -248,6 +248,8 @@ int main(int argc, char **argv) {
     if (getenv("MKDS_THUNDER")) g_port_test_thunder = atoi(getenv("MKDS_THUNDER"));
     extern int g_port_course;
     if (getenv("MKDS_COURSE")) g_port_course = atoi(getenv("MKDS_COURSE"));
+    extern int g_port_tex_trace;
+    if (getenv("MKDS_TEXTRACE")) g_port_tex_trace = 1;
     extern int g_port_mission;
     if (getenv("MKDS_MISSION")) g_port_mission = atoi(getenv("MKDS_MISSION"));
     extern int g_ds_trace __attribute__((weak));

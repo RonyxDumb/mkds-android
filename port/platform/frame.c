@@ -27,6 +27,7 @@ int g_port_course; // tests: a course to race instead of the chosen one (decomp 
 int g_port_vram_trace; // tests: MKDS_VRAMTRACE, the VRAM transfer tasks
 int g_port_look_back; // X held with the look-back option (decomp camera.c)
 int g_port_mission; // tests: MKDS_MISSION (decomp next.c)
+int g_port_tex_trace; // tests: MKDS_TEXTRACE (gl/gl3d.c)
 static atomic_bool s_fresh;
 static uint64_t s_number;
 

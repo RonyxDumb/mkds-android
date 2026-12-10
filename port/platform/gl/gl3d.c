@@ -201,7 +201,22 @@ static GLuint texture(const VramMap *map, const uint8_t *vram, uint32_t teximage
     if (s_cache_count == TEX_CACHE) cache_flush();
     uint32_t w = TEX_WIDTH(teximage), h = TEX_HEIGHT(teximage);
     uint32_t *texels = malloc(w * h * 4);
-    tex_decode(map, vram, teximage, pltt, texels);
+    bool decoded = tex_decode(map, vram, teximage, pltt, texels);
+    {
+        // Tests (MKDS_TEXTRACE): textures that decode to nothing visible (unmapped VRAM, all transparent).
+        extern int g_port_tex_trace;
+        if (g_port_tex_trace) {
+            uint32_t opaque = 0, black = 0;
+            for (uint32_t i = 0; i < w * h; i++) {
+                if (texels[i] >> 24) opaque++;
+                if ((texels[i] & 0xffffff) == 0) black++;
+            }
+            if (!decoded || opaque == 0 || black == w * h) {
+                port_log("tex: %08x pltt %x %ux%u fmt %u decoded %d opaque %u black %u", teximage, pltt, w, h, fmt,
+                         decoded, opaque, black);
+            }
+        }
+    }
     for (uint32_t i = 0; i < w * h; i++) { // alpha 0..31 to 0..255
         uint32_t a = texels[i] >> 24;
         texels[i] = (texels[i] & 0xffffff) | ((a * 255 + 15) / 31) << 24;
