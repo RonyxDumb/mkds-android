@@ -325,12 +325,56 @@ s32 CreateRaceHudSubScreenBombKouraWCells(void) {
     itemCount = 0;
     itemCount += gItemKinds[5].mObjectCount;
     itemCount += gItemKinds[9].mObjectCount;
+#ifdef PLATFORM_PORT
+    // Room for the items on the course too (PortAddCourseItemCells).
+    itemCount += gItemKinds[ITEM_OBJECT_KIND_KOURA_G].mObjectCount + gItemKinds[ITEM_OBJECT_KIND_KOURA_R].mObjectCount +
+                 gItemKinds[ITEM_OBJECT_KIND_BANANA].mObjectCount + gItemKinds[ITEM_OBJECT_KIND_KOURA_W].mObjectCount +
+                 gItemKinds[ITEM_OBJECT_KIND_F_BOX].mObjectCount + gItemKinds[ITEM_OBJECT_KIND_BOMB].mObjectCount;
+#endif
     return CreateRaceHudSubScreenCellsWithCount(&gRaceHudSubScreenBombKouraWCells, itemCount);
 }
 
 void ClearRaceHudSubScreenBombKouraWCells(void) {
     ClearRaceHudSubScreenCells(&gRaceHudSubScreenBombKouraWCells);
 }
+
+#ifdef PLATFORM_PORT
+// The items out on the course on the map (an addition: on the DS the map shows only what the karts hold): the Spiny
+// Shell racing to the leader, red and green shells, bananas, fake boxes and bombs, with the game's own map icons.
+// Those a kart holds are shown with the kart already.
+static s32 PortAddCourseItemCells(s32 cellCount, s32 scale) {
+    static const struct {
+        u8 kind;
+        u8 cell;
+    } kinds[] = {
+        {ITEM_OBJECT_KIND_BANANA, 0x4b}, {ITEM_OBJECT_KIND_F_BOX, 0x54},  {ITEM_OBJECT_KIND_KOURA_G, 0x4c},
+        {ITEM_OBJECT_KIND_KOURA_R, 0x4d}, {ITEM_OBJECT_KIND_BOMB, 0x55}, {ITEM_OBJECT_KIND_KOURA_W, 0x56},
+    };
+    for (u32 k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++) {
+        ItemPool *pool = &gItemPools[kinds[k].kind];
+        for (s32 i = 0; i < pool->mActiveCount; i++) {
+            ItemObject *object = pool->mObjects[i];
+            if (object->mFlags & (ITEM_OBJECT_FLAG_ENDED | ITEM_OBJECT_FLAG_IN_USE)) continue;
+            if (kinds[k].kind == ITEM_OBJECT_KIND_BOMB && IsItemBombExploding(object)) continue;
+            if (kinds[k].kind == ITEM_OBJECT_KIND_KOURA_W && IsItemKouraWBurst((ItemKouraW *) object)) continue;
+            if (ComputeRaceHudSubScreenPosition(&object->mPos,
+                                                &gRaceHudSubScreenBombKouraWCells->mCells[cellCount].mDrawPos, scale, 1,
+                                                1) == FALSE) {
+                continue;
+            }
+            gRaceHudSubScreenBombKouraWCells->mCells[cellCount].mCell = GetRaceSNcerEntry(kinds[k].cell);
+            gRaceHudSubScreenBombKouraWCells->mCells[cellCount].mPriority =
+                IsPositionOutsideBox(&object->mPos) != 0 ? RACE_HUD_PRIORITY_MIDDLE : RACE_HUD_PRIORITY_BACK;
+            gRaceHudSubScreenBombKouraWCells->mCells[cellCount].mAngle = 0;
+            gRaceHudSubScreenBombKouraWCells->mCells[cellCount].mXlu =
+                (object->mFlags & ITEM_OBJECT_FLAG_COURSE_HIT_ATTRIBUTE) != 0 ? 1 : 0;
+            gRaceHudSubScreenBombKouraWCells->mObjectPairs[cellCount].mFirst = 0x1000; // full size
+            cellCount++;
+        }
+    }
+    return cellCount;
+}
+#endif
 
 void UpdateRaceHudSubScreenBombKouraWCells(void) {
     s32 objectIndex;
@@ -398,6 +442,9 @@ void UpdateRaceHudSubScreenBombKouraWCells(void) {
             }
         }
     }
+#ifdef PLATFORM_PORT
+    cellCount = PortAddCourseItemCells(cellCount, scale);
+#endif
     gRaceHudSubScreenBombKouraWCells->mCellCount = cellCount;
 }
 
