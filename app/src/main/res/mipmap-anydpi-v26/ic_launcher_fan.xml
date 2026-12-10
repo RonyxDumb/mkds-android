@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The alternative icon (issues #44, #52): a picture drawn and offered for it by a player (kzzz2611), on white. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white" />
+    <foreground android:drawable="@drawable/ic_launcher_fan_foreground" />
+</adaptive-icon>

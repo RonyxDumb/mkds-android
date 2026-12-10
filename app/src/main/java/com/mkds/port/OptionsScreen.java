@@ -91,6 +91,25 @@ final class OptionsScreen {
     /** A gamepad's or remote's D-pad centre (OK) works as A (issue #47: off by default, it is easy to press by mistake). */
     static boolean dpadCenterA(android.content.Context c) { return prefs(c).getBoolean("dpad_center_a", false); }
 
+    /** The launcher icon (issues #44, #52): 0 the app's own, 1 the picture a player drew for it. */
+    static int appIcon(android.content.Context c) {
+        android.content.ComponentName fan = new android.content.ComponentName(c, "com.mkds.port.LauncherFan");
+        return c.getPackageManager().getComponentEnabledSetting(fan)
+                == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED ? 1 : 0;
+    }
+
+    static void setAppIcon(android.content.Context c, int icon) {
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        int on = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        int off = android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        int keep = android.content.pm.PackageManager.DONT_KILL_APP;
+        // The new one first, so that the app always has a launcher entry.
+        pm.setComponentEnabledSetting(new android.content.ComponentName(c, icon == 1 ? "com.mkds.port.LauncherFan"
+                : "com.mkds.port.LauncherDefault"), on, keep);
+        pm.setComponentEnabledSetting(new android.content.ComponentName(c, icon == 1 ? "com.mkds.port.LauncherDefault"
+                : "com.mkds.port.LauncherFan"), off, keep);
+    }
+
     /** Shy Guy's colour in races (issue #41): a row of the game's HH_color palette; 3 is his red. */
     static int shyGuyColour(android.content.Context c) { return prefs(c).getInt("shy_guy_colour", 3); }
 
@@ -423,6 +442,8 @@ final class OptionsScreen {
                         .show();
             }
         });
+        LinearLayout look = group("App icon");
+        segmented(look, "Icon", new String[] {"Original", "Fan art"}, appIcon(mActivity), i -> setAppIcon(mActivity, i));
         LinearLayout sg = group("Shy Guy");
         // The game's own colour rows of Shy Guy (HH_color.NCLR), in their order.
         int[] rows = {3, 0, 1, 2, 4, 5, 6, 7};
