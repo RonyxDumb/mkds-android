@@ -189,6 +189,8 @@ static void cache_validate(const VramMap *map, const uint8_t *vram) {
     }
 }
 
+int g_port_tex_trace; // tests: MKDS_TEXTRACE (host/main.c)
+
 static GLuint texture(const VramMap *map, const uint8_t *vram, uint32_t teximage, uint32_t pltt) {
     if (((teximage >> 26) & 7) == 0) return 0;
     uint32_t key = teximage & 0x3ff0ffff; // address, size, format, colour 0 transparent (not wrap/flip/transform)
@@ -204,7 +206,6 @@ static GLuint texture(const VramMap *map, const uint8_t *vram, uint32_t teximage
     bool decoded = tex_decode(map, vram, teximage, pltt, texels);
     {
         // Tests (MKDS_TEXTRACE): textures that decode to nothing visible (unmapped VRAM, all transparent).
-        extern int g_port_tex_trace;
         if (g_port_tex_trace) {
             uint32_t opaque = 0, black = 0;
             for (uint32_t i = 0; i < w * h; i++) {
