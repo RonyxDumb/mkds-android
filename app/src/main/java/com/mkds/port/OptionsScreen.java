@@ -65,6 +65,7 @@ final class OptionsScreen {
     static int textureFilter(android.content.Context c) { return prefs(c).getInt("texture_filter", 0); }
 
     /** The on-screen controls stay with a gamepad connected. */
+    static boolean settingsButton(android.content.Context c) { return prefs(c).getBoolean("settings_button", false); }
     static boolean touchAlways(android.content.Context c) { return prefs(c).getBoolean("touch_always", false); }
 
     /** In races, A is held unless B is: the right thumb is free for R (drift) and L. */

@@ -4,6 +4,23 @@
 #include "Main/System/backup_net_camera_work.h"
 #include "tick_counter.h"
 #include "bit_count.h"
+#ifdef PLATFORM_PORT
+#include "reset_interrupts_halt.h"
+#include "Main/Kart/karts.h"
+#include "Main/Race/race_setup.h"
+#include "Main/Save/backup_reset.h"
+extern int port_setting(int id);
+
+// Shy Guy among the computer players (issue #62): on this console alone (the other consoles of a race could not show
+// him), with every character unlocked and the Settings row on, in the modes he can be chosen in (select_character.c).
+static BOOL PortCpuShyGuy(BOOL shared) {
+    s32 mode = GetRaceSetupCopy()->mMode;
+    if (shared || port_option(PORT_OPTION_MOD) || gBootInfo->mBootType == BOOT_TYPE_MULTIBOOT) return FALSE;
+    if (!port_setting(26)) return FALSE; // S_CPU_SHY_GUY (option_port_settings_impl.h)
+    if (mode != MODE_GRAND_PRIX && mode != MODE_VS && mode != MODE_BATTLE) return FALSE;
+    return IsBackupFlagSet(0x14) && IsBackupFlagSet(0x15) && IsBackupFlagSet(0x16) && IsBackupFlagSet(0x17);
+}
+#endif
 
 #pragma thumb on
 
@@ -46,6 +63,12 @@ void PickRandomKarts(CharacterKartPicks *picks) {
         candidateBits = 0;
         if ((givenBits & (1 << entry)) == 0) {
             picks->mKartIndices[entry] = -1;
+#ifdef PLATFORM_PORT
+            if (character == CHARACTER_HEYHO) { // his one kart
+                picks->mKartIndices[entry] = KART_INDEX_HEYHO;
+                continue;
+            }
+#endif
             kartOffset = 0;
             firstKart = character * 3;
             for (; kartOffset < 3; kartOffset++) {
@@ -136,6 +159,12 @@ void PickRandomCharacters(CharacterKartPicks *picks) {
     }
     for (character = 0; character < 0xd; character++) {
         checkId = -1;
+#ifdef PLATFORM_PORT
+        if (character == 0xc && PortCpuShyGuy(useSharedRandom)) {
+            availableBits = availableBits | (1 << character);
+            continue;
+        }
+#endif
         if (character != 0xc) {
             switch (character) {
                 case CHARACTER_KARON:

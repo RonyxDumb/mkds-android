@@ -67,6 +67,12 @@ void guest_set_player_name(const uint16_t *name) {
 }
 extern uint8_t g_port_settings[PORT_SETTINGS];
 void guest_set_settings(const uint8_t *v) { __builtin_memcpy(g_port_settings, v, PORT_SETTINGS); }
+extern uint8_t g_port_emblem[4 + 4096];
+void guest_set_emblem(const uint8_t *rgba) {
+    __builtin_memcpy(g_port_emblem + 4, rgba, 4096);
+    __sync_synchronize();
+    (*(volatile uint32_t *) g_port_emblem)++;
+}
 uint64_t guest_frame_count(void) { return g_frame_count; }
 void guest_set_lockstep(void *ready, void *done) {
     g_lockstep_ready = ready;

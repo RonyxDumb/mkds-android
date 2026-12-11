@@ -63,6 +63,9 @@ final class Native {
 
     /** The player drives a race: after the countdown, before the goal, not in a demo (auto-accelerate). */
     /** The port's settings (32 bytes, see MainActivity.settingsBytes), before the start. */
+    /** A picture for the player's emblem: 32 x 32 RGBA bytes. */
+    static native void setEmblem(byte[] rgba);
+
     static native void setSettings(byte[] values);
 
     /** The settings as the game's Options menu last saved them; returns how many times it saved them. */
@@ -74,6 +77,9 @@ final class Native {
     static native boolean isDriving();
 
     /** Whether the game is showing a race (the layout depends on it). */
+    /** The race's pause menu is open. */
+    static native boolean isRacePaused();
+
     static native boolean isRace();
 
     /** The wireless unit is on (local or online play): its menus ask for A. */

@@ -14,6 +14,9 @@
 #include "Main/Sound/sound_seq.h"
 #include "Main/System/input_slots.h"
 #include "Main/Menu/txt_system.h"
+#include "Main/Kart/karts.h"
+#include "Main/Save/mission_record.h"
+#include "Main/Graphics/font_and_player_character.h"
 
 void port_log(const char *fmt, ...);
 void port_settings_saved(const u8 *settings);
@@ -47,6 +50,9 @@ enum {
     S_STICK,        // 0 fixed, 1 floating
     S_BIG_DRIFT,
     S_TOUCH_ALWAYS,
+    S_SETTINGS_BUTTON,
+    S_VOLUME,
+    S_CPU_SHY_GUY,
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
 };
@@ -61,6 +67,7 @@ enum {
     A_SHARE_LOG,
     A_RESTART,
     A_UPDATES,
+    A_EMBLEM,
 };
 
 enum { ROW_VALUE, ROW_ACTION, ROW_INFO };
@@ -141,6 +148,21 @@ static const PortSettingRow sRows[] = {
      {"The touch buttons stay with a gamepad\nconnected.", "Les boutons tactiles restent avec une\nmanette connectée.",
       "Die Touch-Tasten bleiben mit einem\nGamepad.", "I tasti touch restano con un gamepad\ncollegato.",
       "Los botones táctiles siguen con un mando\nconectado."}},
+    {ROW_VALUE, S_SETTINGS_BUTTON, 2, 0,
+     {"SETTINGS BUTTON", "BOUTON RÉGLAGES", "EINSTELL.-TASTE", "TASTO IMPOSTAZ.", "BOTÓN AJUSTES"},
+     ONOFF,
+     {"A gear button on screen that opens the\napp's settings, also during races.",
+      "Un bouton engrenage à l'écran qui ouvre\nles réglages, même en course.",
+      "Ein Zahnrad-Knopf, der die Einstellungen\nöffnet, auch im Rennen.",
+      "Un tasto ingranaggio sullo schermo che apre\nle impostazioni, anche in gara.",
+      "Un botón de engranaje que abre los\najustes, también en carrera."}},
+    {ROW_VALUE, S_VOLUME, 5, 0,
+     {"GAME VOLUME", "VOLUME DU JEU", "SPIEL-LAUTSTÄRKE", "VOLUME GIOCO", "VOLUMEN JUEGO"},
+     {"0%|25%|50%|75%|100%", "0%|25%|50%|75%|100%", "0%|25%|50%|75%|100%", "0%|25%|50%|75%|100%",
+      "0%|25%|50%|75%|100%"},
+     {"The volume of the game's music and sounds.", "Le volume de la musique et des sons.",
+      "Die Lautstärke von Musik und Geräuschen.", "Il volume di musica ed effetti del gioco.",
+      "El volumen de la música y los sonidos."}},
     {ROW_ACTION, A_EDIT_LAYOUT, 1, 0,
      {"BUTTON LAYOUT", "DISPOSITION", "TASTEN-LAYOUT", "DISPOSIZIONE", "DISPOSICIÓN"},
      {"EDIT", "MODIFIER", "ÄNDERN", "MODIFICA", "EDITAR"},
@@ -252,6 +274,22 @@ static const PortSettingRow sRows[] = {
       "ROJO|VERDE|AZUL|AMARILLO|NEGRO|CELESTE|ROSA|BLANCO"},
      {"Shy Guy's colour in races.", "La couleur de Maskass en course.", "Shy Guys Farbe im Rennen.",
       "Il colore di Tipo Timido in gara.", "El color de Shy Guy en carrera."}},
+    {ROW_VALUE, S_CPU_SHY_GUY, 2, 0,
+     {"CPU SHY GUY", "MASKASS CPU", "CPU-SHY GUY", "TIPO TIMIDO CPU", "SHY GUY CPU"},
+     ONOFF,
+     {"Shy Guy races as a computer player too,\nwith every character unlocked.",
+      "Maskass court aussi en tant qu'ordinateur,\navec tous les personnages débloqués.",
+      "Shy Guy fährt auch als Computer mit,\nwenn alle Fahrer freigeschaltet sind.",
+      "Tipo Timido corre anche come CPU, con\ntutti i personaggi sbloccati.",
+      "Shy Guy corre también como CPU, con\ntodos los personajes desbloqueados."}},
+    {ROW_ACTION, A_EMBLEM, 1, 0,
+     {"EMBLEM IMAGE", "IMAGE EMBLÈME", "EMBLEM-BILD", "IMMAGINE EMBLEMA", "IMAGEN EMBLEMA"},
+     {"GALLERY", "GALERIE", "GALERIE", "GALLERIA", "GALERÍA"},
+     {"Make your emblem from a picture of the\ngallery (32 x 32, the emblem's colours).",
+      "Créer l'emblème d'une image de la\ngalerie (32 x 32, ses couleurs).",
+      "Das Emblem aus einem Bild der Galerie\n(32 x 32, seine Farben).",
+      "Crea l'emblema da un'immagine della\ngalleria (32 x 32, i suoi colori).",
+      "Crea el emblema con una imagen de la\ngalería (32 x 32, sus colores)."}},
     {ROW_VALUE, S_UNLOCK, 2, 1,
      {"UNLOCK ALL", "TOUT DÉBLOQUER", "ALLES FREI", "SBLOCCA TUTTO", "DESBLOQUEAR"},
      ONOFF,
@@ -536,8 +574,42 @@ static void UpdateTexts(void) {
 }
 
 // Each frame, after the page set its cells: the value cells give way to the value labels on the port's pages.
+// The EMBLEM IMAGE row (issue #62): the app's picture (g_port_emblem: a count of its changes, then 32 x 32 RGBA) made
+// into the player's emblem, 4 bits a pixel in the colours of the emblem palette (0: clear), and saved.
+extern u8 g_port_emblem[4 + 4096];
+static u32 sEmblemSeq;
+static void PortApplyEmblem(void) {
+    u32 seq = *(volatile u32 *) g_port_emblem; // written after the picture (guest_set_emblem)
+    __sync_synchronize();
+    if (seq == sEmblemSeq) return;
+    Nclr *palette = GetEmblemSBNclr();
+    if (palette == NULL || palette->mData == NULL) return; // not loaded yet: at a later frame
+    sEmblemSeq = seq;
+    static u8 pixels[0x200];
+    const u8 *rgba = g_port_emblem + 4;
+    for (s32 i = 0; i < 32 * 32; i++, rgba += 4) {
+        u32 index = 0;
+        if (rgba[3] >= 128) {
+            s32 best = 0x7fffffff;
+            for (u32 c = 1; c < 16; c++) {
+                u16 colour = palette->mData[c];
+                s32 dr = (s32) (rgba[0] >> 3) - (s32) (colour & 31);
+                s32 dg = (s32) (rgba[1] >> 3) - (s32) ((colour >> 5) & 31);
+                s32 db = (s32) (rgba[2] >> 3) - (s32) ((colour >> 10) & 31);
+                s32 d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+                if (d < best) best = d, index = c;
+            }
+        }
+        if (i & 1) pixels[i >> 1] = (u8) (pixels[i >> 1] | (index << 4));
+        else pixels[i >> 1] = (u8) index;
+    }
+    SetEmblemRecordAndWriteBackup(pixels);
+    port_log("options: emblem saved from a picture");
+}
+
 void PortOptionSettingsUpdate(void) {
     OptionSelectMenu *m = gOptionSelectMenu;
+    PortApplyEmblem();
     if (!HasLabels()) return;
     UpdateTexts();
     m->mOptionSelectMenuMTable[0].mVisible = sPage == 0; // Locate Friend's icon beside the description's title

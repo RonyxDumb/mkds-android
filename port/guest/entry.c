@@ -19,6 +19,7 @@ static void guest_start(void) {
 extern int g_port_aspect, g_port_language;
 extern uint16_t g_port_player_name[12];
 extern uint8_t g_port_settings[32];
+extern uint8_t g_port_emblem[4 + 4096];
 __attribute__((section(".guest_header"), used)) const GuestHeader g_guest_header = {
     .magic = GUEST_MAGIC,
     .imports = (uint32_t) (uintptr_t) g_host_imports,
@@ -35,6 +36,7 @@ __attribute__((section(".guest_header"), used)) const GuestHeader g_guest_header
     .language = (uint32_t) (uintptr_t) &g_port_language,
     .player_name = (uint32_t) (uintptr_t) g_port_player_name,
     .settings = (uint32_t) (uintptr_t) g_port_settings,
+    .emblem = (uint32_t) (uintptr_t) g_port_emblem,
     .frame_count = (uint32_t) (uintptr_t) &g_frame_count,
     .lockstep_ready = (uint32_t) (uintptr_t) &g_lockstep_ready,
     .lockstep_done = (uint32_t) (uintptr_t) &g_lockstep_done,

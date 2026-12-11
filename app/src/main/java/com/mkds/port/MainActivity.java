@@ -24,7 +24,7 @@ import java.io.RandomAccessFile;
 
 /** Asks for the ROM once, then runs the game full screen. */
 public class MainActivity extends Activity implements SurfaceHolder.Callback {
-    private static final int PICK_ROM = 1, EXPORT_SAVE = 2, IMPORT_SAVE = 3, ADD_MOD = 4;
+    private static final int PICK_ROM = 1, EXPORT_SAVE = 2, IMPORT_SAVE = 3, ADD_MOD = 4, PICK_EMBLEM = 5;
     private static boolean sStarted;
 
     private ControlsView mControls;
@@ -159,6 +159,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_EMBLEM) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) finishEmblem(data.getData());
+            return;
+        }
         if (requestCode == ADD_MOD) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) finishAddMod(data.getData());
             return;
@@ -527,6 +531,17 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 break;
             case GameSettings.SHARE_LOG: mOptionsHost.shareLog(); break;
             case GameSettings.RESTART: restartGame(); break;
+            case GameSettings.EMBLEM: {
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                try {
+                    startActivityForResult(intent, PICK_EMBLEM);
+                } catch (Exception e) {
+                    toast("No gallery");
+                }
+                break;
+            }
             case GameSettings.UPDATES:
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW,
@@ -535,6 +550,43 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     toast("No browser");
                 }
                 break;
+        }
+    }
+
+    // The picture for the emblem (issue #62): its middle square at 32 x 32, made into the emblem by the game's Options
+    // menu (in the emblem palette's colours, transparent parts clear).
+    private void finishEmblem(Uri uri) {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            android.graphics.BitmapFactory.decodeStream(in, null, o);
+        } catch (Exception e) {
+            // decoded below
+        }
+        int sample = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= 64) sample *= 2; // photos: not whole
+        android.graphics.BitmapFactory.Options decode = new android.graphics.BitmapFactory.Options();
+        decode.inSampleSize = sample;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeStream(in, null, decode);
+            if (src == null) throw new Exception("not a picture");
+            int side = Math.min(src.getWidth(), src.getHeight());
+            android.graphics.Bitmap square = android.graphics.Bitmap.createBitmap(src, (src.getWidth() - side) / 2,
+                    (src.getHeight() - side) / 2, side, side);
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(square, 32, 32, true);
+            int[] argb = new int[32 * 32];
+            small.getPixels(argb, 0, 32, 0, 0, 32, 32);
+            byte[] rgba = new byte[32 * 32 * 4];
+            for (int i = 0; i < argb.length; i++) {
+                rgba[i * 4] = (byte) (argb[i] >> 16);
+                rgba[i * 4 + 1] = (byte) (argb[i] >> 8);
+                rgba[i * 4 + 2] = (byte) argb[i];
+                rgba[i * 4 + 3] = (byte) (argb[i] >>> 24);
+            }
+            Native.setEmblem(rgba);
+            toast("Emblem saved");
+        } catch (Exception e) {
+            toast("Cannot read the picture");
         }
     }
 
@@ -794,7 +846,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateVoice();
         holdWifi(true);
         if (sStarted && mOptions == null) Native.setPaused(false);
+        // Like closing a DS during a race (issue #63): back from a locked screen, the race waits in its pause menu.
+        if (mSleptInRace && mControls != null) {
+            mControls.postDelayed(() -> {
+                if (mResumed && mOptions == null && Native.isDriving() && !Native.isRacePaused() && !Native.isNet()) {
+                    mControls.pulse(Native.START);
+                }
+            }, 200);
+        }
+        mSleptInRace = false;
     }
+
+    private boolean mSleptInRace;
 
     @Override
     protected void onPause() {
@@ -803,6 +866,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         showDualScreen(false);
         updateVoice();
         holdWifi(false);
+        mSleptInRace = sStarted && Native.isDriving() && !Native.isNet();
         if (sStarted) Native.setPaused(true);
     }
 

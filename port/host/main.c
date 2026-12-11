@@ -76,6 +76,8 @@ static bool on_frame(const FrameSnapshot *f, uint64_t n) {
         port_log("sub DISPCNT %04x%04x BGCNT %04x %04x %04x %04x VRAMCNT %02x %02x %02x %02x %02x %02x %02x %02x %02x",
                  b[1], b[0], b[4], b[5], b[6], b[7], f->vramcnt[0], f->vramcnt[1], f->vramcnt[2], f->vramcnt[3],
                  f->vramcnt[4], f->vramcnt[5], f->vramcnt[6], f->vramcnt[8], f->vramcnt[9]);
+        port_log("sub BLDCNT %04x BLDALPHA %04x BLDY %04x WININ %04x WINOUT %04x MASTER %04x", b[0x28], b[0x29], b[0x2a],
+                 b[0x24], b[0x25], *(const uint16_t *) (f->io + 0x106c));
         port_log("sub BG2 PA %04x PB %04x PC %04x PD %04x X %08x Y %08x BG3 PA %04x X %08x", b[0x10], b[0x11], b[0x12],
                  b[0x13], *(const uint32_t *) (b + 0x14), *(const uint32_t *) (b + 0x16), b[0x18],
                  *(const uint32_t *) (b + 0x1c));
@@ -246,6 +248,20 @@ int main(int argc, char **argv) {
     if (gl3d_set_texture_filter && getenv("MKDS_TEXFILTER")) gl3d_set_texture_filter(atoi(getenv("MKDS_TEXFILTER")));
     extern int g_port_test_thunder;
     if (getenv("MKDS_THUNDER")) g_port_test_thunder = atoi(getenv("MKDS_THUNDER"));
+    // MKDS_SETTINGS=id:value,...: the port's settings as the app hands them (tests).
+    if (getenv("MKDS_SETTINGS")) {
+        uint8_t v[PORT_SETTINGS] = {0};
+        for (const char *p = getenv("MKDS_SETTINGS"); *p;) {
+            int id = atoi(p), value = 0;
+            const char *c = strchr(p, ':');
+            if (c) value = atoi(c + 1);
+            if (id >= 0 && id < PORT_SETTINGS) v[id] = (uint8_t) value;
+            p = strchr(p, ',');
+            if (!p) break;
+            p++;
+        }
+        guest_set_settings(v);
+    }
     extern int g_port_course;
     if (getenv("MKDS_COURSE")) g_port_course = atoi(getenv("MKDS_COURSE"));
     extern int g_port_tex_trace;

@@ -226,6 +226,12 @@ JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isNet(JNIEnv *env, jclass c
     return present_is_net();
 }
 
+JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isRacePaused(JNIEnv *env, jclass cls) {
+    (void) env, (void) cls;
+    extern bool present_race_paused(void);
+    return present_race_paused();
+}
+
 JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isRace(JNIEnv *env, jclass cls) {
     (void) env, (void) cls;
     extern bool present_is_race(void);
@@ -239,6 +245,15 @@ JNIEXPORT void JNICALL Java_com_mkds_port_Native_setSettings(JNIEnv *env, jclass
     jsize n = (*env)->GetArrayLength(env, values);
     (*env)->GetByteArrayRegion(env, values, 0, n < PORT_SETTINGS ? n : PORT_SETTINGS, (jbyte *) v);
     guest_set_settings(v);
+}
+
+// A picture for the player's emblem: 32 x 32 RGBA bytes (the Options menu's EMBLEM IMAGE row).
+JNIEXPORT void JNICALL Java_com_mkds_port_Native_setEmblem(JNIEnv *env, jclass cls, jbyteArray rgba) {
+    (void) cls;
+    uint8_t v[4096] = {0};
+    jsize n = (*env)->GetArrayLength(env, rgba);
+    (*env)->GetByteArrayRegion(env, rgba, 0, n < 4096 ? n : 4096, (jbyte *) v);
+    guest_set_emblem(v);
 }
 
 // The settings as the game's Options menu last saved them; returns how many times it saved them.

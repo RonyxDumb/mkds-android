@@ -134,6 +134,7 @@ final class ControlsView extends View {
     private void readOptions() {
         Context c = getContext();
         mTouchAlways = OptionsScreen.touchAlways(c);
+        mSettingsButton = OptionsScreen.settingsButton(c);
         mAutoAccel = OptionsScreen.autoAccelerate(c);
         mBigDrift = OptionsScreen.bigDrift(c);
         mSteering = OptionsScreen.steering(c);
@@ -405,9 +406,11 @@ final class ControlsView extends View {
 
     // The buttons of the game are hidden with a gamepad (not the screen buttons); NET is hidden during races, MIC
     // without voice chat.
+    private boolean mSettingsButton;
+
     private boolean hidden(Button b, boolean race) {
-        // The settings are in the game's own Options menu (Options > Settings); L + R + X still opens the app's.
-        if (b == mOpt) return true;
+        // The settings are in the game's own Options menu (Options > Settings); the gear is optional (issue #67).
+        if (b == mOpt) return !mSettingsButton;
         if (b == mMenuA || b == mMenuB) return race || !Native.isNet() || (mGamepadMode && !mTouchAlways);
         if (b.bits == MIC) return !mVoice;
         if (b.bits == NET) return race;

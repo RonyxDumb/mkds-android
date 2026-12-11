@@ -274,5 +274,10 @@ void guest_set_vblank_rate(uint32_t mhz) {
 void guest_set_settings(const uint8_t *v) {
     if (s) memcpy(s->settings, v, sizeof(s->settings));
 }
+void guest_set_emblem(const uint8_t *rgba) {
+    if (!s) return;
+    memcpy(s->emblem, rgba, sizeof(s->emblem));
+    atomic_fetch_add(&s->emblem_seq, 1);
+}
 uint64_t guest_frame_count(void) { return s ? atomic_load(&s->frame_count) : 0; }
 void guest_set_lockstep(void *ready, void *done) { (void) ready, (void) done; }

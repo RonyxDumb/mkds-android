@@ -35,4 +35,5 @@ typedef struct GuestHeader {
     uint32_t language;       // int32_t *: the console language (OS_GetOwnerInfo), set before the start
     uint32_t player_name;    // uint16_t[12] *: the player's name for multiplayer and races (empty: the save file's)
     uint32_t settings;       // uint8_t[32] *: the port's settings (os.c), set before the start
+    uint32_t emblem;         // uint8_t[4 + 4096] *: a count of the changes, then a 32 x 32 RGBA picture (os.c)
 } GuestHeader;

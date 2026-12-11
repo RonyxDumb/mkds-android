@@ -14,12 +14,13 @@ final class GameSettings {
     static final int LANGUAGE = 0, STEERING = 1, AUTO_ACCEL = 2, BUTTON_SIZE = 3, OPACITY = 4, HAPTICS = 5,
             MENU_BUTTONS = 6, LOOK_BACK = 7, DPAD_A = 8, FRAME_RATE = 9, RESOLUTION = 10, TEXTURES = 11,
             MENU_SCREENS = 12, MAP_SIZE = 13, MAP_CORNER = 14, RANKING = 15, DRAW = 16, FPS = 17, SHY_GUY = 18,
-            UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, VERSION_MAJOR = 30,
+            UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26,
+            VERSION_MAJOR = 30,
             VERSION_MINOR = 31;
 
     // The requests of the menu's rows (port_request_action).
     static final int EDIT_LAYOUT = 1, GAMEPAD = 2, EXPORT_SAVE = 3, IMPORT_SAVE = 4, MODS = 5, SHARE_LOG = 6,
-            RESTART = 7, UPDATES = 8;
+            RESTART = 7, UPDATES = 8, EMBLEM = 9;
 
     private static final int[] SIZES = {80, 100, 120, 140};
     private static final int[] OPACITIES = {40, 70, 100};
@@ -58,6 +59,9 @@ final class GameSettings {
         b[STICK] = flag(!OptionsScreen.fixedStick(c));
         b[BIG_DRIFT] = flag(OptionsScreen.bigDrift(c));
         b[TOUCH_ALWAYS] = flag(OptionsScreen.touchAlways(c));
+        b[SETTINGS_BUTTON] = flag(OptionsScreen.settingsButton(c));
+        b[CPU_SHY_GUY] = flag(OptionsScreen.prefs(c).getBoolean("cpu_shy_guy", true));
+        b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
             b[VERSION_MAJOR] = (byte) Integer.parseInt(version[0]);
@@ -66,6 +70,10 @@ final class GameSettings {
             // shown as 0.0
         }
         return b;
+    }
+
+    private static int volume(Context c) {
+        return c.getSharedPreferences("network", Context.MODE_PRIVATE).getInt("volume", 100);
     }
 
     private static byte flag(boolean on) {
@@ -98,7 +106,14 @@ final class GameSettings {
         e.putBoolean("stick_fixed", b[STICK] == 0);
         e.putBoolean("big_drift", b[BIG_DRIFT] != 0);
         e.putBoolean("touch_always", b[TOUCH_ALWAYS] != 0);
+        e.putBoolean("settings_button", b[SETTINGS_BUTTON] != 0);
+        e.putBoolean("cpu_shy_guy", b[CPU_SHY_GUY] != 0);
         e.commit();
+        int volume = Math.min(4, b[VOLUME]) * 25;
+        if (volume != volume(c)) {
+            c.getSharedPreferences("network", Context.MODE_PRIVATE).edit().putInt("volume", volume).commit();
+        }
+        Native.setGameVolume(volume);
         if (b[ICON] != OptionsScreen.appIcon(c)) OptionsScreen.setAppIcon(c, b[ICON]);
     }
 }

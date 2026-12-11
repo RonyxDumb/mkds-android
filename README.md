@@ -85,7 +85,7 @@ The game fills the display, without empty bars:
 ## Settings
 All the settings are in the game's own menu: **Options → Settings**. After the game's Sound and Locate Friend come
 pages of two settings each, drawn like the game's own, with a description on the top screen in the game's language.
-Turn the pages with the **‹ 2/17 ›** label (or L / R, or by moving down past the last row); change a value with the
+Turn the pages with the **‹ 2/19 ›** label (or L / R, or by moving down past the last row); change a value with the
 arrows (or left / right); **OK** saves, back cancels.
 - **Controls**: steering with the stick, a D-pad, or **Tilt** (the phone as a wheel: in races only a wheel, L and R are
   shown and A is held), auto-accelerate (A held in races, B still brakes), the stick fixed or floating, the drift
@@ -96,12 +96,16 @@ arrows (or left / right); **OK** saves, back cancels.
 - **Display**: the language (the game restarts in it), frame rate (60 fps, or the display's maximum with interpolated
   frames), 3D resolution, textures (original, smooth or HD), menus with both screens or the touch screen alone, the
   race map's size and corner, the ranking beside it, how far objects are drawn, an FPS counter.
-- **Game**: Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), unlock
+- **Game**: Shy Guy's colour in races (he is a 13th character on the character screen, on this phone alone), Shy Guy
+  as a computer player (with every character unlocked), your emblem from a gallery picture, the game volume, unlock
   everything (gold trophies with three stars: every cup, class, character and kart; the game restarts for it), the app
   icon (the original one or a player's fan art), export and import of the save file, **Mods**, sharing the game's log,
   the version and the releases page.
 
-L + R + X on a gamepad still opens the app's own settings screen (also reached from **Mods**).
+L + R + X on a gamepad still opens the app's own settings screen (also reached from **Mods**), and so does the optional
+on-screen gear (**Settings button**).
+
+Locking the screen during an offline race works like closing a DS: the race waits in its pause menu when you return.
 
 The app's icon is an adaptive icon with a monochrome layer: with themed icons on (Android 13+), it takes the colours of
 the wallpaper (Material You).

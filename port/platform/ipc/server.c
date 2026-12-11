@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
 
     uint32_t rate = atomic_load(&s->vblank_rate), paused = 0, input_seq = 0, flush = 0, captures = 0;
     int32_t aspect = 0;
-    uint32_t name_seq = 0;
+    uint32_t name_seq = 0, emblem_seq = 0;
     guest_set_vblank_rate(rate);
     if (atomic_load(&s->language)) guest_set_language(atomic_load(&s->language));
     guest_set_settings(s->settings);
@@ -150,6 +150,11 @@ int main(int argc, char **argv) {
             atomic_store(&s->flush_ack, flush = req);
         }
 
+        uint32_t es = atomic_load(&s->emblem_seq);
+        if (es != emblem_seq) {
+            emblem_seq = es;
+            guest_set_emblem(s->emblem);
+        }
         uint32_t ns = atomic_load(&s->player_name_seq);
         if (ns != name_seq) {
             name_seq = ns;
