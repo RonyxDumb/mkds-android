@@ -552,7 +552,8 @@ int port_race_driving(void) {
 #include "Main/Menu/choises_s.h"
 #include "Main/Item/item_objects_and_race_progress.h"
 int port_race_pause(void) {
-    if (gRace == NULL || gRaceProgress == NULL) return 0;
+    // Read at each captured frame, also while a race loads: the pause list may not exist yet.
+    if (gRace == NULL || gRaceProgress == NULL || gChoisesS == NULL) return 0;
     return IsChoisesSOpen() != 0 && gRaceProgress->mRaceDone == 0;
 }
 #endif
