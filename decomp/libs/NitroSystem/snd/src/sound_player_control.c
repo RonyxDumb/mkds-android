@@ -294,6 +294,15 @@ void NNSi_SndPlayerMain(void) {
         playerDecibel = gVolumeDecibelTable[seq->mPlayer->mVolume];
         volume = gVolumeDecibelTable[NNSi_SndFaderGet(&seq->mFader) >> 8];
         volume += playerDecibel + (initDecibel + extDecibel);
+#ifdef PLATFORM_PORT
+        {
+            // The music and the sound effects apart (issue #78): sequences are the music, sequence archives the
+            // effects. The settings rows hold 0 for 100%, 4 for silence (option_port_settings_impl.h).
+            extern int port_setting(int id);
+            int step = port_setting(seq->mSeqType == 1 ? 27 : 28);
+            if (step > 0) volume += step >= 4 ? -723 : gVolumeDecibelTable[127 * (4 - step) / 4];
+        }
+#endif
         if (volume < -723) {
             volume = -723;
         } else if (volume > 0) {

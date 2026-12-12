@@ -17,6 +17,8 @@
 #include "Main/Kart/karts.h"
 #include "Main/Save/mission_record.h"
 #include "Main/Graphics/font_and_player_character.h"
+#include "Main/System/archive_slots.h"
+#include "Main/Race/graphic_file_loaders_and_matrix2x2.h"
 
 void port_log(const char *fmt, ...);
 void port_settings_saved(const u8 *settings);
@@ -53,6 +55,8 @@ enum {
     S_SETTINGS_BUTTON,
     S_VOLUME,
     S_CPU_SHY_GUY,
+    S_MUSIC_VOLUME,
+    S_SOUND_VOLUME,
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
 };
@@ -163,6 +167,20 @@ static const PortSettingRow sRows[] = {
      {"The volume of the game's music and sounds.", "Le volume de la musique et des sons.",
       "Die Lautstärke von Musik und Geräuschen.", "Il volume di musica ed effetti del gioco.",
       "El volumen de la música y los sonidos."}},
+    {ROW_VALUE, S_MUSIC_VOLUME, 5, 0,
+     {"MUSIC VOLUME", "VOLUME MUSIQUE", "MUSIK", "VOLUME MUSICA", "VOLUMEN MÚSICA"},
+     {"100%|75%|50%|25%|0%", "100%|75%|50%|25%|0%", "100%|75%|50%|25%|0%", "100%|75%|50%|25%|0%",
+      "100%|75%|50%|25%|0%"},
+     {"The volume of the music, apart from the\nsound effects.", "Le volume de la musique, à part des\neffets sonores.",
+      "Die Lautstärke der Musik, getrennt von\nden Geräuschen.", "Il volume della musica, separato dagli\neffetti sonori.",
+      "El volumen de la música, aparte de los\nefectos de sonido."}},
+    {ROW_VALUE, S_SOUND_VOLUME, 5, 0,
+     {"SOUND VOLUME", "VOLUME EFFETS", "GERÄUSCHE", "VOLUME EFFETTI", "VOLUMEN EFECTOS"},
+     {"100%|75%|50%|25%|0%", "100%|75%|50%|25%|0%", "100%|75%|50%|25%|0%", "100%|75%|50%|25%|0%",
+      "100%|75%|50%|25%|0%"},
+     {"The volume of the sound effects (engines,\nitems, voices).", "Le volume des effets sonores (moteurs,\nobjets, voix).",
+      "Die Lautstärke der Geräusche (Motoren,\nItems, Stimmen).", "Il volume degli effetti sonori (motori,\noggetti, voci).",
+      "El volumen de los efectos (motores,\nobjetos, voces)."}},
     {ROW_ACTION, A_EDIT_LAYOUT, 1, 0,
      {"BUTTON LAYOUT", "DISPOSITION", "TASTEN-LAYOUT", "DISPOSIZIONE", "DISPOSICIÓN"},
      {"EDIT", "MODIFIER", "ÄNDERN", "MODIFICA", "EDITAR"},
@@ -582,8 +600,22 @@ static void PortApplyEmblem(void) {
     u32 seq = *(volatile u32 *) g_port_emblem; // written after the picture (guest_set_emblem)
     __sync_synchronize();
     if (seq == sEmblemSeq) return;
-    Nclr *palette = GetEmblemSBNclr();
-    if (palette == NULL || palette->mData == NULL) return; // not loaded yet: at a later frame
+    // The emblem palette: loaded by the menus with kart models, not by the Options menu, so read from its file
+    // here (issue #82).
+    static u32 file[0x400];
+    static Nclr *palette;
+    if (palette == NULL) {
+        if (!ReadWholeFile("/data/KartModelMenu/emblem_s_b.NCLR", file, sizeof(file))) {
+            port_log("options: no emblem palette");
+            sEmblemSeq = seq;
+            return;
+        }
+        LoadNclrData(&palette, file);
+        if (palette == NULL || palette->mData == NULL) {
+            sEmblemSeq = seq;
+            return;
+        }
+    }
     sEmblemSeq = seq;
     static u8 pixels[0x200];
     const u8 *rgba = g_port_emblem + 4;

@@ -262,6 +262,15 @@ int main(int argc, char **argv) {
         }
         guest_set_settings(v);
     }
+    // MKDS_EMBLEM=file: 32 x 32 RGBA bytes handed as the app's emblem picture (tests).
+    if (getenv("MKDS_EMBLEM")) {
+        static uint8_t rgba[4096];
+        FILE *ef = fopen(getenv("MKDS_EMBLEM"), "rb");
+        if (ef) {
+            if (fread(rgba, 1, sizeof(rgba), ef) == sizeof(rgba)) guest_set_emblem(rgba);
+            fclose(ef);
+        }
+    }
     extern int g_port_course;
     if (getenv("MKDS_COURSE")) g_port_course = atoi(getenv("MKDS_COURSE"));
     extern int g_port_tex_trace;

@@ -14,9 +14,12 @@ extern int port_setting(int id);
 // Shy Guy among the computer players (issue #62): on this console alone (the other consoles of a race could not show
 // him), with every character unlocked and the Settings row on, in the modes he can be chosen in (select_character.c).
 static BOOL PortCpuShyGuy(BOOL shared) {
-    s32 mode = GetRaceSetupCopy()->mMode;
     if (shared || port_option(PORT_OPTION_MOD) || gBootInfo->mBootType == BOOT_TYPE_MULTIBOOT) return FALSE;
     if (!port_setting(26)) return FALSE; // S_CPU_SHY_GUY (option_port_settings_impl.h)
+    // The title screen's demo races draw their characters too, with no race setup of the menus (issues #74, #76).
+    RaceSetupCopy *setup = GetRaceSetupCopy();
+    if (setup == NULL) return FALSE;
+    s32 mode = setup->mMode;
     if (mode != MODE_GRAND_PRIX && mode != MODE_VS && mode != MODE_BATTLE) return FALSE;
     return IsBackupFlagSet(0x14) && IsBackupFlagSet(0x15) && IsBackupFlagSet(0x16) && IsBackupFlagSet(0x17);
 }

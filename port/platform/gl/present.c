@@ -230,6 +230,7 @@ static bool s_one_map_valid; // s_one_tex[ONE_MAP] holds the map drawn from the 
 static bool s_one_hud_map; // as the map (else as a panel to touch: the results after the goal)
 static int s_one_hud_dy;   // the panel: how far down to move it (DS pixels) to centre what it shows
 static bool s_one_pause;   // the panel is the pause menu: below the middle, under the top screen's PAUSE
+static bool s_one_course;  // the panel is the whole course's map (Y during a race): in the map's corner (issue #75)
 static float s_one_touch[4]; // the touch screen's part, surface pixels (x, y, w, h)
 
 void present_one_touch_rect(float *out) { memcpy(out, s_one_touch, sizeof(s_one_touch)); }
@@ -273,6 +274,7 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
             }
             s_one_hud_dy = top < 0 ? 0 : 96 - (top + bottom + 1) / 2;
             s_one_pause = f->pause;
+            s_one_course = !f->pause && f->driving;
             upload(s_one_tex[ONE_HUD], buf, 256);
             return;
         }
@@ -618,12 +620,13 @@ void present_set_hud(int size_percent, int corner, int menu_mode) {
 static void draw_one_race_hud(const int *r, int w, int h) {
     s_one_touch[2] = s_one_touch[3] = 0; // nothing to touch in races
     if (!s_one_hud) return;
-    if (s_one_hud_map && s_hud_size == 0) return;
+    bool corner_panel = s_one_hud_map || s_one_course; // the map, round, or the whole course's map
+    if (corner_panel && s_hud_size == 0) return;
     float k = r[3] / 192.0f;
-    float scale = s_one_hud_map ? 0.62f * s_hud_size / 100.0f : 0.8f, pw = 256 * scale * k, ph = 192 * scale * k;
-    int corner = s_one_hud_map ? s_hud_corner : 0;
+    float scale = corner_panel ? 0.62f * s_hud_size / 100.0f : 0.8f, pw = 256 * scale * k, ph = 192 * scale * k;
+    int corner = corner_panel ? s_hud_corner : 0;
     float x = (corner & 1) ? r[0] : r[0] + r[2] - pw, y = (corner & 2) ? r[1] : r[1] + r[3] - ph;
-    if (!s_one_hud_map) { // the pause menu, the results after the goal: in the middle, larger
+    if (!corner_panel) { // the pause menu, the results after the goal: in the middle, larger
         x = r[0] + (r[2] - pw) / 2;
         y = r[1] + r[3] * (s_one_pause ? 0.69f : 0.5f) - ph / 2 + s_one_hud_dy * scale * k;
     }
@@ -635,6 +638,7 @@ static void draw_one_race_hud(const int *r, int w, int h) {
         glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_HUD]);
         draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
         glDisable(GL_BLEND);
+        if (s_one_course) return; // nothing to touch on it
         s_one_touch[0] = x;
         s_one_touch[1] = y;
         s_one_touch[2] = pw;

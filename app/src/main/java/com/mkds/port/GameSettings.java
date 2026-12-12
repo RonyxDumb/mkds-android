@@ -14,7 +14,7 @@ final class GameSettings {
     static final int LANGUAGE = 0, STEERING = 1, AUTO_ACCEL = 2, BUTTON_SIZE = 3, OPACITY = 4, HAPTICS = 5,
             MENU_BUTTONS = 6, LOOK_BACK = 7, DPAD_A = 8, FRAME_RATE = 9, RESOLUTION = 10, TEXTURES = 11,
             MENU_SCREENS = 12, MAP_SIZE = 13, MAP_CORNER = 14, RANKING = 15, DRAW = 16, FPS = 17, SHY_GUY = 18,
-            UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26,
+            UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26, MUSIC_VOLUME = 27, SOUND_VOLUME = 28,
             VERSION_MAJOR = 30,
             VERSION_MINOR = 31;
 
@@ -61,6 +61,9 @@ final class GameSettings {
         b[TOUCH_ALWAYS] = flag(OptionsScreen.touchAlways(c));
         b[SETTINGS_BUTTON] = flag(OptionsScreen.settingsButton(c));
         b[CPU_SHY_GUY] = flag(OptionsScreen.prefs(c).getBoolean("cpu_shy_guy", true));
+        // 0 for 100% ... 4 for silence.
+        b[MUSIC_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("music_volume", 0));
+        b[SOUND_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("sound_volume", 0));
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
@@ -108,6 +111,8 @@ final class GameSettings {
         e.putBoolean("touch_always", b[TOUCH_ALWAYS] != 0);
         e.putBoolean("settings_button", b[SETTINGS_BUTTON] != 0);
         e.putBoolean("cpu_shy_guy", b[CPU_SHY_GUY] != 0);
+        e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
+        e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;
         if (volume != volume(c)) {

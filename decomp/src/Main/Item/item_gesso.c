@@ -326,6 +326,13 @@ void AdvanceItemGesso(ItemGesso *gesso) {
     viewOffset = gesso->mViewOffset;
     value = MUL_FIXED12_NO_ROUND(gesso->mShear, 0x800);
     viewOffset.x -= MUL_FIXED12_NO_ROUND(value, viewOffset.x);
+#ifdef PLATFORM_PORT
+    {
+        // Widescreen (issue #80): the ink spreads over the whole width, as it covers the 4:3 screen on a DS.
+        extern int g_port_aspect;
+        if (g_port_aspect > 0x1555) viewOffset.x = (s32) ((s64) viewOffset.x * g_port_aspect / 0x1555);
+    }
+#endif
     gesso->mItemObject.mPos.x = MUL_FIXED12_NO_ROUND(camera->mSide.x, -viewOffset.x);
     gesso->mItemObject.mPos.y = MUL_FIXED12_NO_ROUND(camera->mSide.y, -viewOffset.x);
     gesso->mItemObject.mPos.z = MUL_FIXED12_NO_ROUND(camera->mSide.z, -viewOffset.x);
@@ -362,6 +369,12 @@ void DrawItemGesso(ItemGesso *gesso, s32 unusedSecond, NsbmdModel *model) {
     scaleFactor = GetEntryRaceEnded() != 0 ? 0xccd : 0x119a;
     scale.x = MUL_FIXED12_NO_ROUND(scale.x, scaleFactor);
     scale.y = MUL_FIXED12_NO_ROUND(scale.y, scaleFactor);
+#ifdef PLATFORM_PORT
+    {
+        extern int g_port_aspect; // widescreen: the blots as much wider (issue #80)
+        if (g_port_aspect > 0x1555) scale.x = (s32) ((s64) scale.x * g_port_aspect / 0x1555);
+    }
+#endif
     value = gesso->mItemObject.mAlpha;
     if (value != 0x1f) {
         model->mPolygonAttributes = model->mPolygonAttributes & ~POLYGON_ATTR_ALPHA_MASK;
