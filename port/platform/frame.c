@@ -27,6 +27,8 @@ int g_port_course; // tests: a course to race instead of the chosen one (decomp 
 int g_port_vram_trace; // tests: MKDS_VRAMTRACE, the VRAM transfer tasks
 int g_port_look_back; // X held with the look-back option (decomp camera.c)
 int g_port_mission; // tests: MKDS_MISSION (decomp next.c)
+uint16_t g_port_cup_thumbs[4][PORT_CUP_THUMB_W * PORT_CUP_THUMB_H]; // decomp select_cup_grid.c
+uint32_t g_port_cup_thumb_count, g_port_cup_thumb_seq;
 static atomic_bool s_fresh;
 static uint64_t s_number;
 
@@ -59,6 +61,18 @@ static void capture(FrameSnapshot *f) {
     extern void *gMenuScene;
     extern unsigned GetMenuScreenNumber(void);
     f->menu_screen = gMenuScene ? (uint8_t) GetMenuScreenNumber() : 0xff;
+    extern int PortSelectCupGridDialog(void);
+    f->menu_dialog = (f->menu_screen == 7 || f->menu_screen == 11 || f->menu_screen == 23) && PortSelectCupGridDialog();
+    f->cup_thumb_count = (uint8_t) g_port_cup_thumb_count;
+    extern int32_t g_port_locked_count;
+    extern int16_t g_port_locked_xy[4][2];
+    bool characters = f->menu_screen == 5 || f->menu_screen == 8 || f->menu_screen == 15 || f->menu_screen == 21;
+    f->locked_count = characters ? (uint8_t) g_port_locked_count : 0;
+    memcpy(f->locked_xy, g_port_locked_xy, sizeof(f->locked_xy));
+    if (f->cup_thumb_seq != g_port_cup_thumb_seq || !f->cup_thumb_seq) {
+        f->cup_thumb_seq = g_port_cup_thumb_seq;
+        memcpy(f->cup_thumbs, g_port_cup_thumbs, sizeof(f->cup_thumbs));
+    }
     static int last_screen = -1;
     if (f->menu_screen != last_screen) port_log("menu screen %d (scene %d)", last_screen = f->menu_screen, f->scene);
     extern uint8_t g_port_settings[PORT_SETTINGS];

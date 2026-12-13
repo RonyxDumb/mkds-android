@@ -231,8 +231,107 @@ void UpdateSelectCupGridCupCells(void) {
     }
 }
 
+#ifdef PLATFORM_PORT
+#include "Main/System/archive_slots.h"
+#include "Main/Race/graphic_file_loaders_and_matrix2x2.h"
+#include "Main/Graphics/font_and_player_character.h"
+#include "print_memory_multibyte_write.h"
+void port_log(const char *fmt, ...);
+#define PORT_CUP_THUMB_W 80 // as in port/platform/frame.h
+#define PORT_CUP_THUMB_H 88
+// One screen (the renderer's menus as one wide screen): the pictures of the four courses of the chosen cup, side by
+// side like the course list, decoded from the files the top screen shows one of (frame.c hands them to the renderer).
+extern u16 g_port_cup_thumbs[4][PORT_CUP_THUMB_W * PORT_CUP_THUMB_H];
+extern u32 g_port_cup_thumb_count, g_port_cup_thumb_seq;
+extern s32 gCupPictureNitroOrRetroTable[], gCupPictureNumberTable[];
+extern char gCupPictureRetro[], gCupPictureNitro[], gCupPicturePrefix[];
+static void PortDecodeCupThumb(s32 course, u16 *out) {
+    static u32 nclrFile[0x228 / 4], ncgrFile[0x2000 / 4], nscrFile[0x900 / 4];
+    static const char *suffix[3] = {"_m_b.NCLR", "_m_b.NCGR", "_m_picture.NSCR"};
+    void *files[3] = {nclrFile, ncgrFile, nscrFile};
+    u32 sizes[3] = {sizeof(nclrFile), sizeof(ncgrFile), sizeof(nscrFile)};
+    char path[0x100];
+    for (s32 i = 0; i < 3; i++) {
+        snprintf(path, sizeof(path), "%s%s%02d%s", gCupPicturePrefix,
+                 gCupPictureNitroOrRetroTable[course * 2] == 0 ? gCupPictureNitro : gCupPictureRetro,
+                 gCupPictureNumberTable[course * 2], suffix[i]);
+        if (!ReadWholeFile(path, files[i], sizes[i])) return;
+    }
+    Nclr *nclr;
+    Ncgr *ncgr;
+    Nscr *nscr;
+    LoadNclrData(&nclr, nclrFile);
+    LoadNcgrData(&ncgr, ncgrFile);
+    LoadNscrData(&nscr, nscrFile);
+    const u16 *pal = nclr->mData;
+    const u8 *chars = (const u8 *) ncgr->mData;
+    u32 charBytes = ncgr->mDataSize;
+    BOOL bpp8 = *(const u32 *) ncgr->mUnk_04 == 4;
+    u32 tileBytes = bpp8 ? 64 : 32;
+    u32 mapW = *(const u16 *) &nscr->mUnk_00[0] / 8, mapH = *(const u16 *) &nscr->mUnk_00[2] / 8;
+    const u16 *map = nscr->mData;
+    // The picture's part of the map: the entries with a tile other than the first (empty) one.
+    s32 x0 = mapW, y0 = mapH, x1 = -1, y1 = -1;
+    for (u32 ty = 0; ty < mapH; ty++) {
+        for (u32 tx = 0; tx < mapW; tx++) {
+            if ((map[ty * mapW + tx] & 0x3ff) == 0) continue;
+            if ((s32) tx < x0) x0 = tx;
+            if ((s32) ty < y0) y0 = ty;
+            if ((s32) tx > x1) x1 = tx;
+            if ((s32) ty > y1) y1 = ty;
+        }
+    }
+    static s32 logged;
+    if (logged++ < 4) port_log("cup thumbs: map %ux%u tiles, picture %d,%d-%d,%d, %s, chars %u", mapW, mapH, x0, y0, x1, y1,
+                               bpp8 ? "8bpp" : "4bpp", charBytes);
+    if (x1 < 0) return;
+    for (s32 y = 0; y < PORT_CUP_THUMB_H; y++) {
+        for (s32 x = 0; x < PORT_CUP_THUMB_W; x++) {
+            s32 tx = x0 + x / 8, ty = y0 + y / 8;
+            u16 color = 0;
+            if (tx <= x1 && ty <= y1) {
+                u16 e = map[ty * mapW + tx];
+                u32 tile = e & 0x3ff;
+                s32 px = x & 7, py = y & 7;
+                if (e & 0x400) px = 7 - px;
+                if (e & 0x800) py = 7 - py;
+                u32 at = tile * tileBytes, index;
+                if (bpp8) {
+                    index = at + py * 8 + px < charBytes ? chars[at + py * 8 + px] : 0;
+                } else {
+                    u8 b = at + py * 4 + px / 2 < charBytes ? chars[at + py * 4 + px / 2] : 0;
+                    index = (px & 1) ? b >> 4 : b & 15;
+                    if (index) index += (e >> 12) * 16;
+                }
+                color = (u16) (pal[index] | 0x8000); // the picture's empty pixels in its first colour
+            }
+            out[y * PORT_CUP_THUMB_W + x] = color;
+        }
+    }
+}
+static void PortUpdateCupThumbs(void) {
+    static s32 shownCup = -1;
+    s32 cup = PortShowsExtraCup() || gBootInfo->mBootType == BOOT_TYPE_MULTIBOOT ? -1 : gSelectCupGrid->mIndex;
+    if (cup == shownCup) return;
+    shownCup = cup;
+    g_port_cup_thumb_count = 0;
+    if (cup >= 0 && cup < 8) {
+        for (s32 i = 0; i < 4; i++) PortDecodeCupThumb(gSelectCupGridCourseIds[cup][i], g_port_cup_thumbs[i]);
+        g_port_cup_thumb_count = 4;
+    }
+    g_port_cup_thumb_seq++;
+}
+
+// A question is open on the touch screen (OK / back, or leaving).
+int PortSelectCupGridDialog(void) {
+    return gSelectCupGrid && gSelectCupGrid->mState >= SELECT_CUP_GRID_STATE_WAIT_CONFIRM_OPEN &&
+           gSelectCupGrid->mState <= SELECT_CUP_GRID_STATE_WAIT_EXIT_ANSWER;
+}
+#endif
+
 void RequestSelectCupGridCupPicture(void) {
 #ifdef PLATFORM_PORT
+    PortUpdateCupThumbs();
     if (PortShowsExtraCup()) return; // no pictures of these courses
 #endif
     if (gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT) {

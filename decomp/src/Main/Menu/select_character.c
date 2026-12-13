@@ -182,6 +182,72 @@ static void SetSelectCharacterKeyTargets13Rows(void) {
         gSelectCharacter->mTableIndexByKey[key] = (s16) best;
     }
 }
+
+// One screen (menus as one wide screen): the characters still to unlock keep their places, shown as "?" (the renderer
+// draws it where frame.c says, gl/present.c), and cannot be chosen.
+#include "Main/Graphics/cell_layout.h"
+extern int port_setting(int id);
+static BOOL sPortLocked[13];
+s32 g_port_locked_count;      // read by frame.c
+s16 g_port_locked_xy[4][2];   // their centres on the touch screen
+static BOOL PortShowLocked(void) {
+    return port_option(PORT_OPTION_ONE_SCREEN) && port_setting(12) == 0 && gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT &&
+           gSelectCharacter->mMode == SELECT_CHARACTER_MODE_NO_CONNECTION;
+}
+static void PortRowXY(s32 row, s32 *x, s32 *y) {
+    const s16 *e = GetCellLayoutEntry(gSelectCharacter->mSParts.mCellLayout,
+                                      gSelectCharacterRowCellIndices[row].mCharacterCellIndex);
+    *x = (s16) (e[0] << 4) >> 4;
+    *y = (s16) (e[1] << 4) >> 4;
+}
+static void PortHideLockedFaces(void) {
+    for (s32 row = 0; row < gSelectCharacter->mTableRowCount; row++) {
+        if (sPortLocked[row]) {
+            gSelectCharacter->mSParts.mCellTable[gSelectCharacterRowCellIndices[row].mCharacterCellIndex].mVisible = 0;
+        }
+    }
+}
+// The rows to move to on each key: the nearest place that way that can be chosen.
+static void PortKeyTargetsSkippingLocked(void) {
+    BOOL any = FALSE;
+    for (s32 row = 0; row < gSelectCharacter->mTableRowCount; row++) any |= sPortLocked[row];
+    if (!any) return;
+    s32 from = gSelectCharacter->mTableIndex, fx, fy;
+    PortRowXY(from, &fx, &fy);
+    for (s32 key = 0; key < 4; key++) { // up, down, right, left
+        s32 best = -1, bestScore = 0x7fffffff;
+        for (s32 to = 0; to < gSelectCharacter->mTableRowCount; to++) {
+            if (sPortLocked[to] || to == from) continue;
+            s32 tx, ty;
+            PortRowXY(to, &tx, &ty);
+            s32 dx = tx - fx, dy = ty - fy, along, across;
+            switch (key) {
+                case 0: along = -dy; across = dx; break;
+                case 1: along = dy; across = dx; break;
+                case 2: along = dx; across = dy; break;
+                default: along = -dx; across = dy; break;
+            }
+            if (along <= 0 || (key >= 2 && (across > 8 || across < -8))) continue;
+            s32 score = along + 2 * (across < 0 ? -across : across);
+            if (score < bestScore) {
+                bestScore = score;
+                best = to;
+            }
+        }
+        gSelectCharacter->mTableIndexByKey[key] = (s16) best;
+    }
+}
+static void PortPublishLocked(void) {
+    g_port_locked_count = 0;
+    for (s32 row = 0; row < gSelectCharacter->mTableRowCount && g_port_locked_count < 4; row++) {
+        if (!sPortLocked[row]) continue;
+        s32 x, y;
+        PortRowXY(row, &x, &y);
+        g_port_locked_xy[g_port_locked_count][0] = (s16) x;
+        g_port_locked_xy[g_port_locked_count][1] = (s16) y;
+        g_port_locked_count++;
+    }
+}
 #else
 #define SELECT_CHARACTER_ROW_SLOTS 12
 #endif
@@ -609,6 +675,9 @@ void SetSelectCharacterRowCellsVisible(s32 visible) {
                 sParts->mCellTable[gSelectCharacterRowCellIndices[rowIndex].mCharacterCellIndex].mVisible;
         }
         sParts->mCellTable[25].mVisible = visible;
+#ifdef PLATFORM_PORT
+        PortHideLockedFaces();
+#endif
     }
 }
 
@@ -745,6 +814,9 @@ void SetupSelectCharacterRow(s32 previousTableIndex) {
             break;
 #endif
     }
+#ifdef PLATFORM_PORT
+    PortKeyTargetsSkippingLocked();
+#endif
     RefreshSelectCharacterRowCells();
     QueueSelectCharacterNameChars();
     SetInterpolationState(&gSelectCharacter->mInterpolations[0], INTERPOLATION_STATE_RISING);
@@ -951,6 +1023,15 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
         extern void port_log(const char *fmt, ...);
         port_log("select character: open (mode %d)", (int) GetRaceSetupCopy()->mMode);
     }
+    for (s32 row = 0; row < 13; row++) sPortLocked[row] = FALSE;
+    if (PortShowLocked() && gSelectCharacter->mTableRowCount < 12) {
+        static const u8 unlockFlags[4] = {0x15, 0x14, 0x16, 0x17}; // the rows 8 to 11, as above
+        for (rowIndex = 8; rowIndex < 12; rowIndex++) {
+            gSelectCharacter->mRows[rowIndex] = gSelectCharacterRows[rowIndex];
+            sPortLocked[rowIndex] = IsBackupFlagSet(unlockFlags[rowIndex - 8]) == 0;
+        }
+        gSelectCharacter->mTableRowCount = 12;
+    }
     if (PortShyGuyChoosable() && (gSelectCharacter->mTableRowCount < 12 || gSelectCharacter->mSParts.mCellLayout->mCount >= 41)) {
         gSelectCharacter->mRows[rowIndex].mCharacterIndex = CHARACTER_HEYHO;
         gSelectCharacter->mRows[rowIndex].mNameLayoutEntryIndex = -1; // the Grand Prix name strip has no Shy Guy
@@ -1048,6 +1129,11 @@ void InitSelectCharacter(void *parentHeap, s32 mode, void *mainOam, void *subOam
                                     sParts->mRects);
             }
         }
+#ifdef PLATFORM_PORT
+        PortKeyTargetsSkippingLocked();
+        PortHideLockedFaces();
+        PortPublishLocked();
+#endif
         MoveSelectCharacterBracketsToRow();
         QueueSelectCharacterNameChars();
     }
@@ -1171,6 +1257,12 @@ int AdvanceSelectCharacter(void) {
                             break;
                         }
                     }
+#ifdef PLATFORM_PORT
+                    if (tableIndex < 13 && sPortLocked[tableIndex]) { // a character still to unlock
+                        gSelectCharacter->mTableIndex = previousTableIndex;
+                        break;
+                    }
+#endif
                     SetupSelectCharacterRow(previousTableIndex);
                     StartSeqPair(GetCharacterSeqPairNo(gSelectCharacter->mCharacterIndex), 0);
                     gSelectCharacter->mStateFrames = 0;
@@ -1434,6 +1526,9 @@ void ReleaseSelectCharacter(void) {
         }
     }
     HeapDestroy(gSelectCharacter->mHeap);
+#ifdef PLATFORM_PORT
+    g_port_locked_count = 0;
+#endif
     gSelectCharacter = NULL;
 }
 

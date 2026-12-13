@@ -82,7 +82,9 @@ The game fills the display, without empty bars:
 - **Menus**: one wide screen made of both, like a handheld with a single screen: one background across the display
   (the top screen's), the title of the menu at the top, the top screen's picture (the class, the character and kart
   models, the cup's courses) on the left and the touch screen's buttons on the right, all touchable where they are
-  shown. The title screen, mode, class, character, kart and cup menus have this layout; the other menus show both
+  shown. The cup menu shows the eight cups in one row, the cup's name and its four courses' pictures with their names;
+  the character menu keeps a "?" place for each character still to unlock. The title screen, mode, class, character,
+  kart and cup menus have this layout; the other menus show both
   screens whole, side by side, on the same background. Outside races the game's buttons and the stick are not shown.
 
 ## Settings

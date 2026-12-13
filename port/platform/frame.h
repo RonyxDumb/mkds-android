@@ -8,6 +8,8 @@ extern "C" {
 #endif
 
 #define PORT_SETTINGS 32
+#define PORT_CUP_THUMB_W 80 // as in decomp select_cup_grid.c
+#define PORT_CUP_THUMB_H 88
 
 typedef struct FrameSnapshot {
     uint8_t io[0x1070];          // 0x04000000..: both 2D engines' registers (engine B at 0x1000)
@@ -19,7 +21,13 @@ typedef struct FrameSnapshot {
     uint8_t driving;             // the player drives a race (after the countdown, before the goal; not a demo)
     uint8_t net;                 // the wireless unit is on (local or online play: its menus can ask for A)
     uint8_t pause;               // a race's pause menu is open
-    uint8_t menu_screen;         // the menu scene's screen (Main/Menu/menu_screen_switch.h), 0xff elsewhere
+    uint8_t menu_screen;
+    uint8_t menu_dialog;         // the cup screen asks a question (OK / back)
+    uint8_t locked_count;        // the character screen: the places of the characters still to unlock ("?")
+    int16_t locked_xy[4][2];     // their centres on the touch screen
+    uint8_t cup_thumb_count;     // the cup screen: the pictures of its courses (RGB555, bit 15 opaque), 0 or 4
+    uint32_t cup_thumb_seq;      // changes with them
+    uint16_t cup_thumbs[4][PORT_CUP_THUMB_W * PORT_CUP_THUMB_H];         // the menu scene's screen (Main/Menu/menu_screen_switch.h), 0xff elsewhere
     // The port's settings as the game's Options menu last saved them (PORT_SETTINGS bytes, see os.c), and the
     // request of an Options entry that the app carries out (an editor, a file picker, a restart).
     uint8_t settings[PORT_SETTINGS];

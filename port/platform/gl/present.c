@@ -228,7 +228,7 @@ static void copy_list(Gx3dFrame *d, const Gx3dFrame *g) {
 //    after the goal, the results and their menu as a panel to touch;
 //  - elsewhere (menus): the two screens side by side in their proportions, the touch screen larger, on the right;
 //    touches go to it.
-enum { ONE_MAP, ONE_HUD, ONE_BG, ONE_TOUCH, ONE_TOP, ONE_TOPBG, ONE_TEXTURES };
+enum { ONE_MAP, ONE_HUD, ONE_BG, ONE_TOUCH, ONE_TOP, ONE_TOPBG, ONE_THUMBS, ONE_TEXTURES };
 static GLuint s_one_tex[ONE_TEXTURES];
 static bool s_one;           // the last layout asked for one screen
 static bool s_stretch;       // present_draw_screens fills the rectangles (no fitting)
@@ -251,10 +251,12 @@ static int s_one_top_kind;   // the top screen: 0 opaque (its background is a pi
 // their backgrounds) placed on a canvas of 432x240 DS pixels over one background, the top screen's stretched across
 // the display. A screen of the menus that has no layout of its own shows both screens whole, side by side.
 typedef struct MenuPiece {
-    uint8_t touch;               // 0 the top screen, 1 the touch screen
+    uint8_t touch;               // 0 the top screen, 1 the touch screen, 2 the cup's course pictures (side by side)
     int16_t sx, sy, sw, sh;      // the part (DS pixels)
     int16_t dx, dy;              // where it goes on the canvas
     uint8_t percent;             // its size
+    uint8_t when;                // 0 always, 1 while a question is open, 2 with the course pictures, 3 without them,
+                                 // 4 while no question is open
 } MenuPiece;
 #define MENU_CANVAS_W 432
 #define MENU_CANVAS_H 240
@@ -268,15 +270,27 @@ static const MenuPiece MENU_MODE[] = {MENU_HEADER, {1, 56, 0, 200, 180, 116, 42,
 static const MenuPiece MENU_CLASS[] = {
     MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 64, 0, 192, 178, 228, 40, 100}, MENU_BACK};
 static const MenuPiece MENU_CHARACTER[] = {
-    MENU_HEADER, {0, 0, 36, 256, 156, 0, 70, 86}, {1, 32, 0, 192, 156, 228, 46, 100}, MENU_BACK};
+    MENU_HEADER, {0, 0, 36, 232, 156, 0, 70, 86}, {1, 0, 0, 256, 152, 202, 44, 88}, MENU_BACK};
 static const MenuPiece MENU_KART[] = {
     MENU_HEADER, {0, 0, 36, 224, 156, 0, 70, 86}, {1, 0, 0, 256, 192, 196, 36, 92}};
+// The cup screen: the two rows of cups in one row, the cup's name, its courses' pictures with their names under them.
+#define CUP_COURSE(k) {2, (k) * 80 + 2, 0, 64, 88, 26 + (k) * 108, 116, 85, 2}, \
+    {0, 0, 76 + (k) * 20, 174, 16, 4 + (k) * 108, 193, 58, 2}
 static const MenuPiece MENU_CUP[] = {
-    MENU_HEADER, {0, 0, 36, 256, 156, 0, 66, 86}, {1, 0, 0, 256, 192, 222, 40, 82}};
+    MENU_HEADER,
+    {1, 2, 24, 210, 54, 6, 38, 100, 4},    // Nitro Grand Prix
+    {1, 46, 106, 210, 54, 216, 38, 100, 4}, // Retro Grand Prix
+    {0, 0, 46, 172, 22, 130, 92, 100},     // the cup's name
+    CUP_COURSE(0), CUP_COURSE(1), CUP_COURSE(2), CUP_COURSE(3),
+    {0, 0, 76, 256, 80, 0, 116, 86, 3}, // without the pictures: the list and its picture
+    {1, 0, 156, 56, 36, 2, 205, 100, 4}, // back
+    {1, 0, 0, 256, 192, 101, 40, 90, 1}, // a question (OK / back): the touch screen whole
+};
 #define MENU_LAYOUT(l) l, (int) (sizeof(l) / sizeof(l[0]))
 static const MenuPiece *s_menu_layout; // NULL: both screens whole
 static int s_menu_pieces;
 static bool s_menu_bg_top;             // the background is the top screen's (else the touch screen's)
+static bool s_menu_dialog, s_menu_thumbs; // a question is open; the course pictures are there
 // The touch screen's parts as last drawn (surface pixels), to map touches back.
 typedef struct TouchPart { float x, y, w, h; int16_t sx, sy, sw, sh; } TouchPart;
 static TouchPart s_touch_parts[8];
@@ -364,11 +378,67 @@ static void key_out(uint32_t *full, const uint32_t *bg) {
         full[i] = ((full[i] ^ bg[i]) & 0xffffff) == 0 ? 0 : full[i] | 0xff000000u;
     }
 }
+// The place of a character still to unlock: a light box with a "?" (the game shows none there, decomp
+// select_character.c), centred at (cx, cy) on the touch screen.
+static void paint_locked(uint32_t *px, int cx, int cy) {
+    static const char *glyph[16] = {
+        "..XXXXXXXX..", ".XXXXXXXXXX.", "XXX......XXX", "XXX......XXX", ".........XXX", "........XXX.",
+        "......XXXX..", ".....XXXX...", ".....XXX....", ".....XXX....", ".....XXX....", "............",
+        ".....XXX....", ".....XXX....", ".....XXX....", "............"};
+#define RGB(r, g, b) (0xff000000u | (uint32_t) (b) << 16 | (uint32_t) (g) << 8 | (uint32_t) (r))
+    int x0 = cx - 13, y0 = cy - 13;
+    for (int y = 0; y < 26; y++) {
+        for (int x = 0; x < 26; x++) {
+            int X = x0 + x, Y = y0 + y;
+            if (X < 0 || X >= 256 || Y < 0 || Y >= 192) continue;
+            bool corner = (x == 0 || x == 25) && (y == 0 || y == 25);
+            if (corner) continue;
+            bool edge = x == 0 || x == 25 || y == 0 || y == 25;
+            int shade = 248 - y * 2;
+            px[Y * 256 + X] = edge ? RGB(32, 48, 112) : RGB(shade, shade, 255 - y);
+        }
+    }
+    for (int y = -1; y <= 16; y++) {
+        for (int x = -1; x <= 12; x++) {
+            bool on = y >= 0 && y < 16 && x >= 0 && x < 12 && glyph[y][x] == 'X';
+            bool near = false;
+            for (int dy = -1; dy <= 1 && !on && !near; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int gy = y + dy, gx = x + dx;
+                    if (gy >= 0 && gy < 16 && gx >= 0 && gx < 12 && glyph[gy][gx] == 'X') near = true;
+                }
+            }
+            int X = cx - 6 + x, Y = cy - 8 + y;
+            if (X < 0 || X >= 256 || Y < 0 || Y >= 192) continue;
+            if (on) px[Y * 256 + X] = RGB(72, 168, 248);
+            else if (near) px[Y * 256 + X] = RGB(24, 40, 120);
+        }
+    }
+#undef RGB
+}
+
 static void one_update_menus(const FrameSnapshot *f) {
     static uint32_t full[256 * 192], bg[256 * 192], below[256 * 192];
     s_one_unified = false;
     if (s_menu_mode != 0 || s_alt) return;
     menu_layout_for(f);
+    s_menu_dialog = f->menu_dialog;
+    s_menu_thumbs = f->cup_thumb_count == 4;
+    static uint32_t thumbs_seq;
+    if (s_menu_thumbs && f->cup_thumb_seq != thumbs_seq) {
+        thumbs_seq = f->cup_thumb_seq;
+        static uint32_t px[320 * 192];
+        for (int k = 0; k < 4; k++) {
+            for (int y = 0; y < PORT_CUP_THUMB_H; y++) {
+                for (int x = 0; x < PORT_CUP_THUMB_W; x++) {
+                    uint16_t c = f->cup_thumbs[k][y * PORT_CUP_THUMB_W + x];
+                    uint32_t r = (c & 31) * 255 / 31, g = ((c >> 5) & 31) * 255 / 31, b = ((c >> 10) & 31) * 255 / 31;
+                    px[y * 320 + k * 80 + x] = (c & 0x8000) ? 0xff000000u | b << 16 | g << 8 | r : 0;
+                }
+            }
+        }
+        upload(s_one_tex[ONE_THUMBS], px, 320);
+    }
     bool a_top = gpu2d_engine_a_on_top(f);
     uint32_t dispcnt_a = (uint32_t) f->io[0] | f->io[1] << 8 | f->io[2] << 16 | (uint32_t) f->io[3] << 24;
     bool has_3d = (dispcnt_a & 8) && ((dispcnt_a >> 16) & 3) == 1;
@@ -382,6 +452,7 @@ static void one_update_menus(const FrameSnapshot *f) {
     upload(s_one_tex[ONE_BG], bg, 256);
     s_menu_bg_top = false;
     gpu2d_render_part(f, touch_a, GPU2D_KEEP_ALL, full, NULL, 0);
+    for (int i = 0; i < f->locked_count && i < 4 && s_menu_layout; i++) paint_locked(full, f->locked_xy[i][0], f->locked_xy[i][1]);
     key_out(full, bg);
     upload(s_one_tex[ONE_TOUCH], full, 256);
 
@@ -953,9 +1024,21 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
         float ox = X + (W - MENU_CANVAS_W * k) / 2, oy = Y + (H - MENU_CANVAS_H * k) / 2;
         for (int i = 0; i < s_menu_pieces; i++) {
             const MenuPiece *p = &s_menu_layout[i];
+            if ((p->when == 1 && !s_menu_dialog) || (p->when == 2 && !s_menu_thumbs) || (p->when == 3 && s_menu_thumbs) ||
+                (p->when == 4 && s_menu_dialog)) {
+                continue;
+            }
             float q = k * p->percent / 100.0f;
             float x = ox + p->dx * k, y = oy + p->dy * k, pw = p->sw * q, ph = p->sh * q;
-            float u0 = p->sx / 256.0f, u1 = (p->sx + p->sw) / 256.0f, v0 = p->sy / 192.0f, v1 = (p->sy + p->sh) / 192.0f;
+            float tw = p->touch == 2 ? 320.0f : 256.0f;
+            float u0 = p->sx / tw, u1 = (p->sx + p->sw) / tw, v0 = p->sy / 192.0f, v1 = (p->sy + p->sh) / 192.0f;
+            if (p->touch == 2) {
+                set_plain(1, 1);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_THUMBS]);
+                draw_quad_uvv(x, y, pw, ph, w, h, u0, u1, v0, v1);
+                continue;
+            }
             if (!p->touch) {
                 draw_top_part(x, y, pw, ph, u0, u1, v0, v1, w, h, tex3d);
                 continue;
