@@ -67,14 +67,15 @@ static void capture(FrameSnapshot *f) {
     extern int32_t g_port_locked_count;
     extern int16_t g_port_locked_xy[4][2];
     bool characters = f->menu_screen == 5 || f->menu_screen == 8 || f->menu_screen == 15 || f->menu_screen == 21;
-    f->locked_count = characters ? (uint8_t) g_port_locked_count : 0;
+    extern int PortSelectCharacterLockedShown(void);
+    f->locked_count = characters && PortSelectCharacterLockedShown() ? (uint8_t) g_port_locked_count : 0;
     memcpy(f->locked_xy, g_port_locked_xy, sizeof(f->locked_xy));
     if (f->cup_thumb_seq != g_port_cup_thumb_seq || !f->cup_thumb_seq) {
         f->cup_thumb_seq = g_port_cup_thumb_seq;
         memcpy(f->cup_thumbs, g_port_cup_thumbs, sizeof(f->cup_thumbs));
     }
     static int last_screen = -1;
-    if (f->menu_screen != last_screen) port_log("menu screen %d (scene %d)", last_screen = f->menu_screen, f->scene);
+    if (f->menu_screen != last_screen) port_log("menu screen %d (scene %d) at %llu", last_screen = f->menu_screen, f->scene, (unsigned long long) s_number);
     extern uint8_t g_port_settings[PORT_SETTINGS];
     extern uint32_t g_port_settings_seq, g_port_action_seq, g_port_action;
     memcpy(f->settings, g_port_settings, sizeof(f->settings));

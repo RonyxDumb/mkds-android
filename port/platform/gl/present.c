@@ -35,12 +35,16 @@ static const char *FS_PLAIN = "#version 300 es\n"
                               "uniform int alpha_mode;\n"
                               "uniform vec3 circle;\n"
                               "uniform float opacity;\n"
+                              // alpha modes 1 and 2: faded out towards x = fade.x (left) and fade.y (right) over
+                              // fade.z (texture coordinates; a side out of 0..1 fades nothing)
+                              "uniform vec3 fade;\n"
                               "in vec2 v_uv;\n"
                               "out vec4 color;\n"
                               "void main() {\n"
                               "  vec4 t = texture(tex, v_uv);\n"
                               "  if (alpha_mode == 0) { color = vec4(t.rgb, 1.0); return; }\n"
                               "  float a = t.a * opacity;\n"
+                              "  a *= clamp((v_uv.x - fade.x) / fade.z, 0.0, 1.0) * clamp((fade.y - v_uv.x) / fade.z, 0.0, 1.0);\n"
                               "  if (alpha_mode == 2) {\n"
                               "    float d = distance(v_uv * vec2(256.0, 192.0), circle.xy);\n"
                               "    a *= clamp((circle.z - d) / 10.0, 0.0, 1.0);\n"
@@ -205,7 +209,7 @@ static bool s_prev_a_on_top;
 static Held s_held[2];
 static Gx3dFrame s_alt3d[2][2];
 static GLint s_u_bright_mode, s_u_bright, s_u_k2, s_u_k3, s_u_backdrop, s_u_keyed;
-static GLint s_u_alpha_mode, s_u_circle, s_u_opacity;
+static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade;
 static Presented s_shown = {true, true, false, 256, 256, 0, {0, 0, 0}, 1, NULL};
 static float s_wide = 1.0f; // the display's aspect ratio / (4/3)
 // The 3D lists of the last two frames (interpolation), only the used parts copied.
@@ -271,6 +275,17 @@ static const MenuPiece MENU_CLASS[] = {
     MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 64, 0, 192, 178, 228, 40, 100}, MENU_BACK};
 static const MenuPiece MENU_CHARACTER[] = {
     MENU_HEADER, {0, 0, 36, 232, 156, 0, 70, 86}, {1, 0, 0, 256, 152, 202, 44, 88}, MENU_BACK};
+// VS and Battle: the top screen has the players' list down its left side and the title beside it.
+static const MenuPiece MENU_CHARACTER_VS[] = {
+    {0, 88, 0, 168, 26, 132, 4, 100},   // the title
+    {0, 64, 26, 192, 166, 64, 62, 84},  // the model
+    {0, 0, 0, 88, 184, 2, 34, 90},      // the players, over it
+    {1, 0, 0, 256, 152, 226, 46, 80}, MENU_BACK};
+static const MenuPiece MENU_KART_VS[] = {
+    {0, 88, 0, 168, 26, 132, 4, 100},
+    {0, 64, 26, 192, 166, 64, 62, 84},
+    {0, 0, 0, 88, 184, 2, 34, 90},
+    {1, 0, 0, 256, 192, 226, 40, 80}};
 static const MenuPiece MENU_KART[] = {
     MENU_HEADER, {0, 0, 36, 224, 156, 0, 70, 86}, {1, 0, 0, 256, 192, 196, 36, 92}};
 // The cup screen: the two rows of cups in one row, the cup's name, its courses' pictures with their names under them.
@@ -290,7 +305,8 @@ static const MenuPiece MENU_CUP[] = {
 static const MenuPiece *s_menu_layout; // NULL: both screens whole
 static int s_menu_pieces;
 static bool s_menu_bg_top;             // the background is the top screen's (else the touch screen's)
-static bool s_menu_dialog, s_menu_thumbs; // a question is open; the course pictures are there
+static bool s_menu_dialog, s_menu_thumbs;
+static bool s_top_whole; // the top screen is a picture of its own (not the menus' pattern): its parts are not shown // a question is open; the course pictures are there
 // The touch screen's parts as last drawn (surface pixels), to map touches back.
 typedef struct TouchPart { float x, y, w, h; int16_t sx, sy, sw, sh; } TouchPart;
 static TouchPart s_touch_parts[8];
@@ -313,8 +329,10 @@ static void menu_layout_for(const FrameSnapshot *f) {
     switch (f->menu_screen) {
     case 0: case 1: case 2: case 3: set_menu_layout(MENU_LAYOUT(MENU_MODE)); break;
     case 4: set_menu_layout(MENU_LAYOUT(MENU_CLASS)); break;
-    case 5: case 8: case 15: case 21: set_menu_layout(MENU_LAYOUT(MENU_CHARACTER)); break;
-    case 6: case 9: case 22: set_menu_layout(MENU_LAYOUT(MENU_KART)); break;
+    case 5: case 21: set_menu_layout(MENU_LAYOUT(MENU_CHARACTER)); break;
+    case 8: case 15: set_menu_layout(MENU_LAYOUT(MENU_CHARACTER_VS)); break;
+    case 6: case 22: set_menu_layout(MENU_LAYOUT(MENU_KART)); break;
+    case 9: set_menu_layout(MENU_LAYOUT(MENU_KART_VS)); break;
     case 7: case 11: case 23: set_menu_layout(MENU_LAYOUT(MENU_CUP)); break;
     default: break;
     }
@@ -460,6 +478,7 @@ static void one_update_menus(const FrameSnapshot *f) {
     bool top_a = a_top;
     int bp = gpu2d_back_layer_2d(f, top_a);
     s_one_top_kind = 0;
+    s_top_whole = false;
     if (top_a && has_3d) {
         if (bp >= 0) {
             // Its background as the compositing shader sees it (no master brightness: the shader applies it).
@@ -511,6 +530,7 @@ static void one_update_menus(const FrameSnapshot *f) {
                 }
             }
         }
+        s_top_whole = s_one_top_kind == 0;
         if (s_one_top_kind == 0) {
             for (int i = 0; i < 256 * 192; i++) full[i] |= 0xff000000u;
             s_one_top_kind = 1; // opaque, the same way
@@ -641,6 +661,7 @@ void present_init(void) {
     s_u_alpha_mode = glGetUniformLocation(s_prog_plain, "alpha_mode");
     s_u_circle = glGetUniformLocation(s_prog_plain, "circle");
     s_u_opacity = glGetUniformLocation(s_prog_plain, "opacity");
+    s_u_fade = glGetUniformLocation(s_prog_plain, "fade");
     for (int i = 0; i < ONE_TEXTURES; i++) s_one_tex[i] = make_texture();
     glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_BG]); // repeated across the display (both screens whole)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -891,6 +912,7 @@ static void set_plain(int alpha_mode, float opacity) {
     glUseProgram(s_prog_plain);
     glUniform1i(s_u_alpha_mode, alpha_mode);
     glUniform1f(s_u_opacity, opacity);
+    glUniform3f(s_u_fade, -1.0f, 2.0f, 1.0f); // no fading
 }
 
 
@@ -1040,13 +1062,18 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
                 continue;
             }
             if (!p->touch) {
+                // Between two screens (a loading picture): only the title screen shows the top screen whole.
+                if (s_top_whole && s_menu_layout != MENU_TITLE) continue;
                 draw_top_part(x, y, pw, ph, u0, u1, v0, v1, w, h, tex3d);
                 continue;
             }
             set_plain(1, 1);
+            // What slides out of the screen fades out at its edges instead of being cut.
+            glUniform3f(s_u_fade, p->sx == 0 ? 0.0f : -1.0f, p->sx + p->sw >= 256 ? 1.0f : 2.0f, 10.0f / 256.0f);
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOUCH]);
             draw_quad_uvv(x, y, pw, ph, w, h, u0, u1, v0, v1);
+            glUniform3f(s_u_fade, -1.0f, 2.0f, 1.0f);
             if (parts < 8) s_touch_parts[parts++] = (TouchPart) {x, y, pw, ph, p->sx, p->sy, p->sw, p->sh};
         }
     } else {

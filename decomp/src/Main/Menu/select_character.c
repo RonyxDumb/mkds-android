@@ -237,6 +237,12 @@ static void PortKeyTargetsSkippingLocked(void) {
         gSelectCharacter->mTableIndexByKey[key] = (s16) best;
     }
 }
+// The places are still (not scaling in or out): the "?" can be drawn over them.
+int PortSelectCharacterLockedShown(void) {
+    return gSelectCharacter != NULL && (gSelectCharacter->mState == SELECT_CHARACTER_STATE_CHOOSE ||
+                                        gSelectCharacter->mState == SELECT_CHARACTER_STATE_WAIT_MOVE ||
+                                        gSelectCharacter->mState == SELECT_CHARACTER_STATE_WAIT_PICK);
+}
 static void PortPublishLocked(void) {
     g_port_locked_count = 0;
     for (s32 row = 0; row < gSelectCharacter->mTableRowCount && g_port_locked_count < 4; row++) {
