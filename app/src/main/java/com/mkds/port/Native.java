@@ -48,6 +48,9 @@ final class Native {
 
     /** One screen: where the touch screen's part of the picture is (x, y, w, h in surface pixels; w 0: none). */
     static native void touchRect(float[] out);
+    // One screen: the touch screen's point at a point of the display, x | y << 8 | part << 16, or -1 outside it.
+    // part -1: any part, else that part (a finger that slides out of it).
+    static native int touchAt(float x, float y, int part);
 
     /** Widescreen: the aspect ratio of the race view (the whole display). */
     static native void setWideAspect(float aspect);

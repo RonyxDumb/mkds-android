@@ -62,6 +62,8 @@ static const char *FS_COMPOSE =
     "uniform vec3 backdrop;\n"
     // One screen: what nothing is drawn on (below = the GPU2D_EMPTY marker, no 3D, nothing above) is transparent.
     "uniform int keyed;\n"
+    // keyed 2: where no 3D is drawn and the 2D is the background alone (bgonly), transparent
+    "uniform sampler2D bgonly;\n"
     "in vec2 v_uv;\n"
     "out vec4 color;\n"
     "void main() {\n"
@@ -77,6 +79,11 @@ static const char *FS_COMPOSE =
     "  else if (d3.a < 0.99) c = mix(dn.rgb, d3.rgb, d3.a);\n"
     "  else c = mix(dn.rgb, d3.rgb, dn.a);\n"
     "  c = mix(c, up.rgb, up.a);\n"
+    "  bool clear = false;\n"
+    "  if (keyed == 2 && d3.a <= 0.0) {\n"
+    "    vec3 b = texture(bgonly, uv2).rgb;\n"
+    "    clear = all(lessThan(abs(c - b), vec3(0.01)));\n"
+    "  }\n"
     "  if (bright_mode == 1) c += (1.0 - c) * bright;\n"
     "  else if (bright_mode == 2) c -= c * bright;\n"
     "  float a = 1.0;\n"
@@ -88,6 +95,7 @@ static const char *FS_COMPOSE =
     "    if (bright_mode == 1) c += (1.0 - c) * bright;\n"
     "    else if (bright_mode == 2) c -= c * bright;\n"
     "  }\n"
+    "  if (clear) a = 0.0;\n"
     "  color = vec4(c, a);\n"
     "}\n";
 
@@ -220,7 +228,7 @@ static void copy_list(Gx3dFrame *d, const Gx3dFrame *g) {
 //    after the goal, the results and their menu as a panel to touch;
 //  - elsewhere (menus): the two screens side by side in their proportions, the touch screen larger, on the right;
 //    touches go to it.
-enum { ONE_MAP, ONE_HUD, ONE_TEXTURES };
+enum { ONE_MAP, ONE_HUD, ONE_BG, ONE_TOUCH, ONE_TOP, ONE_TOPBG, ONE_TEXTURES };
 static GLuint s_one_tex[ONE_TEXTURES];
 static bool s_one;           // the last layout asked for one screen
 static bool s_stretch;       // present_draw_screens fills the rectangles (no fitting)
@@ -232,8 +240,214 @@ static int s_one_hud_dy;   // the panel: how far down to move it (DS pixels) to 
 static bool s_one_pause;   // the panel is the pause menu: below the middle, under the top screen's PAUSE
 static bool s_one_course;  // the panel is the whole course's map (Y during a race): in the map's corner (issue #75)
 static float s_one_touch[4]; // the touch screen's part, surface pixels (x, y, w, h)
+// Menus as one screen: one background across the display (the touch screen's back layer, repeated), the touch
+// screen's and the top screen's pictures over it without their own backgrounds.
+static bool s_one_unified;   // the textures below hold this frame's pictures
+static volatile int s_hud_size = 100, s_hud_corner, s_menu_mode; // see present_set_hud
+static int s_one_top_kind;   // the top screen: 0 opaque (its background is a picture of its own), 1 ONE_TOP with
+                             // alpha, 2 the 3D compositing with ONE_TOPBG as its background to leave out
+
+// Menus as one screen, laid out like a handheld with one wide screen: parts of both screens (their pictures without
+// their backgrounds) placed on a canvas of 432x240 DS pixels over one background, the top screen's stretched across
+// the display. A screen of the menus that has no layout of its own shows both screens whole, side by side.
+typedef struct MenuPiece {
+    uint8_t touch;               // 0 the top screen, 1 the touch screen
+    int16_t sx, sy, sw, sh;      // the part (DS pixels)
+    int16_t dx, dy;              // where it goes on the canvas
+    uint8_t percent;             // its size
+} MenuPiece;
+#define MENU_CANVAS_W 432
+#define MENU_CANVAS_H 240
+#define MENU_HEADER {0, 0, 0, 256, 34, 88, 2, 100}
+#define MENU_BACK {1, 0, 156, 56, 36, 2, 202, 100}
+static const MenuPiece MENU_TITLE[] = {
+    {0, 0, 0, 256, 192, 10, 44, 76},
+    {1, 8, 0, 248, 184, 210, 36, 88},
+};
+static const MenuPiece MENU_MODE[] = {MENU_HEADER, {1, 56, 0, 200, 180, 116, 42, 100}, MENU_BACK};
+static const MenuPiece MENU_CLASS[] = {
+    MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 64, 0, 192, 178, 228, 40, 100}, MENU_BACK};
+static const MenuPiece MENU_CHARACTER[] = {
+    MENU_HEADER, {0, 0, 36, 256, 156, 0, 70, 86}, {1, 32, 0, 192, 156, 228, 46, 100}, MENU_BACK};
+static const MenuPiece MENU_KART[] = {
+    MENU_HEADER, {0, 0, 36, 224, 156, 0, 70, 86}, {1, 0, 0, 256, 192, 196, 36, 92}};
+static const MenuPiece MENU_CUP[] = {
+    MENU_HEADER, {0, 0, 36, 256, 156, 0, 66, 86}, {1, 0, 0, 256, 192, 222, 40, 82}};
+#define MENU_LAYOUT(l) l, (int) (sizeof(l) / sizeof(l[0]))
+static const MenuPiece *s_menu_layout; // NULL: both screens whole
+static int s_menu_pieces;
+static bool s_menu_bg_top;             // the background is the top screen's (else the touch screen's)
+// The touch screen's parts as last drawn (surface pixels), to map touches back.
+typedef struct TouchPart { float x, y, w, h; int16_t sx, sy, sw, sh; } TouchPart;
+static TouchPart s_touch_parts[8];
+static volatile int s_touch_part_count;
+static bool s_drew_parts;                // this frame drew them
+static volatile bool s_touch_parts_live; // the last frame drew them (else the touch screen is s_one_touch, whole)
+
+static void set_menu_layout(const MenuPiece *l, int n) {
+    s_menu_layout = l;
+    s_menu_pieces = n;
+}
+static void menu_layout_for(const FrameSnapshot *f) {
+    s_menu_layout = NULL;
+    s_menu_pieces = 0;
+    if (f->scene == 0) {
+        set_menu_layout(MENU_LAYOUT(MENU_TITLE));
+        return;
+    }
+    if (f->scene != 1) return;
+    switch (f->menu_screen) {
+    case 0: case 1: case 2: case 3: set_menu_layout(MENU_LAYOUT(MENU_MODE)); break;
+    case 4: set_menu_layout(MENU_LAYOUT(MENU_CLASS)); break;
+    case 5: case 8: case 15: case 21: set_menu_layout(MENU_LAYOUT(MENU_CHARACTER)); break;
+    case 6: case 9: case 22: set_menu_layout(MENU_LAYOUT(MENU_KART)); break;
+    case 7: case 11: case 23: set_menu_layout(MENU_LAYOUT(MENU_CUP)); break;
+    default: break;
+    }
+}
+
+static void touch_parts_one(const float *r) {
+    s_touch_parts[0] = (TouchPart) {r[0], r[1], r[2], r[3], 0, 0, 256, 192};
+    s_touch_part_count = r[2] > 0 ? 1 : 0;
+}
+
+// Where a touch on the display falls on the touch screen: false outside its parts. `part`: -1 any part (the part found
+// is stored there), else that part, the point kept inside it (a finger that slides out).
+bool present_one_touch_at(float x, float y, int *part, int *out_x, int *out_y) {
+    if (!s_touch_parts_live) touch_parts_one(s_one_touch);
+    int n = s_touch_part_count;
+    int i = *part;
+    if (i < 0 || i >= n) {
+        for (i = n - 1; i >= 0; i--) {
+            const TouchPart *t = &s_touch_parts[i];
+            if (x >= t->x && x < t->x + t->w && y >= t->y && y < t->y + t->h) break;
+        }
+        if (i < 0) return false;
+        *part = i;
+    }
+    const TouchPart *t = &s_touch_parts[i];
+    if (t->w <= 0 || t->h <= 0) return false;
+    float u = (x - t->x) / t->w, v = (y - t->y) / t->h;
+    u = u < 0 ? 0 : u > 0.999f ? 0.999f : u;
+    v = v < 0 ? 0 : v > 0.999f ? 0.999f : v;
+    *out_x = t->sx + (int) (u * t->sw);
+    *out_y = t->sy + (int) (v * t->sh);
+    return true;
+}
 
 void present_one_touch_rect(float *out) { memcpy(out, s_one_touch, sizeof(s_one_touch)); }
+
+// Menus as one screen: the touch screen's back layer becomes the display's background; the pixels of each screen that
+// show only their own background are left out, so both screens' contents stand on that one background. The top
+// screen's background is left out only when it looks like the touch screen's (the menus' pattern), not when it is a
+// picture of its own (the title screen).
+static uint64_t average_rgb(const uint32_t *p) {
+    uint64_t r = 0, g = 0, b = 0;
+    for (int i = 0; i < 256 * 192; i += 7) {
+        r += p[i] & 0xff;
+        g += (p[i] >> 8) & 0xff;
+        b += (p[i] >> 16) & 0xff;
+    }
+    uint64_t n = (256 * 192 + 6) / 7;
+    return (r / n) | (g / n) << 8 | (b / n) << 16;
+}
+static bool similar_rgb(uint64_t a, uint64_t b) {
+    int d = 0;
+    for (int i = 0; i < 3; i++) {
+        int x = (int) ((a >> (i * 8)) & 0xff) - (int) ((b >> (i * 8)) & 0xff);
+        d += x < 0 ? -x : x;
+    }
+    return d < 60;
+}
+static void key_out(uint32_t *full, const uint32_t *bg) {
+    for (int i = 0; i < 256 * 192; i++) {
+        full[i] = ((full[i] ^ bg[i]) & 0xffffff) == 0 ? 0 : full[i] | 0xff000000u;
+    }
+}
+static void one_update_menus(const FrameSnapshot *f) {
+    static uint32_t full[256 * 192], bg[256 * 192], below[256 * 192];
+    s_one_unified = false;
+    if (s_menu_mode != 0 || s_alt) return;
+    menu_layout_for(f);
+    bool a_top = gpu2d_engine_a_on_top(f);
+    uint32_t dispcnt_a = (uint32_t) f->io[0] | f->io[1] << 8 | f->io[2] << 16 | (uint32_t) f->io[3] << 24;
+    bool has_3d = (dispcnt_a & 8) && ((dispcnt_a >> 16) & 3) == 1;
+    bool touch_a = !a_top;
+    if (touch_a && has_3d) return; // 3D on the touch screen: as two screens
+    int bt = gpu2d_back_layer_2d(f, touch_a);
+    if (bt < 0) return;
+    gpu2d_render_part(f, touch_a, GPU2D_KEEP_BG(bt) | GPU2D_KEEP_BD, bg, NULL, 0);
+    for (int i = 0; i < 256 * 192; i++) bg[i] |= 0xff000000u;
+    uint64_t touch_avg = average_rgb(bg);
+    upload(s_one_tex[ONE_BG], bg, 256);
+    s_menu_bg_top = false;
+    gpu2d_render_part(f, touch_a, GPU2D_KEEP_ALL, full, NULL, 0);
+    key_out(full, bg);
+    upload(s_one_tex[ONE_TOUCH], full, 256);
+
+    // The top screen.
+    bool top_a = a_top;
+    int bp = gpu2d_back_layer_2d(f, top_a);
+    s_one_top_kind = 0;
+    if (top_a && has_3d) {
+        if (bp >= 0) {
+            // Its background as the compositing shader sees it (no master brightness: the shader applies it).
+            gpu2d_render_part(f, true, GPU2D_KEEP_BG(bp) | GPU2D_KEEP_BD, bg, below, 0);
+            for (int i = 0; i < 256 * 192; i++) bg[i] = (bg[i] >> 24) == 0xff ? bg[i] : below[i] | 0xff000000u;
+            // The 3D (models) is there: the background is left out.
+            upload(s_one_tex[ONE_TOPBG], bg, 256);
+            s_one_top_kind = 2;
+            if (s_menu_layout) {
+                // The display's background, with the master brightness (fades) the shader gives the rest.
+                uint16_t mb = (uint16_t) (f->io[0x6c] | f->io[0x6d] << 8);
+                int mode = mb >> 14, k = mb & 31;
+                if (k > 16) k = 16;
+                if (mode == 1 || mode == 2) {
+                    for (int i = 0; i < 256 * 192; i++) {
+                        uint32_t c = bg[i], o = 0xff000000u;
+                        for (int sh = 0; sh < 24; sh += 8) {
+                            int v = (int) ((c >> sh) & 0xff);
+                            v = mode == 1 ? v + (255 - v) * k / 16 : v - v * k / 16;
+                            o |= (uint32_t) v << sh;
+                        }
+                        bg[i] = o;
+                    }
+                }
+                upload(s_one_tex[ONE_BG], bg, 256);
+                s_menu_bg_top = true;
+            }
+        }
+    } else {
+        gpu2d_render_part(f, top_a, GPU2D_KEEP_ALL, full, NULL, 0);
+        if (bp >= 0) {
+            gpu2d_render_part(f, top_a, GPU2D_KEEP_BG(bp) | GPU2D_KEEP_BD, bg, NULL, 0);
+            static uint32_t keyed[256 * 192];
+            memcpy(keyed, full, sizeof(keyed));
+            key_out(keyed, bg);
+            // Something over the background (a title, a list): the background is left out. A picture alone (the
+            // title screen's) stays whole, unless it looks like the menus' pattern.
+            int shown = 0;
+            for (int i = 0; i < 256 * 192; i += 3) shown += keyed[i] != 0;
+            // The title screen's picture stays whole, in its box.
+            bool picture = s_menu_layout == MENU_TITLE;
+            if (!picture && (shown > 256 * 192 / 3 / 100 || similar_rgb(average_rgb(bg), touch_avg))) {
+                memcpy(full, keyed, sizeof(keyed));
+                s_one_top_kind = 1;
+                if (s_menu_layout) {
+                    for (int i = 0; i < 256 * 192; i++) bg[i] |= 0xff000000u;
+                    upload(s_one_tex[ONE_BG], bg, 256);
+                    s_menu_bg_top = true;
+                }
+            }
+        }
+        if (s_one_top_kind == 0) {
+            for (int i = 0; i < 256 * 192; i++) full[i] |= 0xff000000u;
+            s_one_top_kind = 1; // opaque, the same way
+        }
+        upload(s_one_tex[ONE_TOP], full, 256);
+    }
+    s_one_unified = true;
+}
 
 static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
     static uint32_t buf[GPU2D_MAX_W * 192];
@@ -311,7 +525,8 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
         upload(s_one_tex[ONE_HUD], buf, 256);
         return;
     }
-    // Menus: the two screens side by side, as they are (present_draw): nothing to prepare.
+    // Menus: one screen made of both (present_draw).
+    one_update_menus(f);
 }
 
 void present_set_wide(float aspect) { s_wide = aspect > 4.0f / 3.0f ? aspect / (4.0f / 3.0f) : 1.0f; }
@@ -345,6 +560,7 @@ void present_init(void) {
     glUniform1i(glGetUniformLocation(s_prog_compose, "above"), 0);
     glUniform1i(glGetUniformLocation(s_prog_compose, "below"), 1);
     glUniform1i(glGetUniformLocation(s_prog_compose, "layer3d"), 2);
+    glUniform1i(glGetUniformLocation(s_prog_compose, "bgonly"), 3);
     s_u_bright_mode = glGetUniformLocation(s_prog_compose, "bright_mode");
     s_u_bright = glGetUniformLocation(s_prog_compose, "bright");
     s_u_k2 = glGetUniformLocation(s_prog_compose, "k2");
@@ -355,6 +571,9 @@ void present_init(void) {
     s_u_circle = glGetUniformLocation(s_prog_plain, "circle");
     s_u_opacity = glGetUniformLocation(s_prog_plain, "opacity");
     for (int i = 0; i < ONE_TEXTURES; i++) s_one_tex[i] = make_texture();
+    glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_BG]); // repeated across the display (both screens whole)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     s_tex_plain[0] = make_texture();
     s_tex_plain[1] = make_texture();
     s_tex_above = make_texture();
@@ -609,7 +828,6 @@ static void set_plain(int alpha_mode, float opacity) {
 // The options (issue #23): the map's size in percent of the usual one (0: hidden; the results after the goal are
 // still shown) and its corner (0 lower right, 1 lower left, 2 upper right, 3 upper left).
 // Menus (issue #13): the two screens side by side (0) or the touch screen alone, whole, in the middle (1).
-static volatile int s_hud_size = 100, s_hud_corner, s_menu_mode;
 
 void present_set_hud(int size_percent, int corner, int menu_mode) {
     s_hud_size = size_percent < 0 ? 0 : size_percent > 200 ? 200 : size_percent;
@@ -668,7 +886,107 @@ static void draw_one_race_hud(const int *r, int w, int h) {
     s_one_touch[3] = ph;
 }
 
+// Menus as one screen (one_update_menus): the background across the display, then the top screen's and the touch
+// screen's parts over it: as laid out for this screen (s_menu_layout), else both screens whole at `sides`, the
+// background lined up with the touch screen's own.
+static void draw_top_part(float x, float y, float w, float h, float u0, float u1, float v0, float v1, int sw, int sh,
+                          GLuint tex3d) {
+    if (s_one_top_kind == 1) {
+        set_plain(1, 1);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOP]);
+        draw_quad_uvv(x, y, w, h, sw, sh, u0, u1, v0, v1);
+        return;
+    }
+    if (!tex3d) return;
+    // The top screen with 3D: the compositing, its background left out (2) or not (0).
+    glUseProgram(s_prog_compose);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, s_tex_above);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, s_tex_below);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, tex3d);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOPBG]);
+    glUniform1f(s_u_k2, 1.0f);
+    glUniform1f(s_u_k3, 1.0f);
+    glUniform3fv(s_u_backdrop, 1, s_shown.backdrop);
+    uint32_t mode = s_shown.bright >> 14, factor = s_shown.bright & 31;
+    if (factor > 16) factor = 16;
+    glUniform1i(s_u_bright_mode, (mode == 1 || mode == 2) ? (int) mode : 0);
+    glUniform1f(s_u_bright, factor / 16.0f);
+    glUniform1i(s_u_keyed, s_one_top_kind == 2 ? 2 : 0);
+    glActiveTexture(GL_TEXTURE0);
+    draw_quad_uvv(x, y, w, h, sw, sh, u0, u1, v0, v1);
+    glUniform1i(s_u_keyed, 0);
+}
+
+static void draw_menus_unified(const int *layout, const int *sides, int w, int h, float t) {
+    GLuint tex3d = 0;
+    if (s_one_top_kind != 1 && s_shown.snap) {
+        tex3d = gl3d_render(&s_frames3d[s_cur3d], s_have_prev ? &s_frames3d[s_cur3d ^ 1] : NULL, t, s_shown.snap,
+                            s_shown.scale, 1.0f);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, s_target);
+    glViewport(0, 0, w, h);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    float X = (float) layout[0], Y = (float) layout[1], W = (float) layout[2], H = (float) layout[3];
+    set_plain(0, 1);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_BG]);
+    if (s_menu_layout) {
+        draw_quad_uvv(X, Y, W, H, w, h, 0, 1, 0, 1); // stretched across the display
+    } else {
+        float tx = (float) sides[4], ty = (float) sides[5], tw = (float) sides[6], th = (float) sides[7];
+        draw_quad_uvv(X, Y, W, H, w, h, (X - tx) / tw, (X + W - tx) / tw, (Y - ty) / th, (Y + H - ty) / th);
+    }
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    int parts = 0;
+    if (s_menu_layout) {
+        float k = W / MENU_CANVAS_W < H / MENU_CANVAS_H ? W / MENU_CANVAS_W : H / MENU_CANVAS_H;
+        float ox = X + (W - MENU_CANVAS_W * k) / 2, oy = Y + (H - MENU_CANVAS_H * k) / 2;
+        for (int i = 0; i < s_menu_pieces; i++) {
+            const MenuPiece *p = &s_menu_layout[i];
+            float q = k * p->percent / 100.0f;
+            float x = ox + p->dx * k, y = oy + p->dy * k, pw = p->sw * q, ph = p->sh * q;
+            float u0 = p->sx / 256.0f, u1 = (p->sx + p->sw) / 256.0f, v0 = p->sy / 192.0f, v1 = (p->sy + p->sh) / 192.0f;
+            if (!p->touch) {
+                draw_top_part(x, y, pw, ph, u0, u1, v0, v1, w, h, tex3d);
+                continue;
+            }
+            set_plain(1, 1);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOUCH]);
+            draw_quad_uvv(x, y, pw, ph, w, h, u0, u1, v0, v1);
+            if (parts < 8) s_touch_parts[parts++] = (TouchPart) {x, y, pw, ph, p->sx, p->sy, p->sw, p->sh};
+        }
+    } else {
+        draw_top_part(sides[0], sides[1], sides[2], sides[3], 0, 1, 0, 1, w, h, tex3d);
+        set_plain(1, 1);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOUCH]);
+        draw_quad(sides[4], sides[5], sides[6], sides[7], w, h);
+        s_touch_parts[parts++] = (TouchPart) {sides[4], sides[5], sides[6], sides[7], 0, 0, 256, 192};
+    }
+    s_touch_part_count = parts;
+    s_drew_parts = true;
+    glDisable(GL_BLEND);
+}
+
+static void present_draw_one(const int layout[8], int w, int h, float t);
 void present_draw(const int layout[8], int w, int h, float t) {
+    s_drew_parts = false;
+    present_draw_one(layout, w, h, t);
+    s_touch_parts_live = s_drew_parts;
+}
+
+static void present_draw_one(const int layout[8], int w, int h, float t) {
     bool one = layout[2] > 0 && !memcmp(layout, layout + 4, 4 * sizeof(int));
     if (one != s_one) {
         s_one = one;
@@ -711,9 +1029,13 @@ void present_draw(const int layout[8], int w, int h, float t) {
             // The pair in the middle of the display.
             int x0 = layout[0] + (W - qw - gap - pw) / 2;
             int sides[8] = {x0, layout[1] + (H - qh) / 2, qw, qh, x0 + qw + gap, layout[1] + (H - ph) / 2, pw, ph};
-            s_stretch = true;
-            present_draw_screens(sides, w, h, t);
-            s_stretch = false;
+            if (s_one_unified) {
+                draw_menus_unified(layout, sides, w, h, t);
+            } else {
+                s_stretch = true;
+                present_draw_screens(sides, w, h, t);
+                s_stretch = false;
+            }
             s_one_touch[0] = (float) sides[4];
             s_one_touch[1] = (float) sides[5];
             s_one_touch[2] = (float) sides[6];

@@ -69,11 +69,10 @@ final class ControlsView extends View {
     private static final class Finger {
         int role;
         float x0, y0, x, y;
+        int part = -1; // the touch screen's part it touches (one screen's menus show it in parts)
     }
 
     private final SparseArray<Finger> mFingers = new SparseArray<>();
-    private final RectF mTouchRect = new RectF(); // the touch screen's part of the picture (from the renderer)
-    private final float[] mTouchRectRaw = new float[4];
     private boolean mNetShown;
     private boolean mRace; // the game shows a race: its buttons and the stick are there
     private final Runnable mWatchRace = new Runnable() {
@@ -601,8 +600,9 @@ final class ControlsView extends View {
                 } else if ((bits & OPT) != 0 && mOnOptions != null) {
                     post(mOnOptions);
                 }
-            } else if (touchRect() && mTouchRect.contains(x, y)) {
+            } else if (!mDual && Native.touchAt(x, y, -1) >= 0) {
                 f.role = ROLE_STYLUS;
+                f.part = Native.touchAt(x, y, -1) >> 16;
             } else if (!stickOn(Native.isRace())) {
                 f.role = ROLE_NONE; // outside the touch screen's part, in menus
             } else if (mGamepadMode) {
@@ -656,8 +656,11 @@ final class ControlsView extends View {
                 break;
             case ROLE_STYLUS:
                 touching = true;
-                mTouchX = clamp((int) ((f.x - mTouchRect.left) * 256 / mTouchRect.width()), 255);
-                mTouchY = clamp((int) ((f.y - mTouchRect.top) * 192 / mTouchRect.height()), 191);
+                int at = Native.touchAt(f.x, f.y, f.part);
+                if (at >= 0) {
+                    mTouchX = clamp(at & 0xff, 255);
+                    mTouchY = clamp((at >> 8) & 0xff, 191);
+                }
                 break;
             default:
                 buttons |= buttonsAt(f.x, f.y) & ~OWN;
@@ -674,15 +677,6 @@ final class ControlsView extends View {
         send();
         invalidate();
         return true;
-    }
-
-    // Where the renderer put the touch screen's part: false when there is none (races).
-    private boolean touchRect() {
-        if (mDual) return false; // touched on the second display
-        Native.touchRect(mTouchRectRaw);
-        mTouchRect.set(mTouchRectRaw[0], mTouchRectRaw[1], mTouchRectRaw[0] + mTouchRectRaw[2],
-                mTouchRectRaw[1] + mTouchRectRaw[3]);
-        return mTouchRectRaw[2] > 0 && mTouchRectRaw[3] > 0;
     }
 
     private static int clamp(int v, int max) {

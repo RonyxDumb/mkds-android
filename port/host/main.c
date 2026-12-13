@@ -15,6 +15,7 @@ typedef struct Press {
     uint64_t frame, length;
     uint16_t buttons;
     bool touch;
+    bool surface; // p<x>,<y>: a point of the displayed picture
     uint16_t x, y;
 } Press;
 
@@ -94,7 +95,17 @@ static bool on_frame(const FrameSnapshot *f, uint64_t n) {
     for (int i = 0; i < s_press_count; i++) {
         if (n >= s_presses[i].frame && n < s_presses[i].frame + s_presses[i].length) {
             in->buttons |= s_presses[i].buttons;
-            if (s_presses[i].touch) {
+            if (s_presses[i].touch && s_presses[i].surface) {
+                // A point of the displayed picture (one screen): where the renderer put the touch screen's parts.
+                extern bool present_one_touch_at(float x, float y, int *part, int *out_x, int *out_y);
+                int part = -1, tx, ty;
+                if (present_one_touch_at(s_presses[i].x, s_presses[i].y, &part, &tx, &ty)) {
+                    in->touching = true;
+                    in->touch_x = (uint16_t) tx;
+                    in->touch_y = (uint16_t) ty;
+                    if (n == s_presses[i].frame) port_log("tap %d,%d -> touch %d,%d", s_presses[i].x, s_presses[i].y, tx, ty);
+                }
+            } else if (s_presses[i].touch) {
                 in->touching = true;
                 in->touch_x = s_presses[i].x;
                 in->touch_y = s_presses[i].y;
@@ -137,7 +148,8 @@ static void parse_press(const char *spec) {
     }
     p.frame = frame;
     p.length = length;
-    if (buttons[0] == 't') {
+    if (buttons[0] == 't' || buttons[0] == 'p') {
+        p.surface = buttons[0] == 'p';
         unsigned x, y;
         sscanf(buttons + 1, "%u,%u", &x, &y);
         p.touch = true;

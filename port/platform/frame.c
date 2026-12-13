@@ -56,6 +56,11 @@ static void capture(FrameSnapshot *f) {
     f->net = net_scene >= 0;
     extern int port_race_pause(void); // decomp Main/Race/race.c
     f->pause = f->scene == 2 && port_race_pause();
+    extern void *gMenuScene;
+    extern unsigned GetMenuScreenNumber(void);
+    f->menu_screen = gMenuScene ? (uint8_t) GetMenuScreenNumber() : 0xff;
+    static int last_screen = -1;
+    if (f->menu_screen != last_screen) port_log("menu screen %d (scene %d)", last_screen = f->menu_screen, f->scene);
     extern uint8_t g_port_settings[PORT_SETTINGS];
     extern uint32_t g_port_settings_seq, g_port_action_seq, g_port_action;
     memcpy(f->settings, g_port_settings, sizeof(f->settings));

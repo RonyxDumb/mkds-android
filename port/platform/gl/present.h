@@ -19,6 +19,9 @@ bool present_engine_a_on_top(void);
 // One screen (the layout's two rectangles the same): where the touch screen's part is, surface pixels (x, y, w, h;
 // w = 0: nothing to touch).
 void present_one_touch_rect(float *out);
+// One screen: the touch screen's point (DS pixels) at a point of the display; false outside its parts. `part` -1 finds
+// the part (and stores it), else maps into that part.
+bool present_one_touch_at(float x, float y, int *part, int *out_x, int *out_y);
 // Races: the map's size in percent (0 hidden) and its corner (0 lower right, 1 lower left, 2 upper right, 3 upper left).
 // Menus: 0 both screens side by side, 1 the touch screen alone.
 void present_set_hud(int size_percent, int corner, int menu_mode);

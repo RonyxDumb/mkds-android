@@ -170,6 +170,14 @@ JNIEXPORT void JNICALL Java_com_mkds_port_Native_touchRect(JNIEnv *env, jclass c
     (*env)->SetFloatArrayRegion(env, out, 0, 4, r);
 }
 
+JNIEXPORT jint JNICALL Java_com_mkds_port_Native_touchAt(JNIEnv *env, jclass cls, jfloat x, jfloat y, jint part) {
+    (void) env, (void) cls;
+    extern bool present_one_touch_at(float x, float y, int *part, int *out_x, int *out_y);
+    int p = part, tx, ty;
+    if (!present_one_touch_at(x, y, &p, &tx, &ty)) return -1;
+    return tx | ty << 8 | p << 16;
+}
+
 // Widescreen: the race view's aspect ratio (the whole display); applies from the next race.
 JNIEXPORT void JNICALL Java_com_mkds_port_Native_setWideAspect(JNIEnv *env, jclass cls, jfloat aspect) {
     (void) env, (void) cls;
