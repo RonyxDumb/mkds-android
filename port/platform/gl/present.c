@@ -11,6 +11,7 @@
 // screens every frame (POWCNT bit 15) and showing on the other one the capture of the frame before. Here each
 // screen is drawn from its own last frame instead (the GPU path, high resolution, widescreen on the top screen), and
 // its 3D is interpolated between that screen's frames, two VBlanks apart.
+#include <stdlib.h>
 #include "port.h"
 #include "frame.h"
 #include "gpu2d.h"
@@ -492,26 +493,31 @@ static void content_box(const uint32_t *px, int *box) {
     box[0] = x0, box[1] = y0, box[2] = x1, box[3] = y1;
 }
 static void menu_motion(const int *touch_box, const int *top_box) {
-    static int last[8], still, moving;
+    static int last[8], still, moving, hidden;
+    static bool hiding, moved_before;
     static const MenuPiece *last_layout;
     int now[8];
     memcpy(now, touch_box, 4 * sizeof(int));
     memcpy(now + 4, top_box, 4 * sizeof(int));
-    bool moved = s_menu_layout != last_layout;
-    for (int i = 0; i < 8 && !moved; i++) moved = now[i] - last[i] > 2 || last[i] - now[i] > 2;
-    if (s_menu_layout != last_layout && last_layout == NULL) moved = true;
+    bool switched = s_menu_layout != last_layout;
+    bool moved = false;
+    for (int i = 0; i < 8; i++) moved |= now[i] - last[i] > 3 || last[i] - now[i] > 3;
     memcpy(last, now, sizeof(last));
     last_layout = s_menu_layout;
-    if (moved) {
-        still = 0;
-        moving++;
-    } else {
-        still++;
-        moving = 0;
+    // The menus animate at 30 frames a second: a move shows every other frame.
+    bool active = moved || moved_before;
+    moved_before = moved;
+    still = active ? 0 : still + 1;
+    moving = active ? moving + 1 : 0;
+    // Hidden on a new layout, or once something slides (moves two frames running: a cursor's single step or a
+    // blink does not); shown again once all stands still a while, or after a long animation of its own. No flicker:
+    // once hiding, it stays hidden until then.
+    if (!hiding && (switched || moving >= 4)) {
+        hiding = true;
+        hidden = 0;
     }
-    // Something that keeps moving (an animation of its own) is shown all the same.
-    bool show = still >= 3 || moving > 45;
-    s_menu_opacity += show ? 0.15f : -0.34f;
+    if (hiding && (still >= 8 || ++hidden > 90)) hiding = false;
+    s_menu_opacity += hiding ? -0.34f : 0.125f;
     s_menu_opacity = s_menu_opacity < 0 ? 0 : s_menu_opacity > 1 ? 1 : s_menu_opacity;
 }
 
