@@ -66,6 +66,10 @@ static const char *FS_COMPOSE =
     "uniform vec3 backdrop;\n"
     // One screen: what nothing is drawn on (below = the GPU2D_EMPTY marker, no 3D, nothing above) is transparent.
     "uniform int keyed;\n"
+    // the opacity of the 2D where no 3D is drawn (menus as one screen: their parts fading in)
+    "uniform float fg;\n"
+    // 0 all, 1 the 2D only, 2 the 3D only
+    "uniform int layers;\n"
     // keyed 2: where no 3D is drawn and the 2D is the background alone (bgonly), transparent
     "uniform sampler2D bgonly;\n"
     "in vec2 v_uv;\n"
@@ -77,6 +81,14 @@ static const char *FS_COMPOSE =
     "  vec4 dn = inside ? texture(below, uv2) : vec4(backdrop, 1.0);\n"
     "  float u3 = (v_uv.x - 0.5) * k3 + 0.5;\n"
     "  vec4 d3 = u3 >= 0.0 && u3 <= 1.0 ? texture(layer3d, vec2(u3, 1.0 - v_uv.y)) : vec4(0.0);\n"
+    "  if (layers == 1) d3 = vec4(0.0);\n"
+    "  if (layers == 2) {\n"
+    "    vec3 m = d3.rgb;\n"
+    "    if (bright_mode == 1) m += (1.0 - m) * bright;\n"
+    "    else if (bright_mode == 2) m -= m * bright;\n"
+    "    color = vec4(m, d3.a * fg);\n"
+    "    return;\n"
+    "  }\n"
     "  vec3 c;\n"
     "  if (d3.a <= 0.0) c = dn.rgb;\n"
     "  else if (dn.a <= 0.0) c = d3.rgb;\n"
@@ -100,6 +112,7 @@ static const char *FS_COMPOSE =
     "    else if (bright_mode == 2) c -= c * bright;\n"
     "  }\n"
     "  if (clear) a = 0.0;\n"
+    "  a *= fg;\n"
     "  color = vec4(c, a);\n"
     "}\n";
 
@@ -209,7 +222,7 @@ static bool s_prev_a_on_top;
 static Held s_held[2];
 static Gx3dFrame s_alt3d[2][2];
 static GLint s_u_bright_mode, s_u_bright, s_u_k2, s_u_k3, s_u_backdrop, s_u_keyed;
-static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade;
+static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade, s_u_fg, s_u_layers;
 static Presented s_shown = {true, true, false, 256, 256, 0, {0, 0, 0}, 1, NULL};
 static float s_wide = 1.0f; // the display's aspect ratio / (4/3)
 // The 3D lists of the last two frames (interpolation), only the used parts copied.
@@ -261,33 +274,37 @@ typedef struct MenuPiece {
     uint8_t percent;             // its size
     uint8_t when;                // 0 always, 1 while a question is open, 2 with the course pictures, 3 without them,
                                  // 4 while no question is open
+    uint8_t layers;              // the top screen's: 0 all, 1 its 2D only, 2 its 3D only (models crossing other parts)
 } MenuPiece;
 #define MENU_CANVAS_W 432
 #define MENU_CANVAS_H 240
-#define MENU_HEADER {0, 0, 0, 256, 34, 88, 2, 100}
+#define MENU_HEADER {0, 0, 0, 256, 34, 88, 2, 100, 0, 1}
 #define MENU_BACK {1, 0, 156, 56, 36, 2, 202, 100}
 static const MenuPiece MENU_TITLE[] = {
     {0, 0, 0, 256, 192, 10, 44, 76},
     {1, 8, 0, 248, 184, 210, 36, 88},
 };
+// The start: the Nintendo logo (top screen) over the copyright notice (touch screen).
+static const MenuPiece MENU_BOOT[] = {{1, 0, 72, 256, 70, 88, 122, 100}, {0, 0, 70, 256, 52, 88, 52, 100}};
 static const MenuPiece MENU_MODE[] = {MENU_HEADER, {1, 56, 0, 200, 180, 116, 42, 100}, MENU_BACK};
 static const MenuPiece MENU_CLASS[] = {
-    MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 64, 0, 192, 178, 228, 40, 100}, MENU_BACK};
+    MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 0, 0, 256, 178, 222, 40, 80}, MENU_BACK};
+// The model, as large as the part under the title: what of it rises over the title's height (a kart's arm) carries on
+// above it (3D only), not in the title moved aside.
 static const MenuPiece MENU_CHARACTER[] = {
-    MENU_HEADER, {0, 0, 36, 232, 156, 0, 70, 86}, {1, 0, 0, 256, 152, 202, 44, 88}, MENU_BACK};
+    {0, 0, 0, 232, 36, 0, 39, 86, 0, 2}, MENU_HEADER, {0, 0, 36, 232, 156, 0, 70, 86},
+    {1, 0, 0, 256, 157, 202, 44, 88}, MENU_BACK};
 // VS and Battle: the top screen has the players' list down its left side and the title beside it.
-static const MenuPiece MENU_CHARACTER_VS[] = {
-    {0, 88, 0, 168, 26, 132, 4, 100},   // the title
-    {0, 64, 26, 192, 166, 64, 62, 84},  // the model
-    {0, 0, 0, 88, 184, 2, 34, 90},      // the players, over it
-    {1, 0, 0, 256, 152, 226, 46, 80}, MENU_BACK};
-static const MenuPiece MENU_KART_VS[] = {
-    {0, 88, 0, 168, 26, 132, 4, 100},
-    {0, 64, 26, 192, 166, 64, 62, 84},
-    {0, 0, 0, 88, 184, 2, 34, 90},
-    {1, 0, 0, 256, 192, 226, 40, 80}};
+#define VS_TOP \
+    {0, 64, 0, 192, 26, 64, 40, 84, 0, 2},       /* the model over the title's height (3D) */ \
+    {0, 88, 0, 168, 26, 132, 4, 100, 0, 1},      /* the title */ \
+    {0, 64, 26, 192, 166, 64, 62, 84},           /* the model */ \
+    {0, 0, 0, 88, 184, 2, 34, 90, 0, 1}          /* the players, over it */
+static const MenuPiece MENU_CHARACTER_VS[] = {VS_TOP, {1, 0, 0, 256, 157, 226, 46, 80}, MENU_BACK};
+static const MenuPiece MENU_KART_VS[] = {VS_TOP, {1, 0, 0, 256, 192, 226, 40, 80}};
 static const MenuPiece MENU_KART[] = {
-    MENU_HEADER, {0, 0, 36, 224, 156, 0, 70, 86}, {1, 0, 0, 256, 192, 196, 36, 92}};
+    {0, 0, 0, 224, 36, 0, 39, 86, 0, 2}, MENU_HEADER, {0, 0, 36, 224, 156, 0, 70, 86},
+    {1, 0, 0, 256, 192, 196, 36, 92}};
 // The cup screen: the two rows of cups in one row, the cup's name, its courses' pictures with their names under them.
 #define CUP_COURSE(k) {2, (k) * 80 + 2, 0, 64, 88, 26 + (k) * 108, 116, 85, 2}, \
     {0, 0, 76 + (k) * 20, 174, 16, 4 + (k) * 108, 193, 58, 2}
@@ -301,6 +318,18 @@ static const MenuPiece MENU_CUP[] = {
     {1, 0, 156, 56, 36, 2, 205, 100, 4}, // back
     {1, 0, 0, 256, 192, 101, 40, 90, 1}, // a question (OK / back): the touch screen whole
 };
+// Time trials (its top menu) and the missions' levels: the title, the buttons under it in the middle.
+static const MenuPiece MENU_TT_TOP[] = {MENU_HEADER, {1, 56, 16, 200, 140, 116, 52, 100}, MENU_BACK};
+static const MenuPiece MENU_LEVELS[] = {MENU_HEADER, {1, 0, 16, 256, 136, 88, 56, 100}, MENU_BACK};
+// VS and Battle rules: the players down the left, the title over the settings on the right.
+static const MenuPiece MENU_RULES[] = {
+    {0, 96, 0, 160, 24, 171, 4, 100, 0, 1}, {0, 0, 0, 90, 190, 8, 34, 100}, {1, 0, 0, 256, 192, 116, 32, 107}};
+// Battle game: the games' descriptions on the left, their buttons on the right.
+static const MenuPiece MENU_GAME[] = {
+    MENU_HEADER, {0, 0, 44, 256, 134, 2, 54, 80}, {1, 24, 26, 232, 110, 218, 58, 90}, MENU_BACK};
+// Missions: the mission's box on the left, the missions and OK/back on the right.
+static const MenuPiece MENU_MISSION[] = {
+    MENU_HEADER, {0, 0, 28, 256, 146, 2, 50, 85}, {1, 0, 0, 256, 192, 226, 44, 80}};
 #define MENU_LAYOUT(l) l, (int) (sizeof(l) / sizeof(l[0]))
 static const MenuPiece *s_menu_layout; // NULL: both screens whole
 static int s_menu_pieces;
@@ -321,6 +350,10 @@ static void set_menu_layout(const MenuPiece *l, int n) {
 static void menu_layout_for(const FrameSnapshot *f) {
     s_menu_layout = NULL;
     s_menu_pieces = 0;
+    if (f->scene == 9) {
+        set_menu_layout(MENU_LAYOUT(MENU_BOOT));
+        return;
+    }
     if (f->scene == 0) {
         set_menu_layout(MENU_LAYOUT(MENU_TITLE));
         return;
@@ -334,6 +367,11 @@ static void menu_layout_for(const FrameSnapshot *f) {
     case 6: case 22: set_menu_layout(MENU_LAYOUT(MENU_KART)); break;
     case 9: set_menu_layout(MENU_LAYOUT(MENU_KART_VS)); break;
     case 7: case 11: case 23: set_menu_layout(MENU_LAYOUT(MENU_CUP)); break;
+    case 10: case 16: set_menu_layout(MENU_LAYOUT(MENU_RULES)); break;
+    case 14: set_menu_layout(MENU_LAYOUT(MENU_GAME)); break;
+    case 18: set_menu_layout(MENU_LAYOUT(MENU_LEVELS)); break;
+    case 19: set_menu_layout(MENU_LAYOUT(MENU_MISSION)); break;
+    case 20: set_menu_layout(MENU_LAYOUT(MENU_TT_TOP)); break;
     default: break;
     }
 }
@@ -435,6 +473,48 @@ static void paint_locked(uint32_t *px, int cx, int cy) {
 #undef RGB
 }
 
+// Menus as one screen: their parts show while what they hold stands still. While it moves (sliding in or out, scaling)
+// or when the layout changes, the parts fade out, and fade in once it stands still: the game's own slides would be cut
+// at the screens' edges, which are in the middle of the display here.
+static float s_menu_opacity = 1.0f;
+static float s_part_opacity = 1.0f; // what the menu's parts are drawn with
+static void content_box(const uint32_t *px, int *box) {
+    int x0 = 256, y0 = 192, x1 = -1, y1 = -1;
+    for (int y = 0; y < 192; y += 2) {
+        for (int x = 0; x < 256; x += 2) {
+            if (!(px[y * 256 + x] >> 24)) continue;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+        }
+    }
+    box[0] = x0, box[1] = y0, box[2] = x1, box[3] = y1;
+}
+static void menu_motion(const int *touch_box, const int *top_box) {
+    static int last[8], still, moving;
+    static const MenuPiece *last_layout;
+    int now[8];
+    memcpy(now, touch_box, 4 * sizeof(int));
+    memcpy(now + 4, top_box, 4 * sizeof(int));
+    bool moved = s_menu_layout != last_layout;
+    for (int i = 0; i < 8 && !moved; i++) moved = now[i] - last[i] > 2 || last[i] - now[i] > 2;
+    if (s_menu_layout != last_layout && last_layout == NULL) moved = true;
+    memcpy(last, now, sizeof(last));
+    last_layout = s_menu_layout;
+    if (moved) {
+        still = 0;
+        moving++;
+    } else {
+        still++;
+        moving = 0;
+    }
+    // Something that keeps moving (an animation of its own) is shown all the same.
+    bool show = still >= 3 || moving > 45;
+    s_menu_opacity += show ? 0.15f : -0.34f;
+    s_menu_opacity = s_menu_opacity < 0 ? 0 : s_menu_opacity > 1 ? 1 : s_menu_opacity;
+}
+
 static void one_update_menus(const FrameSnapshot *f) {
     static uint32_t full[256 * 192], bg[256 * 192], below[256 * 192];
     s_one_unified = false;
@@ -465,14 +545,20 @@ static void one_update_menus(const FrameSnapshot *f) {
     int bt = gpu2d_back_layer_2d(f, touch_a);
     if (bt < 0) return;
     gpu2d_render_part(f, touch_a, GPU2D_KEEP_BG(bt) | GPU2D_KEEP_BD, bg, NULL, 0);
-    for (int i = 0; i < 256 * 192; i++) bg[i] |= 0xff000000u;
+    for (int i = 0; i < 256 * 192; i++) bg[i] = s_menu_layout == MENU_BOOT ? 0xff000000u : bg[i] | 0xff000000u; // the boot: black
     uint64_t touch_avg = average_rgb(bg);
     upload(s_one_tex[ONE_BG], bg, 256);
     s_menu_bg_top = false;
     gpu2d_render_part(f, touch_a, GPU2D_KEEP_ALL, full, NULL, 0);
     for (int i = 0; i < f->locked_count && i < 4 && s_menu_layout; i++) paint_locked(full, f->locked_xy[i][0], f->locked_xy[i][1]);
-    key_out(full, bg);
+    if (s_menu_layout == MENU_BOOT) {
+        for (int i = 0; i < 256 * 192; i++) full[i] |= 0xff000000u; // the notice is its background
+    } else {
+        key_out(full, bg);
+    }
     upload(s_one_tex[ONE_TOUCH], full, 256);
+    int touch_box[4], top_box[4] = {0, 0, 0, 0};
+    content_box(full, touch_box);
 
     // The top screen.
     bool top_a = a_top;
@@ -518,8 +604,8 @@ static void one_update_menus(const FrameSnapshot *f) {
             // title screen's) stays whole, unless it looks like the menus' pattern.
             int shown = 0;
             for (int i = 0; i < 256 * 192; i += 3) shown += keyed[i] != 0;
-            // The title screen's picture stays whole, in its box.
-            bool picture = s_menu_layout == MENU_TITLE;
+            // The title screen's picture and the Nintendo logo stay whole, in their boxes.
+            bool picture = s_menu_layout == MENU_TITLE || s_menu_layout == MENU_BOOT; // the logo is a background
             if (!picture && (shown > 256 * 192 / 3 / 100 || similar_rgb(average_rgb(bg), touch_avg))) {
                 memcpy(full, keyed, sizeof(keyed));
                 s_one_top_kind = 1;
@@ -535,8 +621,10 @@ static void one_update_menus(const FrameSnapshot *f) {
             for (int i = 0; i < 256 * 192; i++) full[i] |= 0xff000000u;
             s_one_top_kind = 1; // opaque, the same way
         }
+        if (!s_top_whole) content_box(full, top_box);
         upload(s_one_tex[ONE_TOP], full, 256);
     }
+    menu_motion(touch_box, top_box);
     s_one_unified = true;
 }
 
@@ -658,6 +746,10 @@ void present_init(void) {
     s_u_k3 = glGetUniformLocation(s_prog_compose, "k3");
     s_u_backdrop = glGetUniformLocation(s_prog_compose, "backdrop");
     s_u_keyed = glGetUniformLocation(s_prog_compose, "keyed");
+    s_u_fg = glGetUniformLocation(s_prog_compose, "fg");
+    s_u_layers = glGetUniformLocation(s_prog_compose, "layers");
+    glUseProgram(s_prog_compose);
+    glUniform1f(s_u_fg, 1.0f);
     s_u_alpha_mode = glGetUniformLocation(s_prog_plain, "alpha_mode");
     s_u_circle = glGetUniformLocation(s_prog_plain, "circle");
     s_u_opacity = glGetUniformLocation(s_prog_plain, "opacity");
@@ -983,9 +1075,10 @@ static void draw_one_race_hud(const int *r, int w, int h) {
 // screen's parts over it: as laid out for this screen (s_menu_layout), else both screens whole at `sides`, the
 // background lined up with the touch screen's own.
 static void draw_top_part(float x, float y, float w, float h, float u0, float u1, float v0, float v1, int sw, int sh,
-                          GLuint tex3d) {
+                          GLuint tex3d, int layers) {
     if (s_one_top_kind == 1) {
-        set_plain(1, 1);
+        if (layers == 2) return;
+        set_plain(1, s_part_opacity);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOP]);
         draw_quad_uvv(x, y, w, h, sw, sh, u0, u1, v0, v1);
@@ -1010,8 +1103,12 @@ static void draw_top_part(float x, float y, float w, float h, float u0, float u1
     glUniform1i(s_u_bright_mode, (mode == 1 || mode == 2) ? (int) mode : 0);
     glUniform1f(s_u_bright, factor / 16.0f);
     glUniform1i(s_u_keyed, s_one_top_kind == 2 ? 2 : 0);
+    glUniform1f(s_u_fg, s_part_opacity);
+    glUniform1i(s_u_layers, layers);
     glActiveTexture(GL_TEXTURE0);
     draw_quad_uvv(x, y, w, h, sw, sh, u0, u1, v0, v1);
+    glUniform1f(s_u_fg, 1.0f);
+    glUniform1i(s_u_layers, 0);
     glUniform1i(s_u_keyed, 0);
 }
 
@@ -1044,6 +1141,7 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
     if (s_menu_layout) {
         float k = W / MENU_CANVAS_W < H / MENU_CANVAS_H ? W / MENU_CANVAS_W : H / MENU_CANVAS_H;
         float ox = X + (W - MENU_CANVAS_W * k) / 2, oy = Y + (H - MENU_CANVAS_H * k) / 2;
+        s_part_opacity = s_menu_layout == MENU_BOOT ? 1.0f : s_menu_opacity;
         for (int i = 0; i < s_menu_pieces; i++) {
             const MenuPiece *p = &s_menu_layout[i];
             if ((p->when == 1 && !s_menu_dialog) || (p->when == 2 && !s_menu_thumbs) || (p->when == 3 && s_menu_thumbs) ||
@@ -1055,7 +1153,7 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
             float tw = p->touch == 2 ? 320.0f : 256.0f;
             float u0 = p->sx / tw, u1 = (p->sx + p->sw) / tw, v0 = p->sy / 192.0f, v1 = (p->sy + p->sh) / 192.0f;
             if (p->touch == 2) {
-                set_plain(1, 1);
+                set_plain(1, s_part_opacity);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_THUMBS]);
                 draw_quad_uvv(x, y, pw, ph, w, h, u0, u1, v0, v1);
@@ -1063,11 +1161,11 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
             }
             if (!p->touch) {
                 // Between two screens (a loading picture): only the title screen shows the top screen whole.
-                if (s_top_whole && s_menu_layout != MENU_TITLE) continue;
-                draw_top_part(x, y, pw, ph, u0, u1, v0, v1, w, h, tex3d);
+                if (s_top_whole && s_menu_layout != MENU_TITLE && s_menu_layout != MENU_BOOT) continue;
+                draw_top_part(x, y, pw, ph, u0, u1, v0, v1, w, h, tex3d, p->layers);
                 continue;
             }
-            set_plain(1, 1);
+            set_plain(1, s_part_opacity);
             // What slides out of the screen fades out at its edges instead of being cut.
             glUniform3f(s_u_fade, p->sx == 0 ? 0.0f : -1.0f, p->sx + p->sw >= 256 ? 1.0f : 2.0f, 10.0f / 256.0f);
             glActiveTexture(GL_TEXTURE0);
@@ -1077,13 +1175,14 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
             if (parts < 8) s_touch_parts[parts++] = (TouchPart) {x, y, pw, ph, p->sx, p->sy, p->sw, p->sh};
         }
     } else {
-        draw_top_part(sides[0], sides[1], sides[2], sides[3], 0, 1, 0, 1, w, h, tex3d);
+        draw_top_part(sides[0], sides[1], sides[2], sides[3], 0, 1, 0, 1, w, h, tex3d, 0);
         set_plain(1, 1);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOUCH]);
         draw_quad(sides[4], sides[5], sides[6], sides[7], w, h);
         s_touch_parts[parts++] = (TouchPart) {sides[4], sides[5], sides[6], sides[7], 0, 0, 256, 192};
     }
+    s_part_opacity = 1.0f;
     s_touch_part_count = parts;
     s_drew_parts = true;
     glDisable(GL_BLEND);

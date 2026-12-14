@@ -83,9 +83,9 @@ The game fills the display, without empty bars:
   (the top screen's), the title of the menu at the top, the top screen's picture (the class, the character and kart
   models, the cup's courses) on the left and the touch screen's buttons on the right, all touchable where they are
   shown. The cup menu shows the eight cups in one row, the cup's name and its four courses' pictures with their names;
-  the character menu keeps a "?" place for each character still to unlock. The title screen, mode, class, character,
-  kart and cup menus have this layout; the other menus show both
-  screens whole, side by side, on the same background. Outside races the game's buttons and the stick are not shown.
+  the character menu keeps a "?" place for each character still to unlock. The boot screen, title screen, mode, class,
+  character, kart, cup, Time Trials, rules, battle game and mission menus have this layout (their parts fade between
+  menus); the other menus show both screens whole, side by side, on the same background. Outside races the game's buttons and the stick are not shown.
 
 ## Settings
 All the settings are in the game's own menu: **Options → Settings**. After the game's Sound and Locate Friend come
