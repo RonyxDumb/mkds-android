@@ -7,6 +7,7 @@
 #include "Main/Graphics/layout_rect_table.h"
 #include "cell_data_unpack.h"
 #include "cell_animation.h"
+#include "Main/Graphics/port_canvas.h"
 
 #pragma thumb on
 
@@ -98,6 +99,9 @@ u32 DrawLayoutEntry(s32 index, NNSG2dCellDataBank *cells, LayoutEntryTable *cell
             position[1] = (entry->mPositionY + (height >> 1) * (1 - axisRecords[1].mAlign)) << 12;
         }
     }
+#ifdef PLATFORM_PORT
+    s32 portCentre[2] = {FROM_FIXED12(position[0]), FROM_FIXED12(position[1])};
+#endif
     position[0] += TO_FIXED12(entry->mOffsetX);
     position[1] += TO_FIXED12(entry->mOffsetY);
     if (FROM_FIXED12(position[0]) + width < 0 || FROM_FIXED12(position[0]) - width > 0x100 ||
@@ -120,6 +124,9 @@ u32 DrawLayoutEntry(s32 index, NNSG2dCellDataBank *cells, LayoutEntryTable *cell
     oamCount = oamList->mOamCount;
     oamList->mOamCount += NNS_G2dMakeCellToOams(&oamList->mOams[oamCount], 0x80 - oamCount, cellData, matrix, position,
                                                 groupIndex, entry->mDoubleAffine);
+#ifdef PLATFORM_PORT
+    PortCanvasNoteOams(oamList, oamCount, oamList->mOamCount - oamCount, portCentre[0], portCentre[1]);
+#endif
 }
 
 void DrawLayoutTable(LayoutEntryTable *cellLayout, NNSG2dCellDataBank *cells, LayoutEntryTable *labelLayout,
@@ -148,3 +155,6 @@ void DrawLayoutTableEntry(s32 index, LayoutEntryTable *cellLayout, NNSG2dCellDat
 }
 
 #pragma thumb off
+#ifdef PLATFORM_PORT
+#include "Main/Graphics/port_canvas_impl.h"
+#endif

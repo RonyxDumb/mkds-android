@@ -138,6 +138,10 @@ typedef struct Engine {
     const uint16_t *side[2];
     // One screen (gpu2d_render_part): the layers drawn, GPU2D_KEEP_* bits; what only the others cover is transparent.
     uint8_t keep;
+    // One-screen menus on one canvas (FrameSnapshot.canvas_*): each sprite and layer moved on the wide line.
+    bool canvas;
+    const int16_t (*cv_obj)[2];
+    const int16_t (*cv_bg)[3];
 } Engine;
 
 static inline uint16_t fade555(uint16_t c, int d, int margin) {
@@ -404,10 +408,19 @@ static void draw_objs(const Engine *e, int y, Line *line) {
         }
         int oy = a0 & 0xff;
         int dy = (y - oy) & 0xff;
+        int ds_x0 = -4096, ds_x1 = 4096; // canvas: the columns of the DS screen (a sprite shows only what it shows)
+        if (e->canvas) {
+            int top = oy >= 192 ? oy - 256 : oy;
+            dy = y - (top + e->cv_obj[i][1]);
+            if (dy < 0 || top + dy < 0 || top + dy > 191) continue;
+            ds_x0 = e->cv_obj[i][0];
+            ds_x1 = 256 + e->cv_obj[i][0];
+        }
         if (dy >= bh) continue;
         int ox = a1 & 0x1ff;
         if (ox >= 256) ox -= 512;
         if (e->hud_shift) ox += e->obj_shift[i] * e->margin;
+        if (e->canvas) ox += e->cv_obj[i][0];
         uint32_t mode = (a0 >> 10) & 3;
         uint32_t prio = (a2 >> 10) & 3;
         uint32_t tile = a2 & 0x3ff;
@@ -422,7 +435,7 @@ static void draw_objs(const Engine *e, int y, Line *line) {
         }
         for (int bx = 0; bx < bw; bx++) {
             int x = ox + bx;
-            if (x < -e->margin || x >= 256 + e->margin) continue;
+            if (x < -e->margin || x >= 256 + e->margin || x < ds_x0 || x >= ds_x1) continue;
             int lx = x + e->margin;
             int tx, ty;
             if (affine) {
@@ -580,7 +593,24 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
         if (!(e->dispcnt & (0x100u << bg))) continue;
         if (bg == 0 && bg0_3d) continue;
         if (!(e->keep & (1u << bg))) continue;
-        draw_bg_line(e, bg, y, line.bg[bg]);
+        if (e->canvas && bg != e->ext_bg) {
+            const int16_t *c = e->cv_bg[bg];
+            int sy = y - c[2];
+            if (!c[0] || sy < 0 || sy > 191) continue;
+            if (!c[1]) {
+                draw_bg_line(e, bg, sy, line.bg[bg]);
+                continue;
+            }
+            static uint16_t tmp[GPU2D_MAX_W];
+            memset(tmp, 0, cols * sizeof(uint16_t));
+            draw_bg_line(e, bg, sy, tmp);
+            for (int x = 0; x < 256; x++) {
+                int d = x + e->margin + c[1];
+                if (d >= 0 && d < (int) cols && (tmp[x + e->margin] & 0x8000)) line.bg[bg][d] = tmp[x + e->margin];
+            }
+            continue;
+        }
+        draw_bg_line(e, bg, y > 191 ? 191 : y, line.bg[bg]);
     }
     (void) mode;
     if (g_present_prof) pt1 = prof_ms();
@@ -792,10 +822,19 @@ static int bottom_layer(const Engine *e) {
     return best;
 }
 
+static bool s_canvas;
+void gpu2d_set_canvas(bool on) { s_canvas = on; }
+
 static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a, const uint32_t *layer3d,
                           uint32_t *out, uint32_t *below, int margin, uint8_t keep) {
     Engine e;
+#ifndef __ANDROID__
+    { const char *k = getenv(is_a ? "MKDS_KEEP_A" : "MKDS_KEEP_B"); if (k) keep &= (uint8_t) strtoul(k, NULL, 16); }
+#endif
     e.keep = keep;
+    e.canvas = s_canvas && f->canvas_h && margin == (f->canvas_w - 256) / 2;
+    e.cv_obj = f->canvas_oam[is_a ? 0 : 1];
+    e.cv_bg = f->canvas_bg[is_a ? 0 : 1];
     e.f = f;
     e.map = map;
     e.is_a = is_a;
@@ -812,6 +851,7 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
     e.ext_bg = margin > 0 ? bottom_layer(&e) : -1;
     if (e.ext_bg >= 0 && e.ext_bg < 4 && !(keep & (1u << e.ext_bg))) e.ext_bg = -1;
     if (e.ext_bg == 4) e.ext_bg = -1;
+    if (e.canvas && e.ext_bg >= 0 && !e.cv_bg[e.ext_bg][0]) e.ext_bg = -1; // hidden on the canvas
     e.side[0] = e.side[1] = NULL;
     if (e.ext_bg >= 0) {
         // A scrolling layer or one with more map beyond the screen goes on as its map does (patterns, skies); a
@@ -878,7 +918,9 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
     bool forced_blank = e.dispcnt & 0x80;
 
     static uint32_t engine_a_out[256 * 192];
-    for (int y = 0; y < 192; y++) {
+    // On a canvas: as tall as it (what the menu moves down shows below the DS screen's height).
+    int height = e.canvas && f->canvas_h > 192 ? (f->canvas_h < GPU2D_MAX_H ? f->canvas_h : GPU2D_MAX_H) : 192;
+    for (int y = 0; y < height; y++) {
         uint32_t *line = out + y * width;
         if (forced_blank || display == 0) {
             // White; nothing in a part of the picture (one screen).
@@ -901,7 +943,7 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
             render_engine_line(&e, y, layer3d, line, below ? below + y * width : NULL);
             if (g_present_prof) g_gpu2d_prof[2] += prof_ms() - lt;
         }
-        if (is_a) {
+        if (is_a && y < 192) {
             memcpy(engine_a_out + y * 256, line + margin, 256 * 4);
         }
         if (layer3d == GPU2D_SPLIT && is_a) {

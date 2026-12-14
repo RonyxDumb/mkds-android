@@ -34,6 +34,11 @@ typedef struct FrameSnapshot {
     uint32_t settings_seq; // counts the saves
     uint32_t action_seq;   // counts the requests
     uint32_t action;
+    // One-screen menus on one canvas (decomp Main/Graphics/port_canvas.c): canvas_h 0 none, else the canvas' size in DS
+    // pixels and how far each OAM and background layer moves on it ([engine A, engine B]).
+    int16_t canvas_h, canvas_w;
+    int16_t canvas_oam[2][128][2];
+    int16_t canvas_bg[2][4][3]; // shown, dx, dy
     uint64_t time_ns;            // when it was captured (CLOCK_MONOTONIC, host time)
     Gx3dFrame frame3d;           // displayed 3D list (only the used vertices and polygons are copied)
     uint64_t number;

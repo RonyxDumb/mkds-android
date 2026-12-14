@@ -33,6 +33,7 @@ const uint8_t *vram_ptr(const VramMap *map, const uint8_t *vram, int region, uin
 
 // Widest line: 256 DS columns plus up to 384 more on each side (widescreen, one screen).
 #define GPU2D_MAX_W 1024
+#define GPU2D_MAX_H 384 // one-screen menus on a canvas taller than the DS screen (FrameSnapshot.canvas_h)
 
 // Renders both screens (RGBA, 0xAABBGGRR, 192 lines). layer3d: the 3D layer of engine A (256x192, alpha in 0..31 <<
 // 24, colour in RGB888), NULL for none. The output order is top screen, bottom screen (POWCNT1 bit 15 chooses which
@@ -50,6 +51,9 @@ bool gpu2d_engine_a_on_top(const FrameSnapshot *f);
 // One screen made of both (gl/present.c): an engine's picture with only some of its layers. keep: GPU2D_KEEP_BG(n),
 // _OBJ, _BD (the backdrop). Pixels where only left-out layers would show are transparent (0); in split mode (below not
 // NULL, engine A with 3D) `below` holds GPU2D_EMPTY there instead. The 3D layer goes with BG0 in split mode.
+// One-screen menus on one canvas: renders with the margin (f->canvas_w - 256) / 2 move each sprite and layer as the
+// snapshot's canvas_* say (while on).
+void gpu2d_set_canvas(bool on);
 #define GPU2D_KEEP_BG(n) (1u << (n))
 #define GPU2D_KEEP_OBJ 0x10u
 #define GPU2D_KEEP_BD 0x20u

@@ -71,6 +71,9 @@ static const char *FS_COMPOSE =
     "uniform float fg;\n"
     // 0 all, 1 the 2D only, 2 the 3D only
     "uniform int layers;\n"
+    // canvas menus: how far the 3D layer is moved (its own width and height)
+    "uniform vec2 off3;\n"
+    "uniform float s3y;\n"
     // keyed 2: where no 3D is drawn and the 2D is the background alone (bgonly), transparent
     "uniform sampler2D bgonly;\n"
     "in vec2 v_uv;\n"
@@ -80,8 +83,9 @@ static const char *FS_COMPOSE =
     "  bool inside = uv2.x >= 0.0 && uv2.x <= 1.0;\n"
     "  vec4 up = inside ? texture(above, uv2) : vec4(0.0);\n"
     "  vec4 dn = inside ? texture(below, uv2) : vec4(backdrop, 1.0);\n"
-    "  float u3 = (v_uv.x - 0.5) * k3 + 0.5;\n"
-    "  vec4 d3 = u3 >= 0.0 && u3 <= 1.0 ? texture(layer3d, vec2(u3, 1.0 - v_uv.y)) : vec4(0.0);\n"
+    "  float u3 = (v_uv.x - 0.5) * k3 + 0.5 - off3.x;\n"
+    "  float v3 = v_uv.y * s3y - off3.y;\n"
+    "  vec4 d3 = u3 >= 0.0 && u3 <= 1.0 && v3 >= 0.0 && v3 <= 1.0 ? texture(layer3d, vec2(u3, 1.0 - v3)) : vec4(0.0);\n"
     "  if (layers == 1) d3 = vec4(0.0);\n"
     "  if (layers == 2) {\n"
     "    vec3 m = d3.rgb;\n"
@@ -155,19 +159,21 @@ static GLuint make_texture(void) {
 static double prof_now(void);
 int g_present_prof;
 static double s_prof[4];
+static int s_upload_h = 192; // the pictures' height (a canvas taller than the DS screen)
 static void upload(GLuint tex, const uint32_t *pixels, int width) {
     double pt = g_present_prof ? prof_now() : 0;
     static GLuint names[32];
-    static int widths[32];
+    static int widths[32], heights[32];
     int i = 0;
     while (i < 31 && names[i] && names[i] != tex) i++;
     names[i] = tex;
     glBindTexture(GL_TEXTURE_2D, tex);
-    if (widths[i] != width) {
+    if (widths[i] != width || heights[i] != s_upload_h) {
         widths[i] = width;
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, 192, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        heights[i] = s_upload_h;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, s_upload_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     } else {
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, 192, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, s_upload_h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     }
     if (g_present_prof) s_prof[2] += prof_now() - pt;
 }
@@ -223,7 +229,7 @@ static bool s_prev_a_on_top;
 static Held s_held[2];
 static Gx3dFrame s_alt3d[2][2];
 static GLint s_u_bright_mode, s_u_bright, s_u_k2, s_u_k3, s_u_backdrop, s_u_keyed;
-static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade, s_u_fg, s_u_layers;
+static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade, s_u_fg, s_u_layers, s_u_off3, s_u_s3y;
 static Presented s_shown = {true, true, false, 256, 256, 0, {0, 0, 0}, 1, NULL};
 static float s_wide = 1.0f; // the display's aspect ratio / (4/3)
 // The 3D lists of the last two frames (interpolation), only the used parts copied.
@@ -437,7 +443,7 @@ static void key_out(uint32_t *full, const uint32_t *bg) {
 }
 // The place of a character still to unlock: a light box with a "?" (the game shows none there, decomp
 // select_character.c), centred at (cx, cy) on the touch screen.
-static void paint_locked(uint32_t *px, int cx, int cy) {
+static void paint_locked_w(uint32_t *px, int width, int height, int cx, int cy) {
     static const char *glyph[16] = {
         "..XXXXXXXX..", ".XXXXXXXXXX.", "XXX......XXX", "XXX......XXX", ".........XXX", "........XXX.",
         "......XXXX..", ".....XXXX...", ".....XXX....", ".....XXX....", ".....XXX....", "............",
@@ -447,12 +453,12 @@ static void paint_locked(uint32_t *px, int cx, int cy) {
     for (int y = 0; y < 26; y++) {
         for (int x = 0; x < 26; x++) {
             int X = x0 + x, Y = y0 + y;
-            if (X < 0 || X >= 256 || Y < 0 || Y >= 192) continue;
+            if (X < 0 || X >= width || Y < 0 || Y >= height) continue;
             bool corner = (x == 0 || x == 25) && (y == 0 || y == 25);
             if (corner) continue;
             bool edge = x == 0 || x == 25 || y == 0 || y == 25;
             int shade = 248 - y * 2;
-            px[Y * 256 + X] = edge ? RGB(32, 48, 112) : RGB(shade, shade, 255 - y);
+            px[Y * width + X] = edge ? RGB(32, 48, 112) : RGB(shade, shade, 255 - y);
         }
     }
     for (int y = -1; y <= 16; y++) {
@@ -466,24 +472,26 @@ static void paint_locked(uint32_t *px, int cx, int cy) {
                 }
             }
             int X = cx - 6 + x, Y = cy - 8 + y;
-            if (X < 0 || X >= 256 || Y < 0 || Y >= 192) continue;
-            if (on) px[Y * 256 + X] = RGB(72, 168, 248);
-            else if (near) px[Y * 256 + X] = RGB(24, 40, 120);
+            if (X < 0 || X >= width || Y < 0 || Y >= height) continue;
+            if (on) px[Y * width + X] = RGB(72, 168, 248);
+            else if (near) px[Y * width + X] = RGB(24, 40, 120);
         }
     }
 #undef RGB
 }
+
+static void paint_locked(uint32_t *px, int cx, int cy) { paint_locked_w(px, 256, 192, cx, cy); }
 
 // Menus as one screen: their parts show while what they hold stands still. While it moves (sliding in or out, scaling)
 // or when the layout changes, the parts fade out, and fade in once it stands still: the game's own slides would be cut
 // at the screens' edges, which are in the middle of the display here.
 static float s_menu_opacity = 1.0f;
 static float s_part_opacity = 1.0f; // what the menu's parts are drawn with
-static void content_box(const uint32_t *px, int *box) {
-    int x0 = 256, y0 = 192, x1 = -1, y1 = -1;
+static void content_box_w(const uint32_t *px, int width, int *box) {
+    int x0 = width, y0 = 192, x1 = -1, y1 = -1;
     for (int y = 0; y < 192; y += 2) {
-        for (int x = 0; x < 256; x += 2) {
-            if (!(px[y * 256 + x] >> 24)) continue;
+        for (int x = 0; x < width; x += 2) {
+            if (!(px[y * width + x] >> 24)) continue;
             if (x < x0) x0 = x;
             if (x > x1) x1 = x;
             if (y < y0) y0 = y;
@@ -492,6 +500,7 @@ static void content_box(const uint32_t *px, int *box) {
     }
     box[0] = x0, box[1] = y0, box[2] = x1, box[3] = y1;
 }
+static void content_box(const uint32_t *px, int *box) { content_box_w(px, 256, box); }
 static void menu_motion(const int *touch_box, const int *top_box) {
     static int last[8], still, moving, hidden;
     static bool hiding, moved_before;
@@ -521,9 +530,135 @@ static void menu_motion(const int *touch_box, const int *top_box) {
     s_menu_opacity = s_menu_opacity < 0 ? 0 : s_menu_opacity > 1 ? 1 : s_menu_opacity;
 }
 
+// Menus on one canvas (decomp Main/Graphics/port_canvas.c): each screen drawn whole, as wide as the canvas, its
+// sprites and layers where the menu puts them; the top screen's background stretched behind both.
+static bool s_canvas_on;      // this frame is drawn on a canvas (gpu2d_set_canvas)
+static bool s_canvas_drawn;   // the textures hold a canvas
+static int s_canvas_w, s_canvas_h;
+static float s_canvas_off3[2]; // the 3D layer's move (its width, height)
+typedef struct CanvasZone { int x0, y0, x1, y1, dx, dy; } CanvasZone; // touch screen DS pixels, its move on the canvas
+static CanvasZone s_canvas_zones[8];
+static int s_canvas_zone_count;
+static const uint8_t OBJ_W[3][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}};
+static const uint8_t OBJ_H[3][4] = {{8, 16, 32, 64}, {8, 8, 16, 32}, {16, 32, 32, 64}};
+// Where touches go: the touch screen's sprites grouped by how far they move, each group's box; then its layers'.
+static void canvas_zones(const FrameSnapshot *f, bool touch_a) {
+    int e = touch_a ? 0 : 1, n = 0;
+    const uint16_t *oam = (const uint16_t *) (f->oam + (touch_a ? 0 : 0x400));
+    for (int i = 0; i < 128; i++) {
+        const uint16_t *a = oam + i * 4;
+        bool affine = a[0] & 0x100;
+        if (!affine && (a[0] & 0x200)) continue;
+        int shape = (a[0] >> 14) & 3, size = (a[1] >> 14) & 3;
+        if (shape == 3) continue;
+        int w = OBJ_W[shape][size], h = OBJ_H[shape][size];
+        if (affine && (a[0] & 0x200)) w *= 2, h *= 2;
+        int x = a[1] & 0x1ff, y = a[0] & 0xff;
+        if (x >= 256) x -= 512;
+        if (y >= 192) y -= 256;
+        if (x >= 256 || y >= 192 || x + w <= 0 || y + h <= 0) continue; // not on the DS screen: not to touch
+        if (x < 0) w += x, x = 0;
+        if (y < 0) h += y, y = 0;
+        if (x + w > 256) w = 256 - x;
+        if (y + h > 192) h = 192 - y;
+        int dx = f->canvas_oam[e][i][0], dy = f->canvas_oam[e][i][1];
+        int k = 0;
+        while (k < n && (s_canvas_zones[k].dx != dx || s_canvas_zones[k].dy != dy)) k++;
+        if (k == n) {
+            if (n == 6) continue;
+            s_canvas_zones[n++] = (CanvasZone) {x, y, x + w, y + h, dx, dy};
+            continue;
+        }
+        CanvasZone *z = &s_canvas_zones[k];
+        if (x < z->x0) z->x0 = x;
+        if (y < z->y0) z->y0 = y;
+        if (x + w > z->x1) z->x1 = x + w;
+        if (y + h > z->y1) z->y1 = y + h;
+    }
+    // A layer moved (the back button's bar): the whole screen, found after the sprites.
+    for (int bg = 0; bg < 4 && n < 8; bg++) {
+        const int16_t *c = f->canvas_bg[e][bg];
+        if (!c[0] || (!c[1] && !c[2])) continue;
+        CanvasZone z = {0, 0, 256, 192, c[1], c[2]};
+        memmove(s_canvas_zones + 1, s_canvas_zones, (size_t) n * sizeof(CanvasZone));
+        s_canvas_zones[0] = z;
+        n++;
+    }
+    s_canvas_zone_count = n;
+}
+
+static void one_update_canvas(const FrameSnapshot *f, bool a_top, bool has_3d) {
+    static uint32_t full[GPU2D_MAX_W * GPU2D_MAX_H], bg[GPU2D_MAX_W * GPU2D_MAX_H], below[GPU2D_MAX_W * GPU2D_MAX_H];
+    int W = f->canvas_w, m = (W - 256) / 2;
+    s_canvas_w = W;
+    s_canvas_h = f->canvas_h;
+    bool touch_a = !a_top;
+    s_upload_h = f->canvas_h;
+    // The touch screen: all but what it hides (its background), nothing elsewhere.
+    gpu2d_render_part(f, touch_a, GPU2D_KEEP_ALL & ~GPU2D_KEEP_BD, full, NULL, m);
+    canvas_zones(f, touch_a);
+    // The characters still to unlock: a "?" where the grid is on the canvas.
+    for (int i = 0; i < f->locked_count && i < 4; i++) {
+        int cx = f->locked_xy[i][0], cy = f->locked_xy[i][1], dx = 0, dy = 0;
+        for (int z = s_canvas_zone_count - 1; z >= 0; z--) {
+            const CanvasZone *c = &s_canvas_zones[z];
+            if (cx >= c->x0 && cx < c->x1 && cy >= c->y0 && cy < c->y1) {
+                dx = c->dx, dy = c->dy;
+                break;
+            }
+        }
+        paint_locked_w(full, W, f->canvas_h, cx + m + dx, cy + dy);
+    }
+    upload(s_one_tex[ONE_TOUCH], full, W);
+    int touch_box[4], top_box[4] = {0, 0, 0, 0};
+    content_box_w(full, W, touch_box);
+    // The top screen: its background layer across the canvas (the display's background), the rest over it.
+    int bp = gpu2d_back_layer_2d(f, a_top);
+    const int16_t *c3 = f->canvas_bg[0][0];
+    s_canvas_off3[0] = a_top && has_3d && c3[0] ? c3[1] / 256.0f : 0;
+    s_canvas_off3[1] = a_top && has_3d && c3[0] ? c3[2] / 192.0f : 0;
+    if (a_top && has_3d) {
+        if (bp >= 0) gpu2d_render_part(f, true, GPU2D_KEEP_BG(bp) | GPU2D_KEEP_BD, bg, below, m);
+        else gpu2d_render_part(f, true, GPU2D_KEEP_BD, bg, below, m);
+        for (int i = 0; i < W * s_canvas_h; i++) bg[i] = (bg[i] >> 24) == 0xff ? bg[i] : below[i] | 0xff000000u;
+        upload(s_one_tex[ONE_TOPBG], bg, W);
+        uint16_t mb = (uint16_t) (f->io[0x6c] | f->io[0x6d] << 8);
+        int mode = mb >> 14, k = mb & 31;
+        if (k > 16) k = 16;
+        if (mode == 1 || mode == 2) {
+            for (int i = 0; i < W * s_canvas_h; i++) {
+                uint32_t c = bg[i], o = 0xff000000u;
+                for (int sh = 0; sh < 24; sh += 8) {
+                    int v = (int) ((c >> sh) & 0xff);
+                    v = mode == 1 ? v + (255 - v) * k / 16 : v - v * k / 16;
+                    o |= (uint32_t) v << sh;
+                }
+                bg[i] = o;
+            }
+        }
+        upload(s_one_tex[ONE_BG], bg, W);
+        s_one_top_kind = 2;
+    } else {
+        gpu2d_render_part(f, a_top, bp >= 0 ? GPU2D_KEEP_BG(bp) | GPU2D_KEEP_BD : GPU2D_KEEP_BD, bg, NULL, m);
+        for (int i = 0; i < W * s_canvas_h; i++) bg[i] |= 0xff000000u;
+        upload(s_one_tex[ONE_BG], bg, W);
+        gpu2d_render_part(f, a_top, GPU2D_KEEP_ALL & ~GPU2D_KEEP_BD & ~(bp >= 0 ? GPU2D_KEEP_BG(bp) : 0), full, NULL, m);
+        upload(s_one_tex[ONE_TOP], full, W);
+        content_box_w(full, W, top_box);
+        s_one_top_kind = 1;
+    }
+    s_upload_h = 192;
+    s_menu_bg_top = true;
+    s_top_whole = false;
+    menu_motion(touch_box, top_box);
+    s_one_unified = true;
+    s_canvas_drawn = true;
+}
+
 static void one_update_menus(const FrameSnapshot *f) {
     static uint32_t full[256 * 192], bg[256 * 192], below[256 * 192];
     s_one_unified = false;
+    s_canvas_drawn = false;
     if (s_menu_mode != 0 || s_alt) return;
     menu_layout_for(f);
     s_menu_dialog = f->menu_dialog;
@@ -548,6 +683,11 @@ static void one_update_menus(const FrameSnapshot *f) {
     bool has_3d = (dispcnt_a & 8) && ((dispcnt_a >> 16) & 3) == 1;
     bool touch_a = !a_top;
     if (touch_a && has_3d) return; // 3D on the touch screen: as two screens
+    s_canvas_drawn = false;
+    if (s_canvas_on) {
+        one_update_canvas(f, a_top, has_3d);
+        return;
+    }
     int bt = gpu2d_back_layer_2d(f, touch_a);
     if (bt < 0) return;
     gpu2d_render_part(f, touch_a, GPU2D_KEEP_BG(bt) | GPU2D_KEEP_BD, bg, NULL, 0);
@@ -754,6 +894,10 @@ void present_init(void) {
     s_u_keyed = glGetUniformLocation(s_prog_compose, "keyed");
     s_u_fg = glGetUniformLocation(s_prog_compose, "fg");
     s_u_layers = glGetUniformLocation(s_prog_compose, "layers");
+    s_u_off3 = glGetUniformLocation(s_prog_compose, "off3");
+    s_u_s3y = glGetUniformLocation(s_prog_compose, "s3y");
+    glUseProgram(s_prog_compose);
+    glUniform1f(s_u_s3y, 1.0f);
     glUseProgram(s_prog_compose);
     glUniform1f(s_u_fg, 1.0f);
     s_u_alpha_mode = glGetUniformLocation(s_prog_plain, "alpha_mode");
@@ -801,7 +945,7 @@ void present_update(const FrameSnapshot *f, int scale) {
 
 static void one_update_timed(const FrameSnapshot *f, bool race, int canvas_w);
 static void present_update_impl(const FrameSnapshot *f, int scale) {
-    static uint32_t buf_a[GPU2D_MAX_W * 192], buf_b[GPU2D_MAX_W * 192], buf_below[GPU2D_MAX_W * 192],
+    static uint32_t buf_a[GPU2D_MAX_W * GPU2D_MAX_H], buf_b[GPU2D_MAX_W * GPU2D_MAX_H], buf_below[GPU2D_MAX_W * GPU2D_MAX_H],
         layer3d[256 * 192];
     s_shown.a_on_top = gpu2d_engine_a_on_top(f);
     // Widescreen: the top screen's 2D is drawn as wide as the display (DS columns added on both sides).
@@ -809,6 +953,11 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     if (top_w < 256) top_w = 256;
     if (top_w > GPU2D_MAX_W) top_w = GPU2D_MAX_W;
     if (s_one && f->scene != 2) top_w = 256; // one screen, menus: the two screens side by side, as they are
+    // One-screen menus on a canvas: the top screen as wide as the canvas, its sprites and layers moved.
+    s_canvas_on = s_one && f->scene == 1 && f->canvas_h >= 192 && f->canvas_w >= 256 && f->canvas_w <= GPU2D_MAX_W &&
+                  s_menu_mode == 0;
+    gpu2d_set_canvas(s_canvas_on);
+    if (s_canvas_on) top_w = f->canvas_w;
     int margin = (top_w - 256) / 2;
     s_shown.width_top = top_w;
     s_shown.width_bottom = 256;
@@ -893,7 +1042,9 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     if (!has_3d) {
         s_shown.software = true;
         if (!capture) gpu2d_render(f, NULL, buf_a, buf_b, margin); // buf_a: top screen, buf_b: bottom
+        s_upload_h = s_canvas_on ? f->canvas_h : 192;
         upload(s_tex_plain[0], buf_a, top_w);
+        s_upload_h = 192;
         upload(s_tex_plain[1], buf_b, 256);
     } else {
         s_shown.software = false;
@@ -902,8 +1053,10 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         bool skip_b = s_one && f->scene == 2;
         gpu2d_render_split(f, buf_a, buf_below, skip_b ? NULL : buf_b, s_shown.a_on_top ? margin : 0,
                            s_shown.a_on_top ? 0 : margin);
+        s_upload_h = s_canvas_on && s_shown.a_on_top ? f->canvas_h : 192;
         upload(s_tex_above, buf_a, width_a);
         upload(s_tex_below, buf_below, width_a);
+        s_upload_h = 192;
         if (!skip_b) upload(s_tex_plain[1], buf_b, width_b); // engine B
         s_shown.bright = (uint16_t) (f->io[0x6c] | f->io[0x6d] << 8);
         uint16_t bd = (uint16_t) (f->palette[0] | f->palette[1] << 8);
@@ -1102,7 +1255,9 @@ static void draw_top_part(float x, float y, float w, float h, float u0, float u1
     glActiveTexture(GL_TEXTURE3);
     glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOPBG]);
     glUniform1f(s_u_k2, 1.0f);
-    glUniform1f(s_u_k3, 1.0f);
+    glUniform1f(s_u_k3, s_canvas_drawn ? s_canvas_w / 256.0f : 1.0f);
+    glUniform2f(s_u_off3, s_canvas_drawn ? s_canvas_off3[0] : 0.0f, s_canvas_drawn ? s_canvas_off3[1] : 0.0f);
+    glUniform1f(s_u_s3y, s_canvas_drawn ? s_canvas_h / 192.0f : 1.0f);
     glUniform3fv(s_u_backdrop, 1, s_shown.backdrop);
     uint32_t mode = s_shown.bright >> 14, factor = s_shown.bright & 31;
     if (factor > 16) factor = 16;
@@ -1116,6 +1271,9 @@ static void draw_top_part(float x, float y, float w, float h, float u0, float u1
     glUniform1f(s_u_fg, 1.0f);
     glUniform1i(s_u_layers, 0);
     glUniform1i(s_u_keyed, 0);
+    glUniform1f(s_u_k3, 1.0f);
+    glUniform2f(s_u_off3, 0.0f, 0.0f);
+    glUniform1f(s_u_s3y, 1.0f);
 }
 
 static void draw_menus_unified(const int *layout, const int *sides, int w, int h, float t) {
@@ -1135,7 +1293,7 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
     set_plain(0, 1);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_BG]);
-    if (s_menu_layout) {
+    if (s_menu_layout || s_canvas_drawn) {
         draw_quad_uvv(X, Y, W, H, w, h, 0, 1, 0, 1); // stretched across the display
     } else {
         float tx = (float) sides[4], ty = (float) sides[5], tw = (float) sides[6], th = (float) sides[7];
@@ -1144,7 +1302,27 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     int parts = 0;
-    if (s_menu_layout) {
+    if (s_canvas_drawn) {
+        // The canvas fits the display; both screens across it, at the same place (their sprites moved down into the
+        // canvas' height by the menu).
+        float cw = (float) s_canvas_w, ch = (float) s_canvas_h;
+        float k = W / cw < H / ch ? W / cw : H / ch;
+        float ox = X + (W - cw * k) / 2, oy = Y + (H - ch * k) / 2; // the DS screens' top at the canvas' top
+        s_part_opacity = s_menu_opacity;
+        draw_top_part(ox, oy, cw * k, ch * k, 0, 1, 0, 1, w, h, tex3d, 0);
+        set_plain(1, s_part_opacity);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TOUCH]);
+        draw_quad_uvv(ox, oy, cw * k, ch * k, w, h, 0, 1, 0, 1);
+        // Touches: each zone of the touch screen where its sprites are on the canvas.
+        float m = (cw - 256) / 2;
+        for (int i = 0; i < s_canvas_zone_count && parts < 8; i++) {
+            const CanvasZone *z = &s_canvas_zones[i];
+            s_touch_parts[parts++] = (TouchPart) {ox + (m + z->dx + z->x0) * k, oy + (z->dy + z->y0) * k,
+                                                  (z->x1 - z->x0) * k, (z->y1 - z->y0) * k, z->x0, z->y0,
+                                                  z->x1 - z->x0, z->y1 - z->y0};
+        }
+    } else if (s_menu_layout) {
         float k = W / MENU_CANVAS_W < H / MENU_CANVAS_H ? W / MENU_CANVAS_W : H / MENU_CANVAS_H;
         float ox = X + (W - MENU_CANVAS_W * k) / 2, oy = Y + (H - MENU_CANVAS_H * k) / 2;
         s_part_opacity = s_menu_layout == MENU_BOOT ? 1.0f : s_menu_opacity;

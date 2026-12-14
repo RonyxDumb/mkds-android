@@ -74,6 +74,14 @@ static void capture(FrameSnapshot *f) {
         f->cup_thumb_seq = g_port_cup_thumb_seq;
         memcpy(f->cup_thumbs, g_port_cup_thumbs, sizeof(f->cup_thumbs));
     }
+    extern short g_port_canvas_oam[2][128][2], g_port_canvas_bg[2][4][3];
+    extern int g_port_canvas_h, g_port_canvas_w;
+    f->canvas_h = (int16_t) (f->scene == 1 ? g_port_canvas_h : 0);
+    f->canvas_w = (int16_t) g_port_canvas_w;
+    if (f->canvas_h) {
+        memcpy(f->canvas_oam, g_port_canvas_oam, sizeof(f->canvas_oam));
+        memcpy(f->canvas_bg, g_port_canvas_bg, sizeof(f->canvas_bg));
+    }
     static int last_screen = -1;
     if (f->menu_screen != last_screen) port_log("menu screen %d (scene %d) at %llu", last_screen = f->menu_screen, f->scene, (unsigned long long) s_number);
     extern uint8_t g_port_settings[PORT_SETTINGS];

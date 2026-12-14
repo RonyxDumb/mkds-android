@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+void PortCanvasLoadOam(int sub, const void *src, unsigned int offset, unsigned int size);
+#endif
 #include "vram_load_2d_graphics.h"
 #include "dma_copy_fill_wait.h"
 #include "cpu_copy_clear_16.h"
@@ -50,6 +53,9 @@ void GXS_LoadOBJPltt(const void *src, u32 offset, u32 size) {
 }
 
 void GX_LoadOAM(const void *src, u32 offset, u32 size) {
+#ifdef PLATFORM_PORT
+    PortCanvasLoadOam(FALSE, src, offset, size);
+#endif
     if (GXi_DmaId != -1 && size > 0x30) {
         MI_DmaCopy32(GXi_DmaId, src, (void *) (0x7000000 + offset), size);
     } else {
@@ -58,6 +64,9 @@ void GX_LoadOAM(const void *src, u32 offset, u32 size) {
 }
 
 void GXS_LoadOAM(const void *src, u32 offset, u32 size) {
+#ifdef PLATFORM_PORT
+    PortCanvasLoadOam(TRUE, src, offset, size);
+#endif
     if (GXi_DmaId != -1 && size > 0x30) {
         MI_DmaCopy32(GXi_DmaId, src, (void *) (0x7000400 + offset), size);
     } else {

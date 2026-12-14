@@ -85,13 +85,14 @@ The game fills the display, without empty bars:
   Quit) take that place, and can be touched.
 - **Grand Prix intros and the award ceremony**, which the DS shows with two cameras across both screens: one camera,
   one view.
-- **Menus**: one wide screen made of both, like a handheld with a single screen: one background across the display
-  (the top screen's), the title of the menu at the top, the top screen's picture (the class, the character and kart
-  models, the cup's courses) on the left and the touch screen's buttons on the right, all touchable where they are
-  shown. The cup menu shows the eight cups in one row, the cup's name and its four courses' pictures with their names;
-  the character menu keeps a "?" place for each character still to unlock. The boot screen, title screen, mode, class,
-  character, kart, cup, Time Trials, rules, battle game and mission menus have this layout (their parts fade between
-  menus); the other menus show both screens whole, side by side, on the same background. Outside races the game's buttons and the stick are not shown.
+- **Menus**: one wide canvas as wide as the display, like a handheld with a single screen. Each menu says in the
+  decomp's source (`decomp/include/Main/Graphics/port_canvas_impl.h`) where its elements go: the title in the middle
+  at the top, the top screen's picture, models and lists on the left, the touch screen's buttons, grids and panels on
+  the right, the back button in the bottom left corner. The renderer draws both screens whole with those places over
+  the top screen's background, so nothing is cut, and a narrower display (16:9) gets a taller canvas, so everything
+  fits there too. Touches go where the buttons are drawn. Mode, class, character, kart, cup, Time Trials, VS and
+  Battle rules, battle game, mission level and mission menus use it; the boot screen and the title keep their own
+  layout; the other menus show both screens whole on the same background.
 
 ## Settings
 All the settings are in the game's own menu: **Options → Settings**. After the game's Sound and Locate Friend come
