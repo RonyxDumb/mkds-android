@@ -118,6 +118,8 @@ BOOL TrySetGrandPrixRecord(void) {
 #ifdef PLATFORM_PORT
     extern int gPortExtraCup;
     if (gPortExtraCup) return FALSE; // the port's extra cup keeps no records (nor trophies)
+    extern int gPortSpeed;
+    if (gPortSpeed) return FALSE; // nor the faster classes (200cc and up)
 #endif
     switch (menuShared->mEngineIndex) {
         case ENGINE_CLASS_SLOW:

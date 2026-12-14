@@ -289,7 +289,7 @@ static const MenuPiece MENU_TITLE[] = {
 static const MenuPiece MENU_BOOT[] = {{1, 0, 72, 256, 70, 88, 122, 100}, {0, 0, 70, 256, 52, 88, 52, 100}};
 static const MenuPiece MENU_MODE[] = {MENU_HEADER, {1, 56, 0, 200, 180, 116, 42, 100}, MENU_BACK};
 static const MenuPiece MENU_CLASS[] = {
-    MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 0, 0, 256, 178, 222, 40, 80}, MENU_BACK};
+    MENU_HEADER, {0, 48, 40, 160, 136, 28, 62, 100}, {1, 0, 0, 256, 192, 222, 34, 84}};
 // The model, as large as the part under the title: what of it rises over the title's height (a kart's arm) carries on
 // above it (3D only), not in the title moved aside.
 static const MenuPiece MENU_CHARACTER[] = {

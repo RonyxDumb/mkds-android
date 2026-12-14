@@ -119,6 +119,12 @@ void SetNextDemoRace(CharacterKartPicks *picks) {
     gRaceSetup->mNextHeader.mMode = MODE_GRAND_PRIX;
     gRaceSetup->mNextHeader.mRaceKind = RACE_KIND_DEMO;
     gRaceSetup->mNextHeader.mEngineIndex = ENGINE_CLASS_FAST;
+#ifdef PLATFORM_PORT
+    {
+        extern int gPortSpeed;
+        gPortSpeed = 0; // the title's demo races: at 150cc
+    }
+#endif
     gRaceSetup->mNextHeader.mUseTeams = 0;
     gRaceSetup->mNextHeader.mRuleKind = RULE_KIND_FREE;
     gRaceSetup->mNextHeader.mCourseListMode = 0;

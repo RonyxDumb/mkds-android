@@ -25,6 +25,7 @@
 #include "Main/Item/item_objects_and_race_progress.h"
 #include "Main/System/result_archive_path.h"
 #include "Main/Race/race_setup.h"
+#include "Main/Graphics/layout_table_entry.h"
 #include "Main/Sound/sound_system.h"
 #include "Main/System/init_after_startup.h"
 
@@ -57,6 +58,7 @@ const char *gSelectEngineSONclrName = "gp/select_engine_s_o.nclr";
 const char *gSelectEngineASBnblName = "gp/select_engine_A_s.bnbl";
 const char *gSelectEngineASBnclName = "gp/select_engine_A_s.bncl";
 SelectEngine *gSelectEngine;
+#include "01/Menu/select_engine_port.h"
 
 void LoadSelectEngineData(void) {
     Ncgr *selectEngineMChars = NULL;
@@ -109,6 +111,9 @@ void LocateAndQueueSelectEngine(void) {
         gSelectEngine->mSelectEngineAOrBSBnbl = FindSceneFile(gSelectEngineASBnblName);
     }
     paletteData = selectEngineMOPalette->mData;
+#ifdef PLATFORM_PORT
+    sPortSubChars = (const u8 *) selectEngineSChars->mData;
+#endif
     NNS_GfdRegisterNewVramTransferTask(4, 0, selectEngineMBChars->mData, selectEngineMBChars->mDataSize);
     NNS_GfdRegisterNewVramTransferTask(0xf, 0, selectEngineMBPalette->mData, 0x100);
     NNS_GfdRegisterNewVramTransferTask(8, 0, selectEngineMScreenMap->mData, selectEngineMScreenMap->mDataSize);
@@ -172,6 +177,15 @@ void RefreshSelectEngineMCells(void) {
 }
 
 void SetEngineFromSelectEngine(void) {
+#ifdef PLATFORM_PORT
+    gPortSpeed = sPortPage ? gSelectEngine->mIndex + 1 : 0;
+    if (sPortPage) {
+        SetEngineIndex(gSelectEngineEngineIndices[2]);
+        ClearMirrorMode();
+        SetCupIndex(0);
+        return;
+    }
+#endif
     if (gSelectEngine->mIndex == SELECT_ENGINE_ENTRY_MIRROR) {
         SetEngineIndex(gSelectEngineEngineIndices[2]);
         SetMirrorMode();
@@ -323,6 +337,12 @@ void InitSelectEngine(void *parentHeap, void *mainOamList, void *subOamList) {
     } else {
         gSelectEngine->mIndex = gSelectEngineIndicesByEngineIndex[GetEngineIndex()];
     }
+#ifdef PLATFORM_PORT
+    sPortPage = gPortSpeed > 0 && gPortSpeed <= PORT_SPEEDS;
+    if (sPortPage) gSelectEngine->mIndex = gPortSpeed - 1;
+    sPortReady = FALSE;
+    sPortTouching = TRUE; // a touch still held from the screen before does not count
+#endif
     gSelectEngine->mLastChangeIndex = gSelectEngine->mIndex;
     LocateAndQueueSelectEngine();
     ResetOamLists(gSelectEngine->mMainOamList, gSelectEngine->mSubOamList);
@@ -433,6 +453,9 @@ void AdvanceSelectEngineInput(void) {
     SelectEngine *selectEngine;
 
     AdvanceSelectEngineIndexChange();
+#ifdef PLATFORM_PORT
+    PortSpeedInput();
+#endif
     recentlyNoPair = pairStarted = FALSE;
     hasPair = gInputSlots[inputSlotIndex].mPair.mHasPair;
     if (hasPair == 0 && gInputSlots[inputSlotIndex].mPair.mNoPairCount < INPUT_NO_PAIR_BRIEF_FRAMES) {
@@ -472,6 +495,9 @@ void AdvanceSelectEngineInput(void) {
 next:
     if (touchedRectIndex <= 3) {
         value = gSelectEngineRectIndices[touchedRectIndex];
+#ifdef PLATFORM_PORT
+        if (sPortPage && value == SELECT_ENGINE_ENTRY_MIRROR) return; // no fourth button on the faster page
+#endif
         if (gSelectEngine->mIndex == value) {
             gSelectEngine->mAlternateCellShown = FALSE;
         }
@@ -541,6 +567,11 @@ next:
             NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0);
         }
     }
+#ifdef PLATFORM_PORT
+    if (sPortPage && gSelectEngine->mIndex == SELECT_ENGINE_ENTRY_MIRROR) {
+        gSelectEngine->mIndex = SELECT_ENGINE_ENTRY_MEDIUM; // the faster page's buttons: 200, 300 (top), 500 (bottom)
+    }
+#endif
 }
 
 void AdvanceSelectEnginePress(void) {
@@ -626,10 +657,37 @@ int AdvanceSelectEngine(void) {
             break;
     }
     UpdateSelectEngineIndexCells();
+#ifdef PLATFORM_PORT
+    if (!sPortReady && gSelectEngine->mState != SELECT_ENGINE_STATE_WAIT_FADE) PortMakeSpeedPictures();
+    if (sPortReady) PortShowPagePictures();
+    if (sPortPage) {
+        LayoutTableEntry *label = &gSelectEngine->mSelectEngineMTable[gSelectEngineMTableIndices[gSelectEngine->mIndex]];
+        s32 shown = label->mVisible;
+        label->mVisible = 0;
+        DrawLayoutTable(gSelectEngine->mSelectEngineMBncl, gSelectEngine->mSelectEngineMNcer, NULL,
+                        gSelectEngine->mMainOamList, gSelectEngine->mSelectEngineMTable);
+        label->mVisible = shown;
+        RaceHudOamBuffer *main = gSelectEngine->mMainOamList;
+        u16 first = main->mOamCount;
+        DrawLayoutTableEntry(gSelectEngineMTableIndices[gSelectEngine->mIndex], gSelectEngine->mSelectEngineMBncl,
+                             gSelectEngine->mSelectEngineMNcer, NULL, main, gSelectEngine->mSelectEngineMTable);
+        PortDrawSpeedLabel(main, first);
+        PortDrawSpeedButtons(gSelectEngine->mSubOamList);
+    } else {
+        DrawLayoutTable(gSelectEngine->mSelectEngineMBncl, gSelectEngine->mSelectEngineMNcer, NULL,
+                        gSelectEngine->mMainOamList, gSelectEngine->mSelectEngineMTable);
+        DrawLayoutTable(gSelectEngine->mSelectEngineAOrBSBncl, gSelectEngine->mSelectEngineSNcer, NULL,
+                        gSelectEngine->mSubOamList, gSelectEngine->mSelectEngineAOrBSTable);
+    }
+    if (gSelectEngine->mState != SELECT_ENGINE_STATE_SLIDE_OUT && gSelectEngine->mState != SELECT_ENGINE_STATE_SLIDE_IN) {
+        PortDrawPageSign(gSelectEngine->mSubOamList);
+    }
+#else
     DrawLayoutTable(gSelectEngine->mSelectEngineMBncl, gSelectEngine->mSelectEngineMNcer, NULL,
                     gSelectEngine->mMainOamList, gSelectEngine->mSelectEngineMTable);
     DrawLayoutTable(gSelectEngine->mSelectEngineAOrBSBncl, gSelectEngine->mSelectEngineSNcer, NULL,
                     gSelectEngine->mSubOamList, gSelectEngine->mSelectEngineAOrBSTable);
+#endif
     if (gSelectEngine->mState == SELECT_ENGINE_STATE_SLIDE_OUT &&
         gSelectEngine->mStateFrames >= SELECT_ENGINE_SLIDE_FRAMES) {
         return gSelectEngine->mResult;

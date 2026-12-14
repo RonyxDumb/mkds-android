@@ -187,6 +187,7 @@ u32 NextRandomBelowByConnectionKind(u32 limit) {
 // The port's extra cups: the courses left unused in the game, on the cup screen's extra page (select_cup_grid.c) in
 // place of the Shell and Banana Cups. gPortExtraCup is 1 or 2 while the race setup's cup (4 or 5) is one of them.
 int gPortExtraPage, gPortExtraCup;
+int gPortSpeed; // the port's faster classes: 0 none, 1..3 200cc, 300cc, 500cc (select_engine_port.h)
 const u32 gPortExtraCupCourseIds[2][4] = {{2, 7, 3, 8}, {6, 5, 4, 21}};
 static const u16 gPortExtraCourseNames[2][4][24] = {
     {{'G', 'C', 'N', ' ', 'M', 'a', 'r', 'i', 'o', ' ', 'C', 'i', 'r', 'c', 'u', 'i', 't', 0}, {'B', 'E', 'T', 'A', ' ', 'W', 'a', 'r', 'i', 'o', ' ', 'S', 't', 'a', 'd', 'i', 'u', 'm', 0}, {'B', 'E', 'T', 'A', ' ', 'P', 'i', 'n', 'b', 'a', 'l', 'l', ' ', 'C', 'o', 'u', 'r', 's', 'e', 0}, {'B', 'E', 'T', 'A', ' ', 'N', 'o', 'k', 'o', 'n', 'o', 'k', 'o', ' ', 'B', 'e', 'a', 'c', 'h', 0}},

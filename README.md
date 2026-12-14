@@ -72,6 +72,12 @@ banana (beta Donkey course, test course 1, dokan test course, test circle); touc
 They are as the developers left them: some have no textures (the test courses), no minimap picture or few objects, and
 the computer players do not always find their way. The extra cups keep no records and win no trophies.
 
+## Faster classes
+
+The class menu has a second page (L / R, or touch **< 1/2 >** under the buttons) with **200cc**, **300cc** and **500cc**:
+150cc karts sped up by 1.25×, 1.5× and 2×, with sharper steering, each with its own recoloured mushrooms and label.
+Grand Prix and VS on your own only; these races keep no Grand Prix records or trophies.
+
 ## One screen
 The game fills the display, without empty bars:
 - **Races** (and their pause): the race view fills the display; the touch screen's map shows round in the lower right

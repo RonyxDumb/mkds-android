@@ -407,6 +407,21 @@ void InitKartPhysicalParams(Kart *kart) {
                 break;
         }
     }
+#ifdef PLATFORM_PORT
+    {
+        // The port's faster classes (chosen on the class screen, over 150cc): single player races only.
+        extern int gPortSpeed;
+        extern _Bool port_wm7_active(void);
+        static const s32 factors[3] = {0x1400, 0x1800, 0x2000}, turns[3] = {0x14, 0x28, 0x3c};
+        if (gPortSpeed > 0 && gPortSpeed <= 3 && IsRaceAwardOrStaffRoll() == 0 &&
+            gRaceSetup->mEngineIndex == ENGINE_CLASS_FAST && !port_wm7_active() &&
+            (gRaceSetup->mMode == MODE_GRAND_PRIX || gRaceSetup->mMode == MODE_VS)) {
+            factor = factors[gPortSpeed - 1];
+            adjustment = turns[gPortSpeed - 1];
+            kart->mPhysicalParam->mTurnRate = (s16) (kart->mPhysicalParam->mTurnRate + turns[gPortSpeed - 1] / 2);
+        }
+    }
+#endif
     kart->mPhysicalParam->mBaseSpeedLimit = MUL_FIXED12_NO_ROUND(kart->mPhysicalParam->mBaseSpeedLimit, factor);
     kart->mPhysicalParam->mDriftTurnRate = kart->mPhysicalParam->mDriftTurnRate + adjustment;
     kart->mSpeedLimitFactorPerDepth = TO_FIXED12(1) - kart->mPhysicalParam->mSurfaceSpeedLimitFactors[4];
