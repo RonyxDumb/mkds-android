@@ -53,7 +53,15 @@ static const PortCanvasSpec sMenuSpec = SPEC(MENU_H, 480, sMenuPlaces, sMenuLaye
 static const PortCanvasSpec sCupSpec = SPEC(MENU_H, 528, sMenuPlaces, sMenuLayers); // the course list beside the cups
 
 static const PortCanvasSpec *CurrentSpec(void) {
-    if (GetCurrentSceneNumber() != 1 || gMenuScene == NULL) return NULL;
+    switch (GetCurrentSceneNumber()) {
+    case 1: break;
+    case 4: case 6: return &sMenuSpec; // multiplayer
+    case 7: return &sMenuSpec;         // options
+    case 8: return &sMenuSpec;         // records
+    case 10: return &sCupSpec;         // results: the top screen's panel beside the touch screen's
+    default: return NULL;
+    }
+    if (gMenuScene == NULL) return NULL;
     switch (GetMenuScreenNumber()) {
     case 0: case 1: case 2: case 3: // mode
     case 4:                         // class

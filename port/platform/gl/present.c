@@ -954,7 +954,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     if (top_w > GPU2D_MAX_W) top_w = GPU2D_MAX_W;
     if (s_one && f->scene != 2) top_w = 256; // one screen, menus: the two screens side by side, as they are
     // One-screen menus on a canvas: the top screen as wide as the canvas, its sprites and layers moved.
-    s_canvas_on = s_one && f->scene == 1 && f->canvas_h >= 192 && f->canvas_w >= 256 && f->canvas_w <= GPU2D_MAX_W &&
+    s_canvas_on = s_one && f->scene != 2 && f->canvas_h >= 192 && f->canvas_w >= 256 && f->canvas_w <= GPU2D_MAX_W &&
                   s_menu_mode == 0;
     gpu2d_set_canvas(s_canvas_on);
     if (s_canvas_on) top_w = f->canvas_w;
@@ -1294,7 +1294,10 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_BG]);
     if (s_menu_layout || s_canvas_drawn) {
-        draw_quad_uvv(X, Y, W, H, w, h, 0, 1, 0, 1); // stretched across the display
+        // The background picture covers the display in its own proportions (the middle of it, nothing stretched).
+        float ta = s_canvas_drawn ? (float) s_canvas_w / (float) s_canvas_h : 256.0f / 192.0f, da = W / H;
+        float cu = da > ta ? 0.0f : (1.0f - da / ta) / 2, cv = da > ta ? (1.0f - ta / da) / 2 : 0.0f;
+        draw_quad_uvv(X, Y, W, H, w, h, cu, 1.0f - cu, cv, 1.0f - cv);
     } else {
         float tx = (float) sides[4], ty = (float) sides[5], tw = (float) sides[6], th = (float) sides[7];
         draw_quad_uvv(X, Y, W, H, w, h, (X - tx) / tw, (X + W - tx) / tw, (Y - ty) / th, (Y + H - ty) / th);

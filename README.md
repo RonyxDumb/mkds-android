@@ -90,9 +90,9 @@ The game fills the display, without empty bars:
   at the top, the top screen's picture, models and lists on the left, the touch screen's buttons, grids and panels on
   the right, the back button in the bottom left corner. The renderer draws both screens whole with those places over
   the top screen's background, so nothing is cut, and a narrower display (16:9) gets a taller canvas, so everything
-  fits there too. Touches go where the buttons are drawn. Mode, class, character, kart, cup, Time Trials, VS and
-  Battle rules, battle game, mission level and mission menus use it; the boot screen and the title keep their own
-  layout; the other menus show both screens whole on the same background.
+  fits there too. Touches go where the buttons are drawn. The single player menus, options, records, multiplayer and
+  results use it; the boot screen and the title keep their own layout. The backgrounds are the
+  game's own pictures enlarged to fill the display in their proportions, nothing blurred or stretched.
 
 ## Settings
 All the settings are in the game's own menu: **Options → Settings**. After the game's Sound and Locate Friend come

@@ -136,6 +136,10 @@ typedef struct Engine {
     // A still picture as the extended layer: beyond the DS screen it shows its edge colours, blurred vertically
     // (per line, BGR555 | 0x8000 when opaque), fading a little towards the outside, instead of repeating.
     const uint16_t *side[2];
+    // A still picture outside races: instead, the whole picture enlarged to cover the line's width and the engine's
+    // height (the DS picture, 256x192, its middle in the middle; BGR555 | 0x8000), nothing made up at its sides.
+    const uint16_t *zoom;
+    int height; // the rows drawn (192; more on a canvas)
     // One screen (gpu2d_render_part): the layers drawn, GPU2D_KEEP_* bits; what only the others cover is transparent.
     uint8_t keep;
     // One-screen menus on one canvas (FrameSnapshot.canvas_*): each sprite and layer moved on the wide line.
@@ -593,6 +597,20 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
         if (!(e->dispcnt & (0x100u << bg))) continue;
         if (bg == 0 && bg0_3d) continue;
         if (!(e->keep & (1u << bg))) continue;
+        if (e->zoom && bg == e->ext_bg) {
+            // Covering: as much larger as the wider of the two ratios needs, centred.
+            int w = 256 + 2 * e->margin;
+            int z256 = w * 256 / 256 > e->height * 256 / 192 ? w * 256 / 256 : e->height * 256 / 192; // 8.8
+            int sy = 96 + (y - e->height / 2) * 256 / z256;
+            if (sy < 0) sy = 0;
+            if (sy > 191) sy = 191;
+            const uint16_t *src = e->zoom + sy * 256;
+            for (int i = 0; i < w; i++) {
+                int sx = 128 + (i - w / 2) * 256 / z256;
+                line.bg[bg][i] = src[sx < 0 ? 0 : sx > 255 ? 255 : sx];
+            }
+            continue;
+        }
         if (e->canvas && bg != e->ext_bg) {
             const int16_t *c = e->cv_bg[bg];
             int sy = y - c[2];
@@ -827,6 +845,18 @@ void gpu2d_set_canvas(bool on) { s_canvas = on; }
 
 static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a, const uint32_t *layer3d,
                           uint32_t *out, uint32_t *below, int margin, uint8_t keep) {
+    // The title screen's picture drawn wider than the DS screen: the whole picture (its layers together) enlarged to
+    // cover the width, its middle shown; nothing made up at its sides.
+    if (margin > 0 && f->scene == 0 && !below && layer3d == NULL && !(s_canvas && f->canvas_h)) {
+        static uint32_t pic[256 * 192];
+        render_engine(f, map, is_a, NULL, pic, NULL, 0, keep);
+        int w = 256 + 2 * margin;
+        for (int y = 0; y < 192; y++) {
+            int sy = 96 + (y - 96) * 256 / w;
+            for (int x = 0; x < w; x++) out[y * w + x] = pic[sy * 256 + (x * 256 / w)];
+        }
+        return;
+    }
     Engine e;
 #ifndef __ANDROID__
     { const char *k = getenv(is_a ? "MKDS_KEEP_A" : "MKDS_KEEP_B"); if (k) keep &= (uint8_t) strtoul(k, NULL, 16); }
@@ -852,7 +882,11 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
     if (e.ext_bg >= 0 && e.ext_bg < 4 && !(keep & (1u << e.ext_bg))) e.ext_bg = -1;
     if (e.ext_bg == 4) e.ext_bg = -1;
     if (e.canvas && e.ext_bg >= 0 && !e.cv_bg[e.ext_bg][0]) e.ext_bg = -1; // hidden on the canvas
+    // On a canvas only the top screen's background covers the display; the touch screen's layers are its content.
+    if (e.canvas && is_a != (bool) (f->io[0x305] & 0x80)) e.ext_bg = -1;
     e.side[0] = e.side[1] = NULL;
+    e.zoom = NULL;
+    e.height = e.canvas && f->canvas_h > 192 ? (f->canvas_h < GPU2D_MAX_H ? f->canvas_h : GPU2D_MAX_H) : 192;
     if (e.ext_bg >= 0) {
         // A scrolling layer or one with more map beyond the screen goes on as its map does (patterns, skies); a
         // still picture made for the screen (logos, title, menu backgrounds) is mirrored at its edges instead of
@@ -889,6 +923,19 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
                 if ((l & 0x8000) && (r & 0x8000) && d <= 6) seamless++;
             }
             if (lines && seamless * 100 >= lines * 85) goto no_side;
+            if (f->scene != 2) {
+                static uint16_t pic[192 * 256];
+                static uint16_t prow[GPU2D_MAX_W];
+                e.ext_bg = -1;
+                for (int y = 0; y < 192; y++) {
+                    memset(prow, 0, sizeof(prow));
+                    draw_bg_line(&e, bg, y, prow);
+                    memcpy(pic + y * 256, prow + margin, 256 * sizeof(uint16_t));
+                }
+                e.ext_bg = bg;
+                e.zoom = pic;
+                goto no_side;
+            }
             for (int k = 0; k < 2; k++) {
                 for (int y = 0; y < 192; y++) {
                     int sum[3] = {0, 0, 0}, n = 0, opaque = 0;
@@ -919,7 +966,7 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
 
     static uint32_t engine_a_out[256 * 192];
     // On a canvas: as tall as it (what the menu moves down shows below the DS screen's height).
-    int height = e.canvas && f->canvas_h > 192 ? (f->canvas_h < GPU2D_MAX_H ? f->canvas_h : GPU2D_MAX_H) : 192;
+    int height = e.height;
     for (int y = 0; y < height; y++) {
         uint32_t *line = out + y * width;
         if (forced_blank || display == 0) {
