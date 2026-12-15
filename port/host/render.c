@@ -146,6 +146,10 @@ static bool gl_frame(const FrameSnapshot *f, const char *path) {
     }
     if (getenv("MKDS_DROPCAP") && f->number % 3 == 0) ((FrameSnapshot *) f)->io[0x67] &= 0x7f; // tests: as on phones
     present_set_wide(g_host_aspect);
+    if (getenv("MKDS_MENUS")) { // tests: the menus' layout (0 both screens side by side, 1 touch screen, 2 one screen)
+        extern void present_set_hud(int size_percent, int corner, int menu_mode);
+        present_set_hud(100, 0, atoi(getenv("MKDS_MENUS")));
+    }
     present_update(f, getenv("MKDS_SCALE") ? atoi(getenv("MKDS_SCALE")) : GL_SCALE); // tests: the 3D resolution
     if (!path) return true; // the frame taken, not drawn
     int layout[8] = {0, 0, W, H / 2, 0, H / 2, W, H / 2};

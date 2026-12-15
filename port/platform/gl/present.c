@@ -659,7 +659,7 @@ static void one_update_menus(const FrameSnapshot *f) {
     static uint32_t full[256 * 192], bg[256 * 192], below[256 * 192];
     s_one_unified = false;
     s_canvas_drawn = false;
-    if (s_menu_mode != 0 || s_alt) return;
+    if (s_menu_mode != 2 || s_alt) return; // 2: one screen made of both (0: the two screens side by side)
     menu_layout_for(f);
     s_menu_dialog = f->menu_dialog;
     s_menu_thumbs = f->cup_thumb_count == 4;
@@ -955,7 +955,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     if (s_one && f->scene != 2) top_w = 256; // one screen, menus: the two screens side by side, as they are
     // One-screen menus on a canvas: the top screen as wide as the canvas, its sprites and layers moved.
     s_canvas_on = s_one && f->scene != 2 && f->canvas_h >= 192 && f->canvas_w >= 256 && f->canvas_w <= GPU2D_MAX_W &&
-                  s_menu_mode == 0;
+                  s_menu_mode == 2;
     gpu2d_set_canvas(s_canvas_on);
     if (s_canvas_on) top_w = f->canvas_w;
     int margin = (top_w - 256) / 2;
@@ -1406,21 +1406,28 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
             return;
         }
         if (s_one_kind == 1 && !s_alt) {
-            // Menus: the two screens side by side in their own proportions. The touch screen, the one to play
-            // with, is as large as the display's height allows (at most 62% of the width), on the right; the top
-            // screen fills what is left of the width, centred in the height, a small gap between them.
+            // Menus: the two screens side by side, whole, as large as the display allows (in their proportions,
+            // the same size, touching, centred). With one screen made of both (menu mode 2): as they were, the touch
+            // screen larger, for the canvas' fallback.
             float bw = s_shown.width_bottom > 0 ? (float) s_shown.width_bottom : 256.0f;
             float tw = s_shown.width_top > 0 ? (float) s_shown.width_top : 256.0f;
-            int W = layout[2], H = layout[3], gap = W / 64;
-            int pw = (int) (bw / 192.0f * (float) H + 0.5f), ph = H;
-            if (pw > W * 62 / 100) {
-                pw = W * 62 / 100;
-                ph = (int) (192.0f / bw * (float) pw + 0.5f);
-            }
-            int qw = W - pw - gap, qh = (int) (192.0f / tw * (float) qw + 0.5f);
-            if (qh > H) {
-                qh = H;
-                qw = (int) (tw / 192.0f * (float) qh + 0.5f);
+            int W = layout[2], H = layout[3], gap = s_menu_mode == 2 ? W / 64 : 0;
+            int pw, ph, qw, qh;
+            if (s_menu_mode == 2) {
+                pw = (int) (bw / 192.0f * (float) H + 0.5f), ph = H;
+                if (pw > W * 62 / 100) {
+                    pw = W * 62 / 100;
+                    ph = (int) (192.0f / bw * (float) pw + 0.5f);
+                }
+                qw = W - pw - gap, qh = (int) (192.0f / tw * (float) qw + 0.5f);
+                if (qh > H) {
+                    qh = H;
+                    qw = (int) (tw / 192.0f * (float) qh + 0.5f);
+                }
+            } else {
+                float k = (float) W / (tw + bw) < (float) H / 192.0f ? (float) W / (tw + bw) : (float) H / 192.0f;
+                qw = (int) (tw * k + 0.5f), qh = (int) (192.0f * k + 0.5f);
+                pw = (int) (bw * k + 0.5f), ph = qh;
             }
             // The pair in the middle of the display.
             int x0 = layout[0] + (W - qw - gap - pw) / 2;

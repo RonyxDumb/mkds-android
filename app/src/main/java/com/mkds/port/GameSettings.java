@@ -98,7 +98,7 @@ final class GameSettings {
         e.putBoolean("high_fps", b[FRAME_RATE] != 0);
         e.putInt("max_scale", Math.min(4, b[RESOLUTION]));
         e.putInt("texture_filter", Math.min(2, b[TEXTURES]));
-        e.putInt("menu_screens", Math.min(1, b[MENU_SCREENS]));
+        e.putInt("menu_screens", Math.min(2, b[MENU_SCREENS]));
         e.putInt("hud_size", MAP_SIZES[Math.min(3, b[MAP_SIZE])]);
         e.putInt("hud_corner", Math.min(3, b[MAP_CORNER]));
         e.putBoolean("show_ranking", b[RANKING] != 0);

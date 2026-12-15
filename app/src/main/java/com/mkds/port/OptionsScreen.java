@@ -394,7 +394,7 @@ final class OptionsScreen {
                 indexOf(scales, maxScale(mActivity)), i -> putInt("max_scale", scales[i]));
         segmented(g, "Textures", new String[] {"Original", "Smooth", "HD"}, textureFilter(mActivity),
                 i -> putInt("texture_filter", i));
-        segmented(g, "Menus", new String[] {"Both screens", "Touch screen"}, menuScreens(mActivity),
+        segmented(g, "Menus", new String[] {"Both screens", "Touch screen", "One screen"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
         segmented(g, "Objects drawn", new String[] {"As on DS", "Farther", "Always"}, drawDistance(mActivity), i -> {
             putInt("draw_distance", i);
