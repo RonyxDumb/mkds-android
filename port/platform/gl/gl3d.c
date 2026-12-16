@@ -8,6 +8,7 @@
 #include "gpu2d.h"
 #include "tex.h"
 #include "gl3d.h"
+#include "port_sm64.h"
 
 #include <GLES3/gl3.h>
 #include <math.h>
@@ -253,6 +254,22 @@ static GLuint texture(const VramMap *map, const uint8_t *vram, uint32_t teximage
     s_cache[s_cache_count].w = (uint16_t) w;
     s_cache[s_cache_count].h = (uint16_t) h;
     s_cache_count++;
+    return tex;
+}
+
+// Mario 64 mode: Mario's atlas from the snapshot (port_sm64.h), uploaded when it changes.
+static GLuint sm64_texture(const FrameSnapshot *snap) {
+    static GLuint tex;
+    static uint32_t seq;
+    if (!snap->sm64_atlas_seq) return 0;
+    if (!tex) glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    if (seq != snap->sm64_atlas_seq) {
+        seq = snap->sm64_atlas_seq;
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, snap->sm64_atlas);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
     return tex;
 }
 
@@ -824,7 +841,9 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
             bool shadow = ((p->attr >> 4) & 3) == 3;
             bool translucent = (alpha != 0 && alpha != 31) || fmt == 1 || fmt == 6 || shadow;
             if (translucent != (pass == 1)) continue;
-            GLuint tex = texturing ? texture(&map, snap->vram, p->teximage, p->pltt) : 0;
+            GLuint tex = !texturing ? 0
+                         : p->teximage == PORT_SM64_TEXIMAGE ? sm64_texture(snap)
+                                                             : texture(&map, snap->vram, p->teximage, p->pltt);
             Batch *b = nb ? &s_batches[nb - 1] : NULL;
             uint32_t state_attr = p->attr & 0x0000c800; // depth equal, depth write of translucent, ...
             uint8_t id = (uint8_t) ((p->attr >> 24) & 63);

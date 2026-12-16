@@ -57,6 +57,7 @@ enum {
     S_CPU_SHY_GUY,
     S_MUSIC_VOLUME,
     S_SOUND_VOLUME,
+    S_SM64,         // Mario 64 mode (Main/Kart/port_sm64_impl.h)
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
 };
@@ -72,6 +73,7 @@ enum {
     A_RESTART,
     A_UPDATES,
     A_EMBLEM,
+    A_SM64_ROM,
 };
 
 enum { ROW_VALUE, ROW_ACTION, ROW_INFO };
@@ -308,6 +310,22 @@ static const PortSettingRow sRows[] = {
       "Das Emblem aus einem Bild der Galerie\n(32 x 32, seine Farben).",
       "Crea l'emblema da un'immagine della\ngalleria (32 x 32, i suoi colori).",
       "Crea el emblema con una imagen de la\ngalería (32 x 32, sus colores)."}},
+    {ROW_VALUE, S_SM64, 2, 0,
+     {"MARIO 64", "MARIO 64", "MARIO 64", "MARIO 64", "MARIO 64"},
+     ONOFF,
+     {"Race as Mario of Super Mario 64, on\nfoot: run, jump, swim. Needs your own\nSM64 ROM (USA), see the next row.",
+      "Courir en Mario de Super Mario 64, à\npied. Il faut votre ROM de SM64\n(USA), voir la ligne suivante.",
+      "Als Mario aus Super Mario 64 zu Fuß\nfahren. Braucht dein SM64-ROM (USA),\nsiehe nächste Zeile.",
+      "Gareggia a piedi come Mario di Super\nMario 64: corri, salta, nuota. Serve\nla tua ROM di SM64 (USA), riga sotto.",
+      "Corre a pie como Mario de Super Mario\n64. Necesita tu ROM de SM64 (USA),\nver la fila siguiente."}},
+    {ROW_ACTION, A_SM64_ROM, 1, 0,
+     {"MARIO 64 ROM", "ROM MARIO 64", "MARIO-64-ROM", "ROM MARIO 64", "ROM MARIO 64"},
+     OPEN,
+     {"Choose your Super Mario 64 ROM (USA,\n.z64, .n64 or .v64). It stays on this\ndevice; Mario's look and moves come\nfrom it.",
+      "Choisir votre ROM de Super Mario 64\n(USA, .z64, .n64 ou .v64).",
+      "Dein Super-Mario-64-ROM wählen (USA,\n.z64, .n64 oder .v64).",
+      "Scegli la tua ROM di Super Mario 64\n(USA, .z64, .n64 o .v64). Resta su\nquesto dispositivo.",
+      "Elige tu ROM de Super Mario 64 (USA,\n.z64, .n64 o .v64)."}},
     {ROW_VALUE, S_UNLOCK, 2, 1,
      {"UNLOCK ALL", "TOUT DÉBLOQUER", "ALLES FREI", "SBLOCCA TUTTO", "DESBLOQUEAR"},
      ONOFF,

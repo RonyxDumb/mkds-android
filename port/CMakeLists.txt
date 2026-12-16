@@ -67,6 +67,28 @@ foreach(SRC ${GAME_SOURCES})
 endforeach()
 endif()
 
+# ------------------------------------------------------------------ libsm64 (Mario 64 mode, hostside/sm64.c)
+# Mario's model comes from the SM64 decomp (import-mario-geo.py downloads it once); his textures, animations and
+# sounds from the player's own ROM at run time.
+set(SM64 ${REPO}/third_party/libsm64)
+if (NOT EXISTS ${SM64}/src/decomp/mario/geo.inc.c)
+    execute_process(COMMAND ${Python3_EXECUTABLE} import-mario-geo.py WORKING_DIRECTORY ${SM64} RESULT_VARIABLE SM64_IMPORT)
+    if (NOT SM64_IMPORT EQUAL 0)
+        message(FATAL_ERROR "libsm64: import-mario-geo.py failed")
+    endif()
+endif()
+set(SM64_DIRS src src/decomp src/decomp/engine src/decomp/include/PR src/decomp/game src/decomp/pc src/decomp/pc/audio
+    src/decomp/mario src/decomp/tools src/decomp/audio)
+set(SM64_SOURCES)
+foreach(D ${SM64_DIRS})
+    file(GLOB S CONFIGURE_DEPENDS ${SM64}/${D}/*.c)
+    list(APPEND SM64_SOURCES ${S})
+endforeach()
+add_library(sm64 STATIC ${SM64_SOURCES})
+target_include_directories(sm64 PRIVATE ${SM64}/src/decomp/include)
+target_compile_definitions(sm64 PRIVATE GBI_FLOATS VERSION_US NO_SEGMENTED_MEMORY SM64_LIB_EXPORT)
+target_compile_options(sm64 PRIVATE -O2 -fno-strict-aliasing -fPIC -w)
+
 # ------------------------------------------------------------------ platform layer
 set(P ${CMAKE_CURRENT_SOURCE_DIR}/platform)
 # Renderers: they work from frame snapshots, in the app process.
@@ -93,7 +115,7 @@ if (GUEST_SPLIT)
         OBJECT_DEPENDS ${GUEST_DIR}/guest.elf)
     enable_language(ASM)
     set(GAME_SIDE_SOURCES ${P}/hostside/memory.c ${P}/hostside/hostapi_impl.c ${P}/hostside/online.c ${P}/hostside/bridge.c
-        ${CMAKE_CURRENT_BINARY_DIR}/guest_image.S)
+        ${P}/hostside/sm64.c ${CMAKE_CURRENT_BINARY_DIR}/guest_image.S)
 else()
     # One image: the game and the whole platform layer.
     file(GLOB GAME_SIDE_SOURCES CONFIGURE_DEPENDS ${P}/*.c ${P}/hostside/*.c)
@@ -101,7 +123,8 @@ else()
 endif()
 
 function(port_target T)
-    target_include_directories(${T} PRIVATE ${GEN}/include ${P}/include ${P} ${P}/gl ${CMAKE_CURRENT_SOURCE_DIR}/guest)
+    target_include_directories(${T} PRIVATE ${GEN}/include ${P}/include ${P} ${P}/gl ${CMAKE_CURRENT_SOURCE_DIR}/guest
+        ${SM64}/src)
     target_compile_definitions(${T} PRIVATE version_EUR)
     target_compile_options(${T} PRIVATE -O2 -fno-strict-aliasing -fwrapv -Wall -Wno-unused-function
         $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)
@@ -113,6 +136,7 @@ function(port_target T)
 endfunction()
 
 function(port_link_game T)
+    target_link_libraries(${T} PRIVATE sm64)
     if (GUEST_SPLIT)
         add_dependencies(${T} guest_image)
     else()

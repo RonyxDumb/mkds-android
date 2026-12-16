@@ -185,6 +185,14 @@ void InitKarts(u32 kartCount) {
     gKartZoneMask = 0;
 }
 
+#ifdef PLATFORM_PORT
+// Mario 64 mode (Main/Kart/port_sm64_impl.h, included at the end).
+static s32 PortSm64Kart(void);
+static void PortSm64Step(Kart *kart);
+static void PortSm64Draw(Kart *kart);
+extern s32 gPortSm64DrawKart;
+#endif
+
 void UpdateKarts(void) {
     s32 kartIndex;
     Kart *kart = gKarts;
@@ -195,6 +203,23 @@ void UpdateKarts(void) {
         kart++;
     }
     SetKartNearPlayerRankBits();
+#ifdef PLATFORM_PORT
+    {
+        s32 marioKart = PortSm64Kart(); // Mario 64 mode (Main/Kart/port_sm64_impl.h)
+        kart = gKarts;
+        for (kartIndex = 0; kartIndex < gKartCount; kartIndex++) {
+            if (kartIndex == marioKart) PortSm64Step(kart);
+            else kart->mSlotFunctions[3](kart);
+            kart++;
+        }
+        kart = gKarts;
+        for (kartIndex = 0; kartIndex < gKartCount; kartIndex++) {
+            if (kartIndex != marioKart) kart->mSlotFunctions[4](kart);
+            kart++;
+        }
+        return;
+    }
+#endif
     kart = gKarts;
     for (kartIndex = 0; kartIndex < gKartCount; kartIndex++) {
         kart->mSlotFunctions[3](kart);
@@ -222,6 +247,16 @@ void DrawKarts(void) {
     (gKarts[gRaceSetup->mEntryIndex].mKartModelsEntry)->mFarFromCamera = TRUE;
     for (; drawOrderIndex < gKartCount; drawOrderIndex++) {
         g_port_draw_id = PORT_DRAW_ID(&gKarts[*kartIndices]);
+#ifdef PLATFORM_PORT
+        {
+            if (*kartIndices == gPortSm64DrawKart) {
+                PortSm64Draw(&gKarts[*kartIndices]);
+                g_port_draw_id = 0;
+                kartIndices++;
+                continue;
+            }
+        }
+#endif
         DrawKart(&gKarts[*kartIndices]);
         g_port_draw_id = 0;
         kartIndices++;
@@ -2091,3 +2126,5 @@ void InitLnkVramManagers(void *heap) {
 }
 
 #pragma thumb off
+
+#include "Main/Kart/port_sm64_impl.h"

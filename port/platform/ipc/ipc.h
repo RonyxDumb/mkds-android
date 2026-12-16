@@ -64,6 +64,10 @@ static inline void ipc_copy_snapshot(FrameSnapshot *dst, const FrameSnapshot *sr
     dst->driving = src->driving;
     dst->net = src->net;
     dst->time_ns = src->time_ns;
+    if (dst->sm64_atlas_seq != src->sm64_atlas_seq) {
+        __builtin_memcpy(dst->sm64_atlas, src->sm64_atlas, sizeof(dst->sm64_atlas));
+        dst->sm64_atlas_seq = src->sm64_atlas_seq;
+    }
 }
 
 // App side (ipc/client.c): starts the game process. NULL on success, else a message for the user.

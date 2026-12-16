@@ -108,6 +108,9 @@ int main(int argc, char **argv) {
     if (!guest_load()) fail("The game process cannot load the game image.\n");
     if (!port_rom_open(argv[3])) fail("The ROM could not be opened.");
     port_save_set_path(argv[4]);
+    char sm64[600];
+    snprintf(sm64, sizeof(sm64), "%s/sm64.z64", argv[5]);
+    port_sm64_set_rom_path(sm64);
 
     uint32_t rate = atomic_load(&s->vblank_rate), paused = 0, input_seq = 0, flush = 0, captures = 0;
     int32_t aspect = 0;

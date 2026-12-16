@@ -72,6 +72,9 @@ JNIEXPORT jstring JNICALL Java_com_mkds_port_Native_start(JNIEnv *env, jclass cl
     bool ok = port_rom_open(rom_path);
     if (ok) {
         port_save_set_path(save_path);
+        char sm64[600];
+        snprintf(sm64, sizeof(sm64), "%s/sm64.z64", s_dir);
+        port_sm64_set_rom_path(sm64);
     }
     (*env)->ReleaseStringUTFChars(env, rom, rom_path);
     (*env)->ReleaseStringUTFChars(env, save, save_path);
@@ -225,6 +228,13 @@ JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isDriving(JNIEnv *env, jcla
     (void) env, (void) cls;
     extern bool present_is_driving(void);
     return present_is_driving();
+}
+
+// Mario 64 mode: Mario is the player in this race (auto-accelerate would make him jump).
+JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isSm64(JNIEnv *env, jclass cls) {
+    (void) env, (void) cls;
+    extern bool present_is_sm64(void);
+    return present_is_sm64();
 }
 
 // The wireless unit is on (local or online play): the menus get A and B (errors ask for A).

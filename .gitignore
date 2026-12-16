@@ -13,3 +13,8 @@ local.properties
 *.iml
 .cxx/
 app/.cxx/
+# Generated from the SM64 decomp at build time (import-mario-geo.py)
+third_party/libsm64/src/decomp/mario/
+*.z64
+*.n64
+*.v64

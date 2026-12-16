@@ -58,6 +58,8 @@ static void capture(FrameSnapshot *f) {
     f->net = net_scene >= 0;
     extern int port_race_pause(void); // decomp Main/Race/race.c
     f->pause = f->scene == 2 && port_race_pause();
+    extern int gPortSm64DrawKart; // decomp Main/Kart/port_sm64_impl.h
+    f->sm64 = f->scene == 2 && gPortSm64DrawKart >= 0;
     extern void *gMenuScene;
     extern unsigned GetMenuScreenNumber(void);
     f->menu_screen = gMenuScene ? (uint8_t) GetMenuScreenNumber() : 0xff;
@@ -92,6 +94,12 @@ static void capture(FrameSnapshot *f) {
     f->action = g_port_action;
     f->time_ns = hapi_now_ns();
     f->number = ++s_number;
+    extern uint8_t g_port_sm64_atlas[1024 * 64 * 4];
+    extern uint32_t g_port_sm64_atlas_seq;
+    if (f->sm64_atlas_seq != g_port_sm64_atlas_seq) {
+        f->sm64_atlas_seq = g_port_sm64_atlas_seq;
+        memcpy(f->sm64_atlas, g_port_sm64_atlas, sizeof(f->sm64_atlas));
+    }
 }
 
 const FrameSnapshot *port_frame_acquire(void) {

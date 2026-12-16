@@ -466,7 +466,7 @@ final class ControlsView extends View {
         // Auto-accelerate: A held while the player drives (not in the title screen's demos, not during the countdown,
         // where holding A would rev the engine, and not after the goal), except while braking (B) and for a moment
         // when A itself is touched, so that the touch is a fresh press (the pause menu takes A).
-        if ((mAutoAccel || mSteering == 2) && Native.isDriving() && (buttons & Native.B) == 0) {
+        if ((mAutoAccel || mSteering == 2) && Native.isDriving() && !Native.isSm64() && (buttons & Native.B) == 0) {
             if (android.os.SystemClock.uptimeMillis() >= mAReleaseUntil) buttons |= Native.A;
             else buttons &= ~Native.A;
         }

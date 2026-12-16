@@ -55,6 +55,7 @@ void port_vram_remap(int bank);
 bool port_rom_open(const char *path);
 // Save data: loaded from / flushed to this file.
 void port_save_set_path(const char *path);
+void port_sm64_set_rom_path(const char *path); // Mario 64 mode (hostside/sm64.c)
 void port_save_flush(void);
 
 // ---------------------------------------------------------------- time (os.c)

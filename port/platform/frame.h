@@ -21,6 +21,7 @@ typedef struct FrameSnapshot {
     uint8_t driving;             // the player drives a race (after the countdown, before the goal; not a demo)
     uint8_t net;                 // the wireless unit is on (local or online play: its menus can ask for A)
     uint8_t pause;               // a race's pause menu is open
+    uint8_t sm64;                // Mario 64 mode: Mario, not a kart, is the player (no auto-accelerate)
     uint8_t menu_screen;
     uint8_t menu_dialog;         // the cup screen asks a question (OK / back)
     uint8_t locked_count;        // the character screen: the places of the characters still to unlock ("?")
@@ -42,6 +43,10 @@ typedef struct FrameSnapshot {
     uint64_t time_ns;            // when it was captured (CLOCK_MONOTONIC, host time)
     Gx3dFrame frame3d;           // displayed 3D list (only the used vertices and polygons are copied)
     uint64_t number;
+    // Mario 64 mode (port_sm64.h): the texture of Mario's polygons (PORT_SM64_TEXIMAGE), 1024 x 64 RGBA; copied only
+    // when sm64_atlas_seq changes (0: none).
+    uint32_t sm64_atlas_seq;
+    uint8_t sm64_atlas[1024 * 64 * 4];
 } FrameSnapshot;
 
 // Triple buffering between the game thread (writer) and the renderer thread (reader).

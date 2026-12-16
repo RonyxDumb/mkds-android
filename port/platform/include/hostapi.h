@@ -74,6 +74,16 @@ uint32_t hapi_inet_resolve(const char *name); // blocking; 0 when unknown
 uint32_t hapi_fw_read(void *data, uint32_t size);
 bool hapi_fw_write(const void *data, uint32_t size);
 
+// Mario 64 mode (hostside/sm64.c, port_sm64.h). init: 1 when the player's SM64 ROM is ready, and the atlas (1024 x
+// 64 RGBA) copied to atlas_out. start: the course's surfaces and Mario at a point (SM64 units), 1 when he stands.
+struct PortSm64Input;
+struct PortSm64Output;
+int32_t hapi_sm64_init(void *atlas_out);
+int32_t hapi_sm64_start(const void *surfaces, uint32_t count, int32_t x, int32_t y, int32_t z);
+void hapi_sm64_stop(void);
+void hapi_sm64_place(int32_t x, int32_t y, int32_t z, int32_t yaw); // yaw: 0x10000 per turn
+void hapi_sm64_tick(const struct PortSm64Input *in, struct PortSm64Output *out);
+
 #ifdef __cplusplus
 }
 #endif

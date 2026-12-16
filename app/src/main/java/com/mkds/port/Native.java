@@ -78,6 +78,7 @@ final class Native {
     static native long action();
 
     static native boolean isDriving();
+    static native boolean isSm64();
 
     /** Whether the game is showing a race (the layout depends on it). */
     /** The race's pause menu is open. */

@@ -24,7 +24,7 @@ import java.io.RandomAccessFile;
 
 /** Asks for the ROM once, then runs the game full screen. */
 public class MainActivity extends Activity implements SurfaceHolder.Callback {
-    private static final int PICK_ROM = 1, EXPORT_SAVE = 2, IMPORT_SAVE = 3, ADD_MOD = 4, PICK_EMBLEM = 5;
+    private static final int PICK_ROM = 1, EXPORT_SAVE = 2, IMPORT_SAVE = 3, ADD_MOD = 4, PICK_EMBLEM = 5, PICK_SM64 = 6;
     private static boolean sStarted;
 
     private ControlsView mControls;
@@ -159,6 +159,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_SM64) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) finishSm64Rom(data.getData());
+            return;
+        }
         if (requestCode == PICK_EMBLEM) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) finishEmblem(data.getData());
             return;
@@ -542,6 +546,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 }
                 break;
             }
+            case GameSettings.SM64_ROM: {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(intent, PICK_SM64);
+                break;
+            }
             case GameSettings.UPDATES:
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW,
@@ -550,6 +561,38 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     toast("No browser");
                 }
                 break;
+        }
+    }
+
+    // Mario 64 mode: the player's Super Mario 64 ROM (USA), kept as sm64.z64 next to the game's ROM; the game process
+    // reads it at the next race (port/platform/hostside/sm64.c checks it).
+    private void finishSm64Rom(Uri uri) {
+        File dst = new File(getFilesDir(), "sm64.z64");
+        File tmp = new File(getFilesDir(), "sm64.z64.tmp");
+        try {
+            copy(uri, tmp);
+            byte[] h = new byte[0x40];
+            try (RandomAccessFile r = new RandomAccessFile(tmp, "r")) {
+                r.readFully(h);
+            }
+            // The name at 0x20 in any byte order (.z64, .v64, .n64): look for "SUPER MARIO 64" swapped or not.
+            String z = new String(h, 0x20, 14, "US-ASCII");
+            byte[] s = new byte[14];
+            for (int i = 0; i < 14; i++) s[i] = h[0x20 + (i ^ 1)];
+            byte[] n = new byte[14];
+            for (int i = 0; i < 14; i++) n[i] = h[0x20 + (i ^ 3)];
+            boolean ok = z.equals("SUPER MARIO 64") || new String(s, "US-ASCII").equals("SUPER MARIO 64")
+                    || new String(n, "US-ASCII").equals("SUPER MARIO 64");
+            if (!ok || tmp.length() < 0x800000) {
+                tmp.delete();
+                toast("This is not Super Mario 64");
+                return;
+            }
+            if (!tmp.renameTo(dst)) throw new Exception("rename");
+            toast("Super Mario 64 ROM ready: turn Mario 64 on");
+        } catch (Exception e) {
+            tmp.delete();
+            toast("Cannot read the file");
         }
     }
 
