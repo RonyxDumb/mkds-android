@@ -11,5 +11,11 @@ void gl3d_set_texture_filter(int mode);
 // frames). Returns the colour texture (RGBA, alpha 0..1 as the DS 3D alpha).
 uint32_t gl3d_render(const Gx3dFrame *frame, const Gx3dFrame *prev, float t, const FrameSnapshot *snap, int scale,
                      float wide);
+// High quality (post.c): 0 off, 1 high, 2 ultra. Any thread; applies at the next frame.
+void gl3d_set_post_level(int level);
+int gl3d_post_level(void);
+// The high-quality pass over a rendered race view: screen-space ray-traced sun shadows, ambient occlusion, bloom
+// and anti-aliasing. Returns the texture with the result (one per slot).
+uint32_t gl3d_post(uint32_t color, uint32_t depth, int w, int h, const Gx3dFrame *f, int slot);
 // Which render target the next gl3d_render uses (0 or 1: one per screen).
 void gl3d_use_target(int slot);

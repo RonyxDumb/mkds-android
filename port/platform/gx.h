@@ -51,6 +51,12 @@ typedef struct Gx3dFrame {
     uint16_t toon_table[32];
     uint8_t alpha_ref;
     int32_t proj_aspect; // aspect ratio of the projection of the first polygon, 20.12 (0: none)
+    // The race's view (decomp race.c DrawRaceWorld), for the high-quality renderer: view_ok 0 none, else the camera
+    // matrix (4 x 3 rows, course units / 16), the projection (4 x 4 rows) and the light's direction (world, unit).
+    uint32_t view_ok;
+    float view[12];
+    float proj[16];
+    float light[3];
     uint64_t serial; // increases with every list
 } Gx3dFrame;
 

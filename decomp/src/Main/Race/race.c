@@ -490,6 +490,16 @@ void DrawRaceWorld(void) {
     DrawCourseModelV();
     g_port_draw_id = 0;
     ApplyCameraFrustum(gCurrentCamera, 0);
+#ifdef PLATFORM_PORT
+    {
+        // The high-quality renderer (gl/gl3d.c) rebuilds the scene from the depth with the race's camera,
+        // projection and light.
+        extern void gx3d_set_view(const void *view43, const void *proj44, int lx, int ly, int lz);
+        extern NNSG3dGlb NNS_G3dGlb;
+        gx3d_set_view(gCurrentViewMatrix, &NNS_G3dGlb.mProjMtx, gRace->mLightVectorX, gRace->mLightVectorY,
+                      gRace->mLightVectorZ);
+    }
+#endif
     NNS_G3dGlbFlushP();
     g_port_draw_id = 0xc0000002u;
     NNS_G3dGeSetBuffer(gGeBuffer);

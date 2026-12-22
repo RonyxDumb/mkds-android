@@ -864,6 +864,7 @@ static uint32_t s_settings_seq, s_action_seq, s_action;
 static void note_settings(const FrameSnapshot *f) {
     memcpy(s_settings, f->settings, sizeof(s_settings));
     s_settings_seq = f->settings_seq;
+    gl3d_set_post_level(s_settings[32]); // Graphics quality (gl/post.c)
     s_action = f->action;
     s_action_seq = f->action_seq;
 }

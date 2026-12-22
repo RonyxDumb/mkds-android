@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define PORT_SETTINGS 32
+#define PORT_SETTINGS 48
 #define PORT_CUP_THUMB_W 80 // as in decomp select_cup_grid.c
 #define PORT_CUP_THUMB_H 88
 
