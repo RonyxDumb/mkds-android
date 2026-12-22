@@ -37,7 +37,8 @@ typedef struct IpcShared {
     _Atomic int32_t language;  // console language, read at the start (0 = default)
     _Atomic uint32_t player_name_seq; // counts the changes of player_name
     uint16_t player_name[12];         // the player's name for multiplayer and races
-    uint8_t settings[PORT_SETTINGS];  // the port's settings, read at the start
+    uint8_t settings[PORT_SETTINGS];  // the port's settings, read at the start and again when settings_seq changes
+    _Atomic uint32_t settings_seq;    // counts the app's changes of settings (its Settings panel)
     _Atomic uint32_t emblem_seq;      // counts the changes of emblem
     uint8_t emblem[4096];             // a picture for the player's emblem (32 x 32 RGBA)
 

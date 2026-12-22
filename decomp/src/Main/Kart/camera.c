@@ -150,6 +150,56 @@ static void PortUpdateLookBack(Camera *camera, Kart *kart) {
 }
 #endif
 
+#ifdef PLATFORM_PORT
+// The Settings' race view (as in the Switch port): a wider field of view (byte 44: +5% per step) and the first-person
+// view (byte 43), for the player's chase camera only. The chase state is kept as the game moves it; only the view
+// built from it this frame changes.
+int g_port_first_person; // this frame's view is the player's seat (karts.c then leaves the player's kart out)
+void PortUpdateRaceView(Camera *camera, Kart *kart) {
+    extern int port_setting(int id);
+    s32 fov = port_setting(44);
+    BOOL first = port_setting(43) != 0 && kart != NULL && !(kart->mEntryFlags & KART_ENTRY_REMOVED);
+    Vec3 pos, lookAt, baseUp;
+    s32 viewYOffset;
+    if (fov > 0 && fov <= 6) {
+        s32 angle = camera->mHalfFovAngle + camera->mHalfFovAngle * fov / 20;
+        camera->mHalfFovPairFirst = FX_SinIdx((u16) angle);
+        camera->mHalfFovPairSecond = FX_CosIdx((u16) angle);
+    }
+    g_port_first_person = first;
+    if (!first) {
+        UpdateCameraView(camera);
+        return;
+    }
+    pos = camera->mPos;
+    lookAt = camera->mLookAt;
+    baseUp = camera->mBaseUp;
+    viewYOffset = camera->mViewPosYOffset;
+    {
+        Vec3 forward, up;
+        GetKartForward(kart, &forward);
+        GetKartUp(kart, &up);
+        // The driver's eyes: the head's height over the kart (with the kart's size), a little behind the centre,
+        // looking along the kart and slightly down.
+        s32 scale = kart->mScale.y > 0 ? kart->mScale.y : 0x1000;
+        s32 height = MUL_FIXED12_NO_ROUND(0x13000, scale), back = MUL_FIXED12_NO_ROUND(-0x1800, scale);
+        camera->mPos.x = kart->mPos.x + MUL_FIXED12_NO_ROUND(up.x, height) + MUL_FIXED12_NO_ROUND(forward.x, back);
+        camera->mPos.y = kart->mPos.y + MUL_FIXED12_NO_ROUND(up.y, height) + MUL_FIXED12_NO_ROUND(forward.y, back);
+        camera->mPos.z = kart->mPos.z + MUL_FIXED12_NO_ROUND(up.z, height) + MUL_FIXED12_NO_ROUND(forward.z, back);
+        camera->mLookAt.x = camera->mPos.x + MUL_FIXED12_NO_ROUND(forward.x, 0x40000);
+        camera->mLookAt.y = camera->mPos.y + MUL_FIXED12_NO_ROUND(forward.y, 0x40000) - 0x6000;
+        camera->mLookAt.z = camera->mPos.z + MUL_FIXED12_NO_ROUND(forward.z, 0x40000);
+        camera->mBaseUp = up;
+        camera->mViewPosYOffset = 0;
+    }
+    UpdateCameraView(camera);
+    camera->mPos = pos;
+    camera->mLookAt = lookAt;
+    camera->mBaseUp = baseUp;
+    camera->mViewPosYOffset = viewYOffset;
+}
+#endif
+
 void UpdateChaseCamera(Camera *camera, Kart *kart) {
 #ifdef PLATFORM_PORT
     PortUpdateLookBack(camera, kart);

@@ -345,8 +345,23 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         mFps.setPadding(16, 8, 16, 8);
         root.addView(mFps, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END));
+        // The race timer and speedometer (Settings → Controls & HUD, as in the Switch port): under the lap counter.
+        mRaceHud = new android.widget.TextView(this);
+        mRaceHud.setTextColor(0xffffffff);
+        mRaceHud.setShadowLayer(5, 0, 2, 0xff000000);
+        mRaceHud.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE,
+                android.graphics.Typeface.BOLD_ITALIC));
+        mRaceHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
+        mRaceHud.setGravity(android.view.Gravity.END);
+        mRaceHud.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END);
+        hudLp.topMargin = Math.round(getResources().getDisplayMetrics().heightPixels * 0.17f);
+        hudLp.rightMargin = Math.round(getResources().getDisplayMetrics().density * 24);
+        root.addView(mRaceHud, hudLp);
         mFps.post(mFpsTick);
         mFps.post(mSettingsTick);
+        mRaceHud.post(mRaceHudTick);
         mGamepad = false;
         updateGamepads(false);
         setContentView(root);
@@ -479,7 +494,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         mOptions.view().bringToFront();
     }
 
-    private android.widget.TextView mFps;
+    private android.widget.TextView mFps, mRaceHud;
     private final Runnable mFpsTick = new Runnable() {
         @Override
         public void run() {
@@ -491,6 +506,33 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 mFps.setText((f >>> 16) + " fps  (game " + (f & 0xffff) + ")");
             }
             mFps.postDelayed(this, 500);
+        }
+    };
+
+    private final Runnable mRaceHudTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mRaceHud == null) return;
+            int show = OptionsScreen.settingByte(MainActivity.this, 45) & 3;
+            long info = show != 0 && mOptions == null ? Native.raceInfo() : 0;
+            int time = (int) info;
+            if (time == 0 || !Native.isRace()) {
+                mRaceHud.setVisibility(View.GONE);
+            } else {
+                StringBuilder b = new StringBuilder();
+                if ((show & 1) != 0) {
+                    int ms = time - 1;
+                    b.append(String.format(java.util.Locale.ROOT, "%d'%02d\"%03d", ms / 60000, ms / 1000 % 60,
+                            ms % 1000));
+                }
+                if ((show & 2) != 0) {
+                    if (b.length() > 0) b.append('\n');
+                    b.append((int) (info >>> 32)).append(" km/h");
+                }
+                mRaceHud.setText(b);
+                mRaceHud.setVisibility(View.VISIBLE);
+            }
+            mRaceHud.postDelayed(this, 33);
         }
     };
 

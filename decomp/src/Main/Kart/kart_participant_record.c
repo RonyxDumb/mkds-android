@@ -1,4 +1,7 @@
 #include "Main/Kart/kart_participant_record.h"
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Race/race_end_condition.h"
 #include "Main/MapObjects/attractor.h"
 #include "01/Race/mission_run_state.h"
@@ -169,6 +172,9 @@ const s32 gKartScaleFactorZTable[25] = {0x800,  0x89f,  0x8ff,  0x8db,  0x8c9,  
 
 void StartKartSpin(Kart *kart, int spinCount, int skipSound) {
     int direction = 1;
+#ifdef PLATFORM_PORT
+    if (PortCheat(PORT_CHEAT_NO_SPIN, kart)) return;
+#endif
 
     StartKartState(kart, KART_STATE_SPIN);
     if (kart->mMotionFlags & (KART_MOTION_HOPPING | KART_MOTION_DRIFTING)) {
@@ -747,6 +753,9 @@ void AdvanceKartPushDoubleFlip(Kart *kart) {
 
 void StartKartThunderShrink(Kart *kart) {
     KartItemEffectState *itemEffect = &kart->mItemEffectData;
+#ifdef PLATFORM_PORT
+    if (PortCheat(PORT_CHEAT_NO_SHRINK, kart)) return;
+#endif
 
     if (kart->mEffectFlags & KART_EFFECT_STAR_OR_KILLER) {
         return;
@@ -1138,6 +1147,15 @@ void AdvanceKartTeresa(Kart *kart) {
         HideKartTurnEffects(GetKartTurnEffects(kart->mIndex));
     }
     effectState->mTeresaFrames++;
+#ifdef PLATFORM_PORT
+    { // Longer Boo: half the frames count (twice as long)
+        static u8 sTick;
+        if (PortCheat(PORT_CHEAT_LONG_BOO, kart) && (++sTick & 1) && effectState->mTeresaFrames > 1 &&
+            effectState->mTeresaFrames != KART_TERESA_DIVISOR_TURN_FRAMES + 1) {
+            effectState->mTeresaFrames--;
+        }
+    }
+#endif
     if (effectState->mTeresaFrames > KART_TERESA_MAX_FRAMES && (kart->mEntryFlags & KART_ENTRY_TERESA)) {
         kart->mEntryFlags &= ~KART_ENTRY_TERESA;
         kart->mEntryFlags &= ~(KART_ENTRY_TRANSLUCENT | KART_ENTRY_NOT_DRAWN);
@@ -1248,6 +1266,14 @@ void AdvanceKartKiller(Kart *kart) {
 
     effectState = &kart->mItemEffectData;
     effectState->mKillerFrames++;
+#ifdef PLATFORM_PORT
+    { // Longer Bullet Bill: half the frames count
+        static u8 sTick;
+        if (PortCheat(PORT_CHEAT_LONG_BULLET_BILL, kart) && (++sTick & 1) && effectState->mKillerFrames > 1) {
+            effectState->mKillerFrames--;
+        }
+    }
+#endif
     if (!(kart->mEntryFlags & KART_ENTRY_WIFI_PEER)) {
         if (AdvanceKartKillerCursor(&effectState->mKillerCursor) != 0) {
             effectStateAgain = &kart->mItemEffectData;
@@ -1314,6 +1340,9 @@ void AdvanceKartKiller(Kart *kart) {
 
 void StartKartGesso(Kart *kart, u32 orthoQuadCount) {
     u32 kartBits;
+#ifdef PLATFORM_PORT
+    if (PortCheat(PORT_CHEAT_NO_INK, kart)) return;
+#endif
 
     if (kart->mEntryFlags & KART_ENTRY_WIFI_PEER) {
         return;
@@ -3140,3 +3169,5 @@ void ApplyParticipantKartRecord(Kart *kart, ParticipantKartRecord *record, s32 s
 storeAppliedFlags:
     kart->mParticipantRecordData->mAppliedFlags = recordFlags;
 }
+
+#include "Main/Kart/port_cheats_impl.h"

@@ -86,6 +86,9 @@ final class Native {
 
     static native boolean isRace();
 
+    /** The race clock in ms + 1 (0: none) in the low 32 bits, the player's speed (about km/h) above. */
+    static native long raceInfo();
+
     /** The wireless unit is on (local or online play): its menus ask for A. */
     static native boolean isNet();
 

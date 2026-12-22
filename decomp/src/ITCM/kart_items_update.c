@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "ITCM/kart_items_update.h"
 #include "Main/System/input_slots.h"
 #include "Main/Race/race_setup_input.h"
@@ -94,6 +97,9 @@ void UpdateKartItems(KartItems *kartItems) {
         }
     }
     kartItems->mTargetedByKouraR = FALSE;
+#ifdef PLATFORM_PORT
+    PortCheatsItems(kartItems);
+#endif
 }
 
 void AddKartItemUseFlags(KartItems *kartItems) {

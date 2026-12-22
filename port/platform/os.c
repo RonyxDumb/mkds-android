@@ -717,6 +717,8 @@ u8 g_port_settings[48];
 // A picture for the player's emblem from the app: a count of its changes, then 32 x 32 RGBA (guest_set_emblem).
 __attribute__((aligned(4))) u8 g_port_emblem[4 + 4096];
 u32 g_port_settings_seq, g_port_action_seq, g_port_action;
+// The race clock (ms + 1, 0 none) and the player's speed for the race HUD of the app (decomp port_cheats_impl.h).
+u32 g_port_race_time_ms, g_port_race_speed;
 
 int port_setting(int id) { return id >= 0 && id < 48 ? g_port_settings[id] : 0; }
 

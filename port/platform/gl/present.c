@@ -860,14 +860,18 @@ static bool s_driving, s_net, s_race_paused;
 static volatile bool s_sm64;
 // The port's settings and the Options menu's requests, from the newest snapshot (jni.c hands them to the app).
 static uint8_t s_settings[PORT_SETTINGS];
-static uint32_t s_settings_seq, s_action_seq, s_action;
+static uint32_t s_settings_seq, s_action_seq, s_action, s_race_time, s_race_speed;
 static void note_settings(const FrameSnapshot *f) {
     memcpy(s_settings, f->settings, sizeof(s_settings));
     s_settings_seq = f->settings_seq;
     gl3d_set_post_level(s_settings[32]); // Graphics quality (gl/post.c)
     s_action = f->action;
     s_action_seq = f->action_seq;
+    s_race_time = f->race_time_ms;
+    s_race_speed = f->race_speed;
 }
+// The race clock (ms + 1, 0 none) in the low 32 bits and the player's speed above.
+uint64_t present_race_info(void) { return (uint64_t) s_race_speed << 32 | s_race_time; }
 uint32_t present_settings(uint8_t *out) {
     memcpy(out, s_settings, sizeof(s_settings));
     return s_settings_seq;

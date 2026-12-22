@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Kart/kart_contact.h"
 #include "Main/Race/race_hud_sub_screen_frames.h"
 #include "Main/Kart/point_link_cursor.h"
@@ -266,6 +269,12 @@ void AdvanceKartRaceStartBoost(Kart *kart) {
         }
     }
     if (GetRaceStartSequenceFrames() - 0xaf == 0) {
+#ifdef PLATFORM_PORT
+        if (PortCheat(PORT_CHEAT_PERFECT_START, kart)) { // the strongest rocket start
+            kart->mDriveFlags |= KART_DRIVE_ACCEL_HELD;
+            kart->mRevLevel = 0xf20;
+        }
+#endif
         if (kart->mEntryFlags & KART_ENTRY_CPU) {
             if (GetKartAiHeadingSwingAtRaceStart(kart->mAi) != 0) {
                 if (!(kart->mEffectFlags & KART_EFFECT_HEADING_SWING)) {
