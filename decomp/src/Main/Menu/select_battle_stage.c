@@ -21,7 +21,17 @@ void UpdateSelectBattleStage(void) {
         case 3:
         case 4:
         case 5:
+#ifdef PLATFORM_PORT
+        {
+            // CTGP Nitro's arenas (select_battle_stage_screen.c), raced as the game's stage of their kind.
+            extern int gPortCtgpArenas;
+            extern u32 PortCtgpResolve(u32 courseOrFile);
+            GetRaceSetupCopy()->mCourseId =
+                PortCtgpResolve(gPortCtgpArenas ? (u32) (0x72 + result) : (u32) courseIds[result]);
+        }
+#else
             GetRaceSetupCopy()->mCourseId = courseIds[result];
+#endif
             SwitchMenuScreen(SCREEN_NEXT_RACE_SETUP, SCREEN_NONE);
             break;
         case -3:

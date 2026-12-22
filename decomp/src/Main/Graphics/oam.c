@@ -197,8 +197,40 @@ const u16 *PortExtraCourseName(s32 extraCup, s32 courseIndex) {
 }
 #endif
 
+#ifdef PLATFORM_PORT
+#include "Main/System/port_ctgp.h"
+int gPortCtgpCup = -1, gPortCtgpCourse;
+BOOL PortCtgpActive(void) {
+    extern int port_ctgp_nitro(void);
+    return port_ctgp_nitro() != 0 && gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT;
+}
+u32 PortCtgpResolve(u32 courseOrFile) {
+    if (courseOrFile >= PORT_CTGP_FIRST && courseOrFile < PORT_CTGP_FIRST + PORT_CTGP_COUNT && PortCtgpActive()) {
+        gPortCtgpCourse = (int) courseOrFile;
+        return gPortCtgpProxies[courseOrFile - PORT_CTGP_FIRST];
+    }
+    gPortCtgpCourse = 0;
+    return courseOrFile;
+}
+const u8 *PortCtgpCupCourses(void) { return gPortCtgpCupCourses; }
+u32 PortCtgpProxyOf(u32 file) {
+    return file >= PORT_CTGP_FIRST && file < PORT_CTGP_FIRST + PORT_CTGP_COUNT ? gPortCtgpProxies[file - PORT_CTGP_FIRST]
+                                                                               : 0xffffffff;
+}
+u16 PortCtgpNameMessage(u32 file) {
+    return file >= PORT_CTGP_FIRST && file < PORT_CTGP_FIRST + PORT_CTGP_COUNT
+               ? gPortCtgpNameMessages[file - PORT_CTGP_FIRST]
+               : 0;
+}
+#endif
+
 u32 GetCupCourseId(s32 cupIndex, s32 courseIndex) {
 #ifdef PLATFORM_PORT
+    // A CTGP cup (its cup screen pages, select_cup_grid.c): the course's proxy, noting the course's file.
+    if (gPortCtgpCup >= 0 && gPortCtgpCup < PORT_CTGP_CUPS && PortCtgpActive()) {
+        return PortCtgpResolve(gPortCtgpCupCourses[gPortCtgpCup * 4 + (courseIndex & 3)]);
+    }
+    gPortCtgpCourse = 0;
     if (gPortExtraCup && cupIndex == 3 + gPortExtraCup) return gPortExtraCupCourseIds[gPortExtraCup - 1][courseIndex & 3];
 #endif
     return gCupCourseIds[cupIndex * 4 + courseIndex];

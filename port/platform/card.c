@@ -185,3 +185,56 @@ int CARDi_RequestStreamCommand(u32 src, u32 dst, u32 len, CARDCallback callback,
     complete(callback, callbackArg, isAsync, true);
     return s_result == BACKUP_RESULT_OK;
 }
+
+// ------------------------------------------------------------------------------------------------ mods' new files
+// A mod's files that the original has not (CTGP Nitro's courses, ...): Mods.java appends them to the ROM with a table
+// {u32 offset, u32 size, u8 length, path} and, at the very end, {"XFS1", table offset, count}. FS_OpenFile falls back
+// on them for paths the ROM's own file system has not (decomp file_archive_access.c).
+static int extra_eq(const char *a, const uint8_t *b, int n) {
+    for (int i = 0; i < n; i++) {
+        int x = (unsigned char) a[i], y = b[i];
+        if (!x) return 0;
+        if (x >= 'A' && x <= 'Z') x += 32;
+        if (y >= 'A' && y <= 'Z') y += 32;
+        if (x != y) return 0;
+    }
+    return a[n] == 0;
+}
+
+int port_extra_file(const char *path, u32 *top, u32 *bottom) {
+    if (!g_rom || g_rom_size < 12) return 0;
+    const uint8_t *tail = g_rom + g_rom_size - 12;
+    if (memcmp(tail, "XFS1", 4) != 0) return 0;
+    uint32_t at, count;
+    memcpy(&at, tail + 4, 4);
+    memcpy(&count, tail + 8, 4);
+    while (*path == '/') path++;
+    const uint8_t *p = g_rom + at, *end = tail;
+    for (uint32_t i = 0; i < count && p + 9 <= end; i++) {
+        uint32_t off, size;
+        memcpy(&off, p, 4);
+        memcpy(&size, p + 4, 4);
+        int n = p[8];
+        if (p + 9 + n > end) break;
+        if (extra_eq(path, p + 9, n) && (uint64_t) off + size <= g_rom_size) {
+            *top = off;
+            *bottom = off + size;
+            return 1;
+        }
+        p += 9 + n;
+    }
+    return 0;
+}
+
+// CTGP Nitro 1.1.0 (Europe) as the active mod: its build file, a new file of the mod, names its release.
+int port_ctgp_nitro(void) {
+    static int known = -1;
+    if (known < 0) {
+        static const char build[] = "commit ee789393d8113c57069f4c70a7676e1f6bf1694c";
+        u32 top, bottom;
+        known = port_extra_file("buildinfo.txt", &top, &bottom) && bottom - top >= sizeof(build) - 1 &&
+                memcmp(g_rom + top, build, sizeof(build) - 1) == 0;
+        if (known) port_log("mod: CTGP Nitro 1.1.0: its cups and arenas are on the cup and stage screens (R)");
+    }
+    return known;
+}

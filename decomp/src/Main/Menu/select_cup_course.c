@@ -446,7 +446,8 @@ u32 GetSelectCupGridCupEnabled(u32 cupIndex) {
     s32 flagIndex;
 #ifdef PLATFORM_PORT
     extern int gPortExtraPage;
-    if (gPortExtraPage && cupIndex >= 4) return cupIndex == 4 || cupIndex == 5; // the extra page: the extra cups
+    if (gPortExtraPage == 1 && cupIndex >= 4) return cupIndex == 4 || cupIndex == 5; // the extra page: the extra cups
+    if (gPortExtraPage >= 2) return (u32) ((gPortExtraPage - 2) * 8 + cupIndex) < 18; // CTGP Nitro's cups
 #endif
 
     enabled = 0;

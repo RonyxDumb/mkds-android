@@ -118,6 +118,17 @@ u32 GetKartMessageIndex(u32 kartIndex) {
 
 #pragma thumb on
 u32 GetCourseMessageIndex(u32 courseId) {
+#ifdef PLATFORM_PORT
+    {
+        // The CTGP course raced as this one (port_ctgp.h): its own name.
+        extern int gPortCtgpCourse;
+        extern u32 PortCtgpProxyOf(u32 file);
+        extern u16 PortCtgpNameMessage(u32 file);
+        if (gPortCtgpCourse && PortCtgpProxyOf((u32) gPortCtgpCourse) == courseId) {
+            return PortCtgpNameMessage((u32) gPortCtgpCourse);
+        }
+    }
+#endif
     return gCourseMessageIndexTable[courseId];
 }
 #pragma thumb off

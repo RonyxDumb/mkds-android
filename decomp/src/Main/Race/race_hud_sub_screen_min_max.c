@@ -10,6 +10,16 @@ const u8 gRaceHudSubScreenMinMaxOrderPad[1] = {1};
 
 // Copies the name of row rowIndex (0 is the player of current entry 0, otherwise course record rowIndex - 1) into
 // nameOut; the whole 10 characters when copyFullLength is non-zero, else only as many as fit the width.
+#ifdef PLATFORM_PORT
+#include "Main/System/port_ctgp.h"
+// The map bounds of the CTGP course raced (port_ctgp.h): 0 the course map's, 1 the whole map's; NULL for others.
+static const s16 *PortCtgpMapBoundsFor(s32 kind) {
+    if (gPortCtgpCourse < PORT_CTGP_FIRST || gPortCtgpCourse >= PORT_CTGP_FIRST + PORT_CTGP_COUNT) return NULL;
+    if (gPortCtgpProxies[gPortCtgpCourse - PORT_CTGP_FIRST] != (u8) RaceHudSubScreenGetCurrentCourseId()) return NULL;
+    return gPortCtgpMapBounds[kind][gPortCtgpCourse - PORT_CTGP_FIRST];
+}
+#endif
+
 void CopyPlayerOrTimeRecordName(u32 rowIndex, u16 *nameOut, u32 copyFullLength) {
     u32 length;
     BOOL isHumanGhostOrPeer;
@@ -127,6 +137,15 @@ void GetRaceHudSubScreenKartIconsMinMax(IntPair *outFirst, IntPair *outSecond) {
     };
     s32 courseId = RaceHudSubScreenGetCurrentCourseId();
 
+#ifdef PLATFORM_PORT
+    {
+        const s16 *ctgp = PortCtgpMapBoundsFor(1); // a CTGP course: the mod's own map
+        if (ctgp != NULL) {
+            ComputeRaceHudSubScreenKartIconsMinMax(outFirst, outSecond, ctgp[0], ctgp[1], ctgp[2], ctgp[3]);
+            return;
+        }
+    }
+#endif
     ComputeRaceHudSubScreenKartIconsMinMax(outFirst, outSecond, rows[courseId][0], rows[courseId][1], rows[courseId][2],
                                            rows[courseId][3]);
 }
@@ -199,6 +218,15 @@ void GetRaceHudSubScreenCourseMinMax(IntPair *outFirst, IntPair *outSecond) {
     };
     s32 courseId = RaceHudSubScreenGetCurrentCourseId();
 
+#ifdef PLATFORM_PORT
+    {
+        const s16 *ctgp = PortCtgpMapBoundsFor(0); // a CTGP course: the mod's own map
+        if (ctgp != NULL) {
+            SetFixed12MinMaxFromWhole(outFirst, outSecond, ctgp[0], ctgp[1], ctgp[2], ctgp[3]);
+            return;
+        }
+    }
+#endif
     SetFixed12MinMaxFromWhole(outFirst, outSecond, rows[courseId][0], rows[courseId][1], rows[courseId][2],
                               rows[courseId][3]);
 }
@@ -263,6 +291,15 @@ void GetRaceHudSubScreenScrollLimits(IntPair *outFirst, IntPair *outSecond) {
     };
     s32 courseId = RaceHudSubScreenGetCurrentCourseId();
 
+#ifdef PLATFORM_PORT
+    {
+        const s16 *ctgp = PortCtgpMapBoundsFor(0); // a CTGP course: the mod's own map
+        if (ctgp != NULL) {
+            SetFixed12MinMaxFromWhole(outFirst, outSecond, ctgp[0], ctgp[1], ctgp[2], ctgp[3]);
+            return;
+        }
+    }
+#endif
     SetFixed12MinMaxFromWhole(outFirst, outSecond, rows[courseId][0], rows[courseId][1], rows[courseId][2],
                               rows[courseId][3]);
 }
