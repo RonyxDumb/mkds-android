@@ -307,6 +307,14 @@ void UpdateRace(void) {
     UpdateCollisionSlotBounds();
     UpdateCourseModels();
     UpdateKarts();
+#ifdef PLATFORM_PORT
+    {
+        extern void PortCheatsStep(void); // Main/Kart/port_cheats_impl.h
+        PortCheatsStep();
+        extern void PortRaceHudStep(void);
+        PortRaceHudStep();
+    }
+#endif
     if (gRace->mUpdateFramesMod8 == 0) {
         UpdateKartAiShared();
     }
@@ -324,6 +332,12 @@ void UpdateRace(void) {
             break;
     }
     ClearCameraEntryFlags();
+#ifdef PLATFORM_PORT
+    {
+        extern int g_port_first_person; // Main/Kart/camera.c PortUpdateRaceView sets it again
+        g_port_first_person = 0;
+    }
+#endif
     if (gRace->mUseChainCameras != 0) {
         if (gRace->mUseFirstChainCamera != 0) {
             viewMatrix = UpdateFirstChainCamera();
@@ -344,7 +358,14 @@ void UpdateRace(void) {
         }
     } else {
         UpdateChaseCamera(gRaceChaseCamera, GetKart(gRaceSetup->mEntryIndex));
+#ifdef PLATFORM_PORT
+        {
+            extern void PortUpdateRaceView(Camera *camera, Kart *kart);
+            PortUpdateRaceView(gRaceChaseCamera, GetKart(gRaceSetup->mEntryIndex));
+        }
+#else
         UpdateCameraView(gRaceChaseCamera);
+#endif
         gCurrentCamera = gRaceChaseCamera;
         gCurrentViewMatrix = &gRaceChaseCamera->mViewMatrix;
     }

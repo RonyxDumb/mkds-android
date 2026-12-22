@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Item/item_slot_tables.h"
 #include "Main/System/heap.h"
 #include "Main/System/heap_call.h"
@@ -174,6 +177,12 @@ void StartItemSlot(KartItems *slot, s32 forcedRowHandle, s32 rank, s32 isHumanGh
     if (slot->mActiveItem != ITEM_INFO_NONE) {
         return;
     }
+#ifdef PLATFORM_PORT
+    if (kartItems->mKartIndex != gRaceSetup->mEntryIndex && PortCheat(PORT_CHEAT_NO_CPU_ITEMS, NULL) &&
+        (kartItems->mKart->mEntryFlags & KART_ENTRY_CPU)) {
+        return; // no CPU items
+    }
+#endif
     slot->mSlotState = KART_ITEMS_SLOT_SPINNING;
     slot->mSlotShownItem = ITEM_INFO_NONE;
     if (!isWiFiRace) {
@@ -207,6 +216,14 @@ void StartItemSlot(KartItems *slot, s32 forcedRowHandle, s32 rank, s32 isHumanGh
         slot->mSlotResult = PickItem(GetKartVariant(kartItems->mKartIndex), forcedRowHandle, rank, isHumanGhostOrPeer,
                                      isEntryKart, ITEM_INFO_COUNT);
     }
+#ifdef PLATFORM_PORT
+    if (!isWiFiRace) {
+        slot->mSlotResult = PortCheatItemResult(kartItems, slot->mSlotResult); // item box overrides
+        if (isEntryKart && PortCheat(PORT_CHEAT_FAST_ROULETTE, NULL)) { // instant roulette
+            slot->mSlotFrames = slot->mSlotFrameCount > 2 ? slot->mSlotFrameCount - 2 : slot->mSlotFrames;
+        }
+    }
+#endif
     if (isWiFiRace) {
         StartOwnSlotResultSync(slot->mSlotResult);
         slot->mResultPending = TRUE;

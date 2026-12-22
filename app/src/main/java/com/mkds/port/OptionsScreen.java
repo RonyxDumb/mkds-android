@@ -147,13 +147,16 @@ final class OptionsScreen {
     // A clean settings look in the manner of a tablet's system settings: a light grouped background, white rounded
     // groups of rows with fine separators, a sidebar of sections with coloured icon tiles, green switches and
     // segmented controls whose selection slides; everything animates (opening, closing, sections, rows, controls).
-    private static final int BG = 0xfff2f2f7, CARD = 0xffffffff, INK = 0xff000000, INK_2 = 0xff8a8a8e;
-    private static final int HEADING = 0xff6d6d72, HAIRLINE = 0xffd1d1d6, PRESSED = 0xffe5e5ea;
-    private static final int ACCENT = 0xff007aff, GREEN = 0xff34c759, SWITCH_OFF = 0xffe9e9eb, TRACK = 0xffeeeef0;
-    private static final int CHEVRON = 0xffc4c4c7;
-    private static final String[] SECTIONS = {"Graphics", "Controls", "Game", "Mods"};
-    private static final String[] SECTION_ICONS = {"◐", "◎", "★", "✚"};
-    private static final int[] SECTION_TINTS = {0xff007aff, 0xffff9500, 0xff34c759, 0xffaf52de};
+    // The look of the Nintendo Switch port's settings (MKDS_RE_NX): a dark panel, the sections listed on the left
+    // with a cyan bar on the chosen one, rows with a title, a short line under it and their value in a dark box
+    // ("<  value  >"), and the controls' hints along the bottom.
+    private static final int BG = 0xff0a0f17, PANEL = 0xff111824, CARD = 0xff19212e, INK = 0xffffffff;
+    private static final int INK_2 = 0xff8d98a8, HEADING = 0xff8d98a8, HAIRLINE = 0xff253041, PRESSED = 0xff243246;
+    private static final int ACCENT = 0xff5fe0e6, GREEN = 0xff5fe0e6, SWITCH_OFF = 0xff0d131c, TRACK = 0xff0d131c;
+    private static final int CHEVRON = 0xff5b6678, TAB_ON = 0xff1d2838;
+    private static final String[] SECTIONS = {"Display", "Audio", "Controls & HUD", "Kart cheats", "Item cheats",
+            "Character cheats", "Game", "Mods"};
+    static final int SECTION_MODS = 7;
 
     private final Activity mActivity;
     private final Host mHost;
@@ -181,10 +184,32 @@ final class OptionsScreen {
         mRoot.addView(backdrop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable panelBg = new GradientDrawable();
+        panelBg.setCornerRadius(dp(16));
+        panelBg.setColor(PANEL);
+        panelBg.setStroke(Math.max(1, dp(1)), HAIRLINE);
+        panel.setBackground(panelBg);
+        panel.setClipToOutline(true);
+        FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        panelLp.setMargins(dp(28), dp(14), dp(28), dp(14));
+        mRoot.addView(panel, panelLp);
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        mRoot.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+        panel.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        // The hints along the bottom, as on the Switch.
+        View rule = new View(activity);
+        rule.setBackgroundColor(HAIRLINE);
+        panel.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+        TextView hints = new TextView(activity);
+        hints.setText(hint("L / R", "Tabs") + "      " + hint("D-pad", "Navigate") + "      " + hint("A", "Change")
+                + "      " + hint("B", "Resume"));
+        hints.setTextColor(INK_2);
+        hints.setTextSize(12);
+        hints.setPadding(dp(20), dp(8), dp(20), dp(8));
+        panel.addView(hints);
 
         // Sidebar: the title, the sections, and Close at the bottom.
         mSidebar = new LinearLayout(activity);
@@ -193,8 +218,8 @@ final class OptionsScreen {
         TextView title = new TextView(activity);
         title.setText("Settings");
         title.setTextColor(INK);
-        title.setTextSize(30);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        title.setTextSize(26);
+        title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         title.setPadding(dp(6), 0, 0, dp(10));
         mSidebar.addView(title);
         for (int i = 0; i < SECTIONS.length; i++) {
@@ -205,19 +230,17 @@ final class OptionsScreen {
             tab.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
             tab.setGravity(Gravity.CENTER_VERTICAL);
             tab.setPadding(dp(10), 0, dp(12), 0);
-            tab.setCompoundDrawablePadding(dp(12));
-            tab.setCompoundDrawablesRelative(new IconTile(SECTION_ICONS[i], SECTION_TINTS[i]), null, null, null);
             tab.setFocusable(true);
             tab.setClickable(true);
             tab.setOnClickListener(v -> showSection(index));
             mTabs[i] = tab;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
             lp.bottomMargin = dp(2);
             mSidebar.addView(tab, lp);
         }
         View spring = new View(activity);
         mSidebar.addView(spring, new LinearLayout.LayoutParams(1, 0, 1));
-        TextView close = pill("Done", true);
+        TextView close = pill("Resume", true);
         close.setOnClickListener(v -> close());
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
         closeLp.topMargin = dp(8);
@@ -228,7 +251,14 @@ final class OptionsScreen {
         sideScroll.setVerticalScrollBarEnabled(false);
         sideScroll.addView(mSidebar, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        row.addView(sideScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.28f));
+        row.addView(sideScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.26f));
+        View divider = new View(activity);
+        divider.setBackgroundColor(HAIRLINE);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(Math.max(1, dp(1)),
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        dlp.topMargin = dp(18);
+        dlp.bottomMargin = dp(18);
+        row.addView(divider, dlp);
 
         // Content.
         mScroll = new ScrollView(activity);
@@ -238,7 +268,7 @@ final class OptionsScreen {
         mContent = new LinearLayout(activity);
         mContent.setOrientation(LinearLayout.VERTICAL);
         mScroll.addView(mContent);
-        row.addView(mScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.72f));
+        row.addView(mScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.74f));
 
         showSection(mSection);
         // Opening: the sheet fades in and settles from slightly smaller.
@@ -251,6 +281,10 @@ final class OptionsScreen {
 
     View view() {
         return mRoot;
+    }
+
+    private static String hint(String key, String what) {
+        return key + "   " + what;
     }
 
     private boolean mClosing;
@@ -269,7 +303,7 @@ final class OptionsScreen {
 
     /** The mods changed (one added): the Mods section is shown again. */
     void refreshMods() {
-        if (mSection == 3) showSection(3);
+        if (mSection == SECTION_MODS) showSection(SECTION_MODS);
     }
 
     /** Keys while the screen is open: D-pad moves the focus, A chooses, L/R change the section, B / START close. */
@@ -364,15 +398,19 @@ final class OptionsScreen {
         mContent.removeAllViews();
         TextView large = new TextView(mActivity);
         large.setText(SECTIONS[index]);
-        large.setTextSize(30);
+        large.setTextSize(22);
         large.setTextColor(INK);
-        large.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        large.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         large.setPadding(dp(4), 0, 0, dp(6));
         mContent.addView(large);
         switch (index) {
             case 0: buildGraphics(); break;
-            case 1: buildControls(); break;
-            case 2: buildGame(); break;
+            case 1: buildAudio(); break;
+            case 2: buildControls(); break;
+            case 3: buildKartCheats(); break;
+            case 4: buildItemCheats(); break;
+            case 5: buildCharacterCheats(); break;
+            case 6: buildGame(); break;
             default: buildMods(); break;
         }
         mScroll.scrollTo(0, 0);
@@ -409,19 +447,33 @@ final class OptionsScreen {
                         mHost.restartGame();
                     });
         }
-        LinearLayout hud = group("Race map");
-        int[] hudSizes = {0, 70, 100, 130};
-        segmented(hud, "Map and ranking", new String[] {"Hidden", "S", "M", "L"},
-                indexOf(hudSizes, hudSize(mActivity)), i -> putInt("hud_size", hudSizes[i]));
-        segmented(hud, "Corner", new String[] {"↘", "↙", "↗", "↖"}, hudCorner(mActivity),
-                i -> putInt("hud_corner", i));
-        toggle(hud, "Ranking beside the map", "Off: the map alone (restarts the game)", showRanking(mActivity), v -> {
-            put("show_ranking", v);
-            mHost.restartGame();
-        });
+        LinearLayout look = group("Race view");
+        segmented(look, "Quality", new String[] {"DS", "High", "Ultra"}, Math.min(2, prefs(mActivity).getInt("quality", 0)),
+                i -> putInt("quality", i));
+        toggleByte(look, "First-person view", "Drive with the camera at the driver's eye level", 43);
+        String[] fov = {"Normal", "+5%", "+10%", "+15%", "+20%", "+25%", "+30%"};
+        segmentedByte(look, "Field of view", fov, 44);
         footnote("Display max draws extra frames between the game's own on 90, 120 and 144 Hz displays. 60 fps and a "
-                + "lower 3D resolution save battery. The race map shows the ranking and the time over it; hidden, the "
-                + "pause menu is chosen with the stick and A.");
+                + "lower 3D resolution save battery. High and Ultra quality add ray-traced sun shadows, ambient "
+                + "occlusion, glow and smooth edges to races.");
+    }
+
+    private void buildAudio() {
+        LinearLayout g = group("Volume");
+        String[] levels = {"0%", "25%", "50%", "75%", "100%"};
+        int master = Math.max(0, Math.min(4, (mActivity.getSharedPreferences("network",
+                android.content.Context.MODE_PRIVATE).getInt("volume", 100) + 12) / 25));
+        segmented(g, "Master volume", levels, master, i -> {
+            mActivity.getSharedPreferences("network", android.content.Context.MODE_PRIVATE).edit()
+                    .putInt("volume", i * 25).commit();
+            Native.setGameVolume(i * 25);
+            pushSettings();
+        });
+        // The game's own bytes: 0 for 100% ... 4 for silence.
+        segmented(g, "Music volume", levels, 4 - Math.min(4, prefs(mActivity).getInt("music_volume", 0)),
+                i -> putInt("music_volume", 4 - i));
+        segmented(g, "Sound effects volume", levels, 4 - Math.min(4, prefs(mActivity).getInt("sound_volume", 0)),
+                i -> putInt("sound_volume", 4 - i));
     }
 
     private void buildControls() {
@@ -447,6 +499,18 @@ final class OptionsScreen {
         toggle(look, "Vibration", null, haptics(mActivity), v -> put("haptics", v));
         segmented(look, "Buttons in menus", new String[] {"None", "L / R", "All"}, menuButtons(mActivity),
                 i -> putInt("menu_buttons", i));
+        LinearLayout hud = group("Race HUD");
+        int[] hudSizes = {0, 70, 100, 130};
+        segmented(hud, "Map and ranking", new String[] {"Hidden", "S", "M", "L"},
+                indexOf(hudSizes, hudSize(mActivity)), i -> putInt("hud_size", hudSizes[i]));
+        segmented(hud, "Corner", new String[] {"↘", "↙", "↗", "↖"}, hudCorner(mActivity),
+                i -> putInt("hud_corner", i));
+        toggle(hud, "Ranking beside the map", "Off: the map alone (restarts the game)", showRanking(mActivity), v -> {
+            put("show_ranking", v);
+            mHost.restartGame();
+        });
+        toggleBit(hud, "Race timer", "The race clock under the lap counter", 45, 1);
+        toggleBit(hud, "Speedometer", "Your speed while driving", 45, 2);
         LinearLayout pad = group("Gamepad");
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
         toggle(pad, "X looks back", "In races X turns the camera round (L still uses the item); restarts the game",
@@ -461,6 +525,59 @@ final class OptionsScreen {
                 + "instead of the stick. In Balloon Battle, Select also blows into the microphone: balloons inflate "
                 + "while driving. With auto-accelerate, one thumb steers with the stick and the other drifts with R. Buttons in menus: "
                 + "for mods whose menus use L and R (or the stick and A), shown outside races too.");
+    }
+
+    private void buildKartCheats() {
+        LinearLayout g = group("Your kart");
+        toggleBit(g, "Permanent star", "Renew star power while racing", 33, 1);
+        toggleBit(g, "No terrain slowdown", "Maintain speed on slower ground", 33, 2);
+        toggleBit(g, "Easy mini-turbo", "Release a drift to get its boost immediately", 33, 4);
+        toggleBit(g, "No spinouts", "Block spin reactions from hazards", 33, 8);
+        toggleBit(g, "No lightning shrink", "Prevent lightning from shrinking your kart", 33, 16);
+        toggleBit(g, "No Blooper ink", "Keep your view clear when a Blooper strikes", 33, 32);
+        String[] speeds = new String[13];
+        for (int i = 0; i < speeds.length; i++) speeds[i] = (100 + i * 25) + "%";
+        segmentedByte(g, "Top speed", speeds, 36);
+        toggleBit(g, "Moon jump", "Tap your drift button for a much higher hop", 33, 64);
+        toggleBit(g, "Quick respawn", "Return to the track sooner after a fall", 33, 128);
+        toggleBit(g, "Perfect rocket start", "Get the strongest boost when the race starts", 34, 1);
+        toggleBit(g, "Always turbo", "Boost again when the current one ends", 34, 8);
+        segmentedByte(g, "VS lap count", new String[] {"Course", "1", "2", "3", "4", "5"}, 37);
+        footnote("Cheats apply to your kart in races on this device: not online and not with other consoles.");
+    }
+
+    private static final String[] ITEMS = {"Off", "Green Shell", "Red Shell", "Banana", "Fake Item Box", "Mushroom",
+            "Triple Mushrooms", "Bob-omb", "Blue Shell", "Lightning", "Triple Green Shells", "Triple Bananas",
+            "Triple Red Shells", "Star", "Golden Mushroom", "Bullet Bill", "Blooper", "Boo"};
+
+    private void buildItemCheats() {
+        LinearLayout g = group("Your items");
+        toggleBit(g, "Infinite mushrooms", "Keep regular and triple mushrooms after use", 34, 16);
+        toggleBit(g, "Instant roulette", "Skip the item box spin", 34, 32);
+        segmentedByte(g, "Item box override", ITEMS, 38);
+        segmentedByte(g, "Refill item", ITEMS, 39);
+        toggleBit(g, "Rapid fire", "Hold the item button to use items repeatedly", 34, 64);
+        toggleBit(g, "Longer Boo", "Double the duration of your Boo effect", 35, 1);
+        toggleBit(g, "Longer Bullet Bill", "Keep Bullet Bill active for up to twice as long", 35, 2);
+        LinearLayout cpu = group("CPU rivals");
+        toggleBit(cpu, "No CPU items", "CPU rivals skip item boxes", 34, 128);
+        segmentedByte(cpu, "CPU item boxes", ITEMS, 40);
+    }
+
+    private void buildCharacterCheats() {
+        LinearLayout g = group("Size");
+        String[] sizes = {"100%", "50%", "75%", "125%", "150%", "200%"};
+        segmentedByte(g, "Player size", sizes, 41);
+        segmentedByte(g, "CPU size", sizes, 42);
+        LinearLayout sg = group("Shy Guy");
+        int[] rows = {3, 0, 1, 2, 4, 5, 6, 7};
+        segmented(sg, "Colour in races", new String[] {"Red", "Green", "Blue", "Yellow", "Black", "Light blue", "Pink",
+                "White"}, indexOf(rows, shyGuyColour(mActivity)), i -> {
+                    putInt("shy_guy_colour", rows[i]);
+                    mHost.restartGame();
+                });
+        toggle(sg, "Shy Guy among the CPU rivals", "When every character is unlocked",
+                prefs(mActivity).getBoolean("cpu_shy_guy", true), v -> put("cpu_shy_guy", v));
     }
 
     private void buildGame() {
@@ -480,14 +597,6 @@ final class OptionsScreen {
         });
         LinearLayout look = group("App icon");
         segmented(look, "Icon", new String[] {"Original", "Fan art"}, appIcon(mActivity), i -> setAppIcon(mActivity, i));
-        LinearLayout sg = group("Shy Guy");
-        // The game's own colour rows of Shy Guy (HH_color.NCLR), in their order.
-        int[] rows = {3, 0, 1, 2, 4, 5, 6, 7};
-        segmented(sg, "Colour in races", new String[] {"Red", "Green", "Blue", "Yellow", "Black", "Light blue", "Pink",
-                "White"}, indexOf(rows, shyGuyColour(mActivity)), i -> {
-                    putInt("shy_guy_colour", rows[i]);
-                    mHost.restartGame();
-                });
         LinearLayout lang = group("Language");
         // The game's languages (Europe): the IDs the game uses (1 English .. 5 Spanish).
         String[] names = {"EN", "FR", "DE", "IT", "ES"};
@@ -531,7 +640,7 @@ final class OptionsScreen {
     private void chooseMod(String name) {
         if (name.equals(Mods.active(mActivity))) return;
         Mods.setActive(mActivity, name);
-        showSection(3);
+        showSection(SECTION_MODS);
         mHost.onModChosen();
     }
 
@@ -542,7 +651,7 @@ final class OptionsScreen {
                 .setPositiveButton("Remove", (d, w) -> {
                     boolean wasActive = name.equals(Mods.active(mActivity));
                     Mods.remove(mActivity, name);
-                    showSection(3);
+                    showSection(SECTION_MODS);
                     if (wasActive) mHost.onModChosen();
                 })
                 .setNegativeButton("Cancel", null)
@@ -562,12 +671,42 @@ final class OptionsScreen {
     // (issue #53).
     private void put(String key, boolean value) {
         prefs(mActivity).edit().putBoolean(key, value).commit();
-        mHost.onOptionsChanged();
+        pushSettings();
     }
 
     private void putInt(String key, int value) {
         prefs(mActivity).edit().putInt(key, value).commit();
+        pushSettings();
+    }
+
+    // The port's raw setting bytes (33.. : cheats, race view, HUD), kept as "b<index>" and sent to the game at once.
+    static int settingByte(android.content.Context c, int index) { return prefs(c).getInt("b" + index, 0); }
+
+    private void putByte(int index, int value) {
+        prefs(mActivity).edit().putInt("b" + index, value & 0xff).commit();
+        pushSettings();
+    }
+
+    private void pushSettings() {
+        Native.setSettings(GameSettings.bytes(mActivity, prefs(mActivity).getInt("language",
+                MainActivity.gameLanguage())));
         mHost.onOptionsChanged();
+    }
+
+    private void toggleByte(LinearLayout card, String title, String subtitle, int index) {
+        toggle(card, title, subtitle, settingByte(mActivity, index) != 0, v -> putByte(index, v ? 1 : 0));
+    }
+
+    private void toggleBit(LinearLayout card, String title, String subtitle, int index, int bit) {
+        toggle(card, title, subtitle, (settingByte(mActivity, index) & bit) != 0, v -> {
+            int b = settingByte(mActivity, index);
+            putByte(index, v ? b | bit : b & ~bit);
+        });
+    }
+
+    private void segmentedByte(LinearLayout card, String title, String[] options, int index) {
+        segmented(card, title, options, Math.min(options.length - 1, settingByte(mActivity, index)),
+                i -> putByte(index, i));
     }
 
     private static int indexOf(int[] values, int v) {
@@ -583,19 +722,26 @@ final class OptionsScreen {
 
     private void styleTab(TextView tab, boolean selected) {
         // The selected section: a blue rounded fill that fades in, white text; the others plain.
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(ACCENT);
+        GradientDrawable fill = new GradientDrawable();
+        fill.setCornerRadius(dp(6));
+        fill.setColor(TAB_ON);
+        GradientDrawable bar = new GradientDrawable();
+        bar.setCornerRadius(dp(2));
+        bar.setColor(ACCENT);
+        android.graphics.drawable.LayerDrawable bg = new android.graphics.drawable.LayerDrawable(
+                new Drawable[] {fill, bar});
+        bg.setLayerInset(1, 0, dp(9), 0, dp(9));
+        bg.setLayerWidth(1, dp(3));
         bg.setAlpha(0);
-        tab.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000), bg, maskOf(dp(10))));
+        tab.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ffffff), bg, maskOf(dp(6))));
         if (selected) {
             ValueAnimator a = ValueAnimator.ofInt(0, 255);
             a.setDuration(200);
             a.addUpdateListener(an -> bg.setAlpha((int) an.getAnimatedValue()));
             a.start();
         }
-        tab.setTextColor(selected ? Color.WHITE : INK);
-        tab.setTypeface(Typeface.create(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL));
+        tab.setTextColor(selected ? ACCENT : 0xffc9d1dc);
+        tab.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
     }
 
     private TextView pill(String text, boolean strong) {
@@ -604,9 +750,9 @@ final class OptionsScreen {
         t.setTextSize(15);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(strong ? Color.WHITE : ACCENT);
+        t.setTextColor(strong ? 0xff0a0f17 : ACCENT);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(12));
+        bg.setCornerRadius(dp(8));
         bg.setColor(strong ? ACCENT : CARD);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), bg, maskOf(dp(12))));
         t.setFocusable(true);
@@ -630,7 +776,7 @@ final class OptionsScreen {
             h.setLetterSpacing(0.08f);
             h.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             h.setTextColor(HEADING);
-            h.setPadding(dp(16), mContent.getChildCount() == 0 ? 0 : dp(20), 0, dp(8));
+            h.setPadding(dp(6), mContent.getChildCount() <= 1 ? dp(4) : dp(16), 0, dp(6));
             mContent.addView(h);
         } else {
             View gap = new View(mActivity);
@@ -639,8 +785,8 @@ final class OptionsScreen {
         LinearLayout card = new LinearLayout(mActivity);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(CARD);
+        bg.setCornerRadius(dp(8));
+        bg.setColor(0x00000000);
         card.setBackground(bg);
         card.setClipToOutline(true);
         mContent.addView(card, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -659,21 +805,15 @@ final class OptionsScreen {
     }
 
     private LinearLayout rowIn(LinearLayout card) {
-        if (card.getChildCount() > 0) {
-            View line = new View(mActivity);
-            line.setBackgroundColor(HAIRLINE);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    Math.max(1, dp(0.5f)));
-            lp.leftMargin = dp(16);
-            card.addView(line, lp);
-        }
         LinearLayout row = new LinearLayout(mActivity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(48));
-        row.setPadding(dp(16), dp(6), dp(14), dp(6));
-        card.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.setMinimumHeight(dp(46));
+        row.setPadding(dp(14), dp(5), dp(8), dp(5));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.bottomMargin = dp(6);
+        card.addView(row, rlp);
         return row;
     }
 
@@ -682,7 +822,7 @@ final class OptionsScreen {
         box.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(mActivity);
         t.setText(title);
-        t.setTextSize(16);
+        t.setTextSize(15);
         t.setTextColor(INK);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
         t.setSingleLine(true);
@@ -691,7 +831,7 @@ final class OptionsScreen {
         if (subtitle != null) {
             TextView s = new TextView(mActivity);
             s.setText(subtitle);
-            s.setTextSize(13);
+            s.setTextSize(11);
             s.setTextColor(INK_2);
             box.addView(s);
         }
@@ -703,14 +843,15 @@ final class OptionsScreen {
         LinearLayout row = rowIn(card);
         labels(row, title, null);
         Segmented seg = new Segmented(options, selected, pick);
-        row.addView(seg, new LinearLayout.LayoutParams(dp(Math.max(160, options.length * 64)), dp(36)));
+        row.addView(seg, new LinearLayout.LayoutParams(dp(170), dp(32)));
+        rowFeedback(row, () -> seg.choose((seg.mSelected + 1) % options.length));
     }
 
     private void toggle(LinearLayout card, String title, String subtitle, boolean on, Flip flip) {
         LinearLayout row = rowIn(card);
         labels(row, title, subtitle);
         Switch sw = new Switch(on);
-        row.addView(sw, new LinearLayout.LayoutParams(dp(52), dp(32)));
+        row.addView(sw, new LinearLayout.LayoutParams(dp(170), dp(32)));
         rowFeedback(row, () -> {
             sw.set(!sw.on);
             flip.flipped(sw.on);
@@ -756,24 +897,31 @@ final class OptionsScreen {
         android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
         states.setEnterFadeDuration(80);
         states.setExitFadeDuration(260);
-        states.addState(new int[] {android.R.attr.state_pressed}, new android.graphics.drawable.ColorDrawable(PRESSED));
-        states.addState(new int[] {android.R.attr.state_focused}, new android.graphics.drawable.ColorDrawable(0x22007aff));
-        states.addState(new int[0], new android.graphics.drawable.ColorDrawable(0x00000000));
+        states.addState(new int[] {android.R.attr.state_pressed}, roundFill(PRESSED, 0));
+        states.addState(new int[] {android.R.attr.state_focused}, roundFill(TAB_ON, ACCENT));
+        states.addState(new int[0], roundFill(CARD, 0));
         row.setBackground(states);
         row.setFocusable(true);
         row.setClickable(true);
         row.setOnClickListener(v -> run.run());
     }
 
+    private Drawable roundFill(int color, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(8));
+        d.setColor(color);
+        if (stroke != 0) d.setStroke(dp(1.5f), stroke);
+        return d;
+    }
+
     // ---------------------------------------------------------------------------------------- controls
-    /** iOS-style segmented control: a light track, a white thumb with a soft shadow that slides to the choice. */
+    /** A choice as on the Switch: the value in a dark box between two arrows; the arrows (or left / right) change it. */
     private final class Segmented extends View {
         private final String[] mOptions;
         private final Pick mPick;
-        private int mSelected;
-        private float mThumb; // animated position, in segments
-        private final Paint mTrack = new Paint(Paint.ANTI_ALIAS_FLAG), mThumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
-                mText = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int mSelected;
+        private float mSlide; // -1..1 while the new value slides in
+        private final Paint mBox = new Paint(Paint.ANTI_ALIAS_FLAG), mText = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF mRect = new RectF();
 
         Segmented(String[] options, int selected, Pick pick) {
@@ -781,11 +929,6 @@ final class OptionsScreen {
             mOptions = options;
             mPick = pick;
             mSelected = Math.max(0, Math.min(selected, options.length - 1));
-            mThumb = mSelected;
-            mTrack.setColor(TRACK);
-            mThumbPaint.setColor(Color.WHITE);
-            mThumbPaint.setShadowLayer(dp(3), 0, dp(1), 0x33000000);
-            setLayerType(LAYER_TYPE_SOFTWARE, null); // the shadow
             mText.setTextAlign(Paint.Align.CENTER);
             mText.setTextSize(dp(13));
             setFocusable(true);
@@ -793,25 +936,26 @@ final class OptionsScreen {
             setOnClickListener(v -> choose((mSelected + 1) % mOptions.length)); // A with a gamepad: next
             setOnKeyListener((v, code, e) -> {
                 if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (code == KeyEvent.KEYCODE_DPAD_LEFT && mSelected > 0) {
-                    choose(mSelected - 1);
+                if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    choose((mSelected + mOptions.length - 1) % mOptions.length);
                     return true;
                 }
-                if (code == KeyEvent.KEYCODE_DPAD_RIGHT && mSelected < mOptions.length - 1) {
-                    choose(mSelected + 1);
+                if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                    choose((mSelected + 1) % mOptions.length);
                     return true;
                 }
                 return false;
             });
         }
 
-        private void choose(int index) {
+        void choose(int index) {
             if (index == mSelected) return;
-            ValueAnimator a = ValueAnimator.ofFloat(mThumb, index);
-            a.setDuration(320);
-            a.setInterpolator(new android.view.animation.OvershootInterpolator(0.9f));
+            float from = index > mSelected ? 1f : -1f;
+            ValueAnimator a = ValueAnimator.ofFloat(from, 0f);
+            a.setDuration(180);
+            a.setInterpolator(new DecelerateInterpolator());
             a.addUpdateListener(an -> {
-                mThumb = (float) an.getAnimatedValue();
+                mSlide = (float) an.getAnimatedValue();
                 invalidate();
             });
             a.start();
@@ -823,35 +967,32 @@ final class OptionsScreen {
         @Override
         public boolean onTouchEvent(MotionEvent e) {
             if (e.getAction() == MotionEvent.ACTION_UP) {
-                int index = (int) (e.getX() / getWidth() * mOptions.length);
-                choose(Math.max(0, Math.min(index, mOptions.length - 1)));
+                if (e.getX() < getWidth() * 0.3f) choose((mSelected + mOptions.length - 1) % mOptions.length);
+                else choose((mSelected + 1) % mOptions.length);
             }
             return true;
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), seg = w / mOptions.length, r = dp(9);
+            float w = getWidth(), h = getHeight(), r = dp(6);
+            mBox.setColor(TRACK);
             mRect.set(0, 0, w, h);
-            c.drawRoundRect(mRect, r, r, mTrack);
-            float inset = dp(2.5f);
-            mRect.set(mThumb * seg + inset, inset, (mThumb + 1) * seg - inset, h - inset);
-            c.drawRoundRect(mRect, r - inset, r - inset, mThumbPaint);
-            if (isFocused()) {
-                Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-                ring.setStyle(Paint.Style.STROKE);
-                ring.setStrokeWidth(dp(2));
-                ring.setColor(ACCENT);
-                mRect.set(1, 1, w - 1, h - 1);
-                c.drawRoundRect(mRect, r, r, ring);
+            c.drawRoundRect(mRect, r, r, mBox);
+            float y = h / 2 - (mText.descent() + mText.ascent()) / 2;
+            if (mOptions.length > 1) {
+                mText.setColor(ACCENT);
+                mText.setTypeface(Typeface.DEFAULT);
+                c.drawText("<", dp(14), y, mText);
+                c.drawText(">", w - dp(14), y, mText);
             }
-            for (int i = 0; i < mOptions.length; i++) {
-                boolean on = i == mSelected;
-                mText.setColor(on ? INK : 0xff3c3c43);
-                mText.setTypeface(Typeface.create(Typeface.DEFAULT, on ? Typeface.BOLD : Typeface.NORMAL));
-                float y = h / 2 - (mText.descent() + mText.ascent()) / 2;
-                c.drawText(mOptions[i], (i + 0.5f) * seg, y, mText);
-            }
+            c.save();
+            c.clipRect(dp(26), 0, w - dp(26), h);
+            mText.setColor(INK);
+            mText.setAlpha((int) (255 * (1 - Math.abs(mSlide))));
+            c.drawText(mOptions[mSelected], w / 2 + mSlide * dp(24), y, mText);
+            mText.setAlpha(255);
+            c.restore();
         }
     }
 
@@ -895,49 +1036,34 @@ final class OptionsScreen {
         public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
-    /** A switch: a pill track (grey off, the game's red on) with a white knob that slides. */
+    /** On / Off as on the Switch: the word in a dark box, cyan when on. */
     private final class Switch extends View {
         boolean on;
-        private float mPos;
         private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF mRect = new RectF();
 
         Switch(boolean on) {
             super(mActivity);
             this.on = on;
-            mPos = on ? 1 : 0;
-            setLayerType(LAYER_TYPE_SOFTWARE, null);
+            mPaint.setTextAlign(Paint.Align.CENTER);
+            mPaint.setTextSize(dp(13));
         }
 
         void set(boolean value) {
             on = value;
-            ValueAnimator a = ValueAnimator.ofFloat(mPos, value ? 1 : 0);
-            a.setDuration(300);
-            a.setInterpolator(new android.view.animation.OvershootInterpolator(1.1f));
-            a.addUpdateListener(an -> {
-                mPos = (float) an.getAnimatedValue();
-                invalidate();
-            });
-            a.start();
+            invalidate();
             performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
         }
 
         @Override
         protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), r = h / 2;
-            int off = SWITCH_OFF;
-            float p = Math.max(0f, Math.min(1f, mPos));
-            int red = (int) (Color.red(off) + (Color.red(GREEN) - Color.red(off)) * p);
-            int green = (int) (Color.green(off) + (Color.green(GREEN) - Color.green(off)) * p);
-            int blue = (int) (Color.blue(off) + (Color.blue(GREEN) - Color.blue(off)) * p);
-            mPaint.setShadowLayer(0, 0, 0, 0);
-            mPaint.setColor(Color.rgb(red, green, blue));
+            float w = getWidth(), h = getHeight(), r = dp(6);
+            mPaint.setColor(SWITCH_OFF);
             mRect.set(0, 0, w, h);
             c.drawRoundRect(mRect, r, r, mPaint);
-            float knob = r - dp(2.5f), cx = r + (w - 2 * r) * mPos;
-            mPaint.setColor(Color.WHITE);
-            mPaint.setShadowLayer(dp(2), 0, dp(1), 0x40000000);
-            c.drawCircle(cx, r, knob, mPaint);
+            mPaint.setColor(on ? ACCENT : INK_2);
+            float y = h / 2 - (mPaint.descent() + mPaint.ascent()) / 2;
+            c.drawText(on ? "On" : "Off", w / 2, y, mPaint);
         }
     }
 

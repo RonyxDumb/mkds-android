@@ -66,6 +66,7 @@ final class GameSettings {
         b[SOUND_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("sound_volume", 0));
         b[QUALITY] = (byte) Math.min(2, OptionsScreen.prefs(c).getInt("quality", 0));
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
+        for (int i = 33; i < 48; i++) b[i] = (byte) OptionsScreen.settingByte(c, i); // cheats, race view, HUD
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
             b[VERSION_MAJOR] = (byte) Integer.parseInt(version[0]);
@@ -115,6 +116,7 @@ final class GameSettings {
         e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
         e.putInt("quality", Math.min(2, b[QUALITY]));
+        for (int i = 33; i < 48; i++) e.putInt("b" + i, b[i] & 0xff);
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;
         if (volume != volume(c)) {

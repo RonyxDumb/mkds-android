@@ -1032,6 +1032,13 @@ u16 GetLapCount(void) {
     lapCount = 1;
     raceSetup = gRaceSetup;
     if (raceSetup->mMode != MODE_BATTLE) {
+#ifdef PLATFORM_PORT
+        {
+            extern s32 PortCheatValue(s32 index); // VS lap count (Main/Kart/port_cheats.h)
+            s32 laps = raceSetup->mMode == MODE_VS ? PortCheatValue(37) : 0;
+            if (laps > 0 && laps <= 5) return (u16) laps;
+        }
+#endif
         if (raceSetup->mLapCount <= 0) {
             lapCount = gCourseMap->mSettings->mLapCountOrBattleSeconds;
         } else {

@@ -240,6 +240,13 @@ JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isRacePaused(JNIEnv *env, j
     return present_race_paused();
 }
 
+JNIEXPORT jlong JNICALL Java_com_mkds_port_Native_raceInfo(JNIEnv *env, jclass cls) {
+    (void) env;
+    (void) cls;
+    extern uint64_t present_race_info(void);
+    return (jlong) present_race_info();
+}
+
 JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isRace(JNIEnv *env, jclass cls) {
     (void) env, (void) cls;
     extern bool present_is_race(void);
