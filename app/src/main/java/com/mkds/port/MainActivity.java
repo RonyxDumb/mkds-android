@@ -497,6 +497,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             if (mFps == null) return;
             boolean on = OptionsScreen.showFps(MainActivity.this);
             mFps.setVisibility(on ? View.VISIBLE : View.GONE);
+            // Its corner (Settings → Controls & HUD → FPS counter position): top right, top left, bottom right, bottom left.
+            int corner = OptionsScreen.prefs(MainActivity.this).getInt("fps_corner", 0);
+            int gravity = (corner >= 2 ? android.view.Gravity.BOTTOM : android.view.Gravity.TOP)
+                    | (corner % 2 == 1 ? android.view.Gravity.START : android.view.Gravity.END);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mFps.getLayoutParams();
+            if (lp != null && lp.gravity != gravity) {
+                lp.gravity = gravity;
+                mFps.setLayoutParams(lp);
+            }
             if (on) {
                 int f = Native.fps();
                 mFps.setText((f >>> 16) + " fps  (game " + (f & 0xffff) + ")");

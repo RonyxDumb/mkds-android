@@ -45,7 +45,7 @@ final class GameSettings {
         b[LOOK_BACK] = flag(OptionsScreen.lookBack(c));
         b[DPAD_A] = flag(OptionsScreen.dpadCenterA(c));
         b[FRAME_RATE] = flag(OptionsScreen.highFrameRate(c));
-        b[RESOLUTION] = (byte) OptionsScreen.maxScale(c);
+        b[RESOLUTION] = (byte) (OptionsScreen.maxScale(c) == 8 ? 5 : Math.min(4, OptionsScreen.maxScale(c)));
         b[TEXTURES] = (byte) OptionsScreen.textureFilter(c);
         b[MENU_SCREENS] = (byte) OptionsScreen.menuScreens(c);
         b[MAP_SIZE] = (byte) indexOf(MAP_SIZES, OptionsScreen.hudSize(c), 2);
@@ -98,7 +98,7 @@ final class GameSettings {
         e.putBoolean("look_back", b[LOOK_BACK] != 0);
         e.putBoolean("dpad_center_a", b[DPAD_A] != 0);
         e.putBoolean("high_fps", b[FRAME_RATE] != 0);
-        e.putInt("max_scale", Math.min(4, b[RESOLUTION]));
+        e.putInt("max_scale", b[RESOLUTION] == 5 ? 8 : Math.min(4, b[RESOLUTION]));
         e.putInt("texture_filter", Math.min(2, b[TEXTURES]));
         e.putInt("menu_screens", Math.min(2, b[MENU_SCREENS]));
         e.putInt("hud_size", MAP_SIZES[Math.min(3, b[MAP_SIZE])]);

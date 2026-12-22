@@ -427,11 +427,18 @@ final class OptionsScreen {
         LinearLayout g = group("Display");
         segmented(g, "Frame rate", new String[] {"60 fps", "Display max"}, highFrameRate(mActivity) ? 1 : 0,
                 i -> put("high_fps", i == 1));
-        int[] scales = {0, 1, 2, 3, 4};
-        segmented(g, "3D resolution", new String[] {"Auto", "1×", "2×", "3×", "4×"},
+        int[] scales = {0, 1, 2, 3, 4, 8};
+        segmented(g, "3D resolution", new String[] {"Auto", "1×", "2×", "3×", "4×", "8×"},
                 indexOf(scales, maxScale(mActivity)), i -> putInt("max_scale", scales[i]));
         segmented(g, "Textures", new String[] {"Original", "Smooth", "HD"}, textureFilter(mActivity),
                 i -> putInt("texture_filter", i));
+        segmented(g, "Screen layout", new String[] {"Widescreen", "Stacked", "Side by side", "Large top",
+                "Large bottom", "Top only", "Bottom only", "Bottom inset", "Top inset"},
+                prefs(mActivity).getInt("screen_layout", 0), i -> putInt("screen_layout", i));
+        segmented(g, "Screen spacing", new String[] {"None", "Narrow", "Medium", "Wide"},
+                prefs(mActivity).getInt("screen_gap", 0), i -> putInt("screen_gap", i));
+        toggle(g, "Swap screens", "Reverse the top and bottom screens in DS layouts",
+                prefs(mActivity).getBoolean("swap_screens", false), v -> put("swap_screens", v));
         segmented(g, "Menus", new String[] {"Both screens", "Touch screen", "One screen"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
         segmented(g, "Objects drawn", new String[] {"As on DS", "Farther", "Always"}, drawDistance(mActivity), i -> {
@@ -490,6 +497,9 @@ final class OptionsScreen {
                 i -> put("big_drift", i == 1));
         toggle(g, "Drift button by the stick", "A second R beside the stick, for the steering thumb (move it with "
                 + "Edit layout)", prefs(mActivity).getBoolean("stick_drift", false), v -> put("stick_drift", v));
+        segmented(g, "Turbo button", new String[] {"Off", "On"}, Math.min(1, settingByte(mActivity, 47) & 3),
+                i -> putByte(47, (settingByte(mActivity, 47) & ~3) | i));
+        toggleBit(g, "Swap item and drift", "L drifts and R uses the item while driving", 47, 4);
         LinearLayout look = group("Buttons");
         action(look, "Edit layout", "Move and resize the on-screen buttons", mHost::editLayout);
         int[] sizes = {80, 100, 120, 140};
@@ -512,6 +522,8 @@ final class OptionsScreen {
             mHost.restartGame();
         });
         toggleBit(hud, "Race timer", "The race clock under the lap counter", 45, 1);
+        segmented(hud, "FPS counter position", new String[] {"Top right", "Top left", "Bottom right", "Bottom left"},
+                prefs(mActivity).getInt("fps_corner", 0), i -> putInt("fps_corner", i));
         toggleBit(hud, "Speedometer", "Your speed while driving", 45, 2);
         LinearLayout pad = group("Gamepad");
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
@@ -544,6 +556,8 @@ final class OptionsScreen {
         toggleBit(g, "Quick respawn", "Return to the track sooner after a fall", 33, 128);
         toggleBit(g, "Perfect rocket start", "Get the strongest boost when the race starts", 34, 1);
         toggleBit(g, "Always turbo", "Boost again when the current one ends", 34, 8);
+        toggleBit(g, "Drive through traffic", "Pass through cars, buses and trucks", 34, 2);
+        toggleBit(g, "Drive through racers", "Your kart passes through other racers", 34, 4);
         segmentedByte(g, "VS lap count", new String[] {"Course", "1", "2", "3", "4", "5"}, 37);
         footnote("Cheats apply to your kart in races on this device: not online and not with other consoles.");
     }
@@ -561,6 +575,10 @@ final class OptionsScreen {
         toggleBit(g, "Rapid fire", "Hold the item button to use items repeatedly", 34, 64);
         toggleBit(g, "Longer Boo", "Double the duration of your Boo effect", 35, 1);
         toggleBit(g, "Longer Bullet Bill", "Keep Bullet Bill active for up to twice as long", 35, 2);
+        toggleBit(g, "Blue shell shield", "Protect your kart from blue shell blasts", 35, 4);
+        toggleBit(g, "Fast blue shells", "Your blue shells chase rivals faster", 35, 32);
+        toggleBit(g, "Mega Bob-ombs", "Double the blast radius of your Bob-ombs", 35, 64);
+        toggleBit(g, "Short Bob-omb fuse", "Detonate your Bob-ombs shortly after they land", 35, 128);
         LinearLayout cpu = group("CPU rivals");
         toggleBit(cpu, "No CPU items", "CPU rivals skip item boxes", 34, 128);
         segmentedByte(cpu, "CPU item boxes", ITEMS, 40);
@@ -571,6 +589,9 @@ final class OptionsScreen {
         String[] sizes = {"100%", "50%", "75%", "125%", "150%", "200%"};
         segmentedByte(g, "Player size", sizes, 41);
         segmentedByte(g, "CPU size", sizes, 42);
+        toggleBit(g, "Bouncing Yaris", "Squash and stretch player and CPU karts as they bounce", 35, 8);
+        LinearLayout done = group("Progress");
+        toggleBit(done, "100% completed", "Unlock everything in solo menus. Keeps your save intact.", 35, 16);
         LinearLayout sg = group("Shy Guy");
         int[] rows = {3, 0, 1, 2, 4, 5, 6, 7};
         segmented(sg, "Colour in races", new String[] {"Red", "Green", "Blue", "Yellow", "Black", "Light blue", "Pink",

@@ -30,6 +30,9 @@ enum {
     PORT_CHEAT_BLUE_SHELL_SHIELD = 1 << 18,
     PORT_CHEAT_KART_BOUNCE = 1 << 19,     // karts squash and stretch as they bounce
     PORT_CHEAT_COMPLETE = 1 << 20,        // everything unlocked in the menus (the save is kept)
+    PORT_CHEAT_FAST_BLUE_SHELL = 1 << 21, // the player's blue shells chase faster
+    PORT_CHEAT_MEGA_BOMBS = 1 << 22,      // twice the blast radius of the player's Bob-ombs
+    PORT_CHEAT_SHORT_FUSE = 1 << 23,      // the player's Bob-ombs go off shortly after they land
 };
 
 // Values (bytes 36..): top speed 100% + 25% per step (0..12), VS lap count (0: the game's, 1..5), item box override,

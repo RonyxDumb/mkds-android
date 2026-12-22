@@ -12,9 +12,9 @@ import android.view.KeyEvent;
  */
 final class GamepadMapping {
     private static final String[] NAMES = {"A", "B", "X", "Y", "L", "R", "START", "SELECT", "UP", "DOWN", "LEFT",
-            "RIGHT"};
+            "RIGHT", "TURBO"};
     private static final int[] BITS = {Native.A, Native.B, Native.X, Native.Y, Native.L, Native.R, Native.START,
-            Native.SELECT, Native.UP, Native.DOWN, Native.LEFT, Native.RIGHT};
+            Native.SELECT, Native.UP, Native.DOWN, Native.LEFT, Native.RIGHT, Native.TURBO};
 
     private static int[] sKeys; // per DS button, its chosen key (0: the usual one)
 

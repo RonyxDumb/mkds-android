@@ -59,21 +59,33 @@ void PortRaceHudStep(void) {
 static void PortCheatSizes(void) {
     static const s32 sizes[6] = {0x1000, 0x800, 0xc00, 0x1400, 0x1800, 0x2000};
     s32 player = PortCheatValue(PORT_CHEAT_PLAYER_SIZE), cpu = PortCheatValue(PORT_CHEAT_CPU_SIZE);
+    BOOL bounce = PortCheat(PORT_CHEAT_KART_BOUNCE, NULL);
+    static BOOL sBounced;
     s32 i;
-    if (player == 0 && cpu == 0) return;
+    if (player == 0 && cpu == 0 && !bounce && !sBounced) return;
     for (i = 0; i < gKartCount; i++) {
         Kart *k = GetKart(i);
         s32 step = i == gRaceSetup->mEntryIndex ? player : cpu;
         s32 size;
-        if (step <= 0 || step > 5) continue;
+        if ((step <= 0 || step > 5) && !bounce && !sBounced) continue;
         if (k->mEntryFlags & (KART_ENTRY_REMOVED | KART_ENTRY_SCALING_IN)) continue;
         if (k->mEffectFlags & (KART_EFFECT_THUNDER_SHRINK | KART_EFFECT_SCALE_TABLE)) continue;
         if (k->mScale.x == 0) continue;
-        size = sizes[step];
-        k->mScale.x = size;
-        k->mScale.y = MUL_FIXED12_NO_ROUND(k->mScaleYFactor, size);
-        k->mScale.z = size;
+        size = step > 0 && step <= 5 ? sizes[step] : 0x1000;
+        {
+            // Bouncing Yaris: stretched while going up, squashed while coming down and on landing.
+            s32 stretch = 0;
+            if (bounce) {
+                stretch = k->mVerticalSpeed / 2;
+                if (stretch > 0x500) stretch = 0x500;
+                if (stretch < -0x500) stretch = -0x500;
+            }
+            k->mScale.x = MUL_FIXED12_NO_ROUND(size, 0x1000 - stretch / 2);
+            k->mScale.y = MUL_FIXED12_NO_ROUND(k->mScaleYFactor, MUL_FIXED12_NO_ROUND(size, 0x1000 + stretch));
+            k->mScale.z = MUL_FIXED12_NO_ROUND(size, 0x1000 - stretch / 2);
+        }
     }
+    sBounced = bounce;
 }
 
 // Each race frame, for the player's kart.
@@ -89,6 +101,13 @@ void PortCheatsStep(void) {
     if (PortCheat(PORT_CHEAT_STAR, kart) && normal && !(kart->mEffectFlags & KART_EFFECT_STAR_OR_KILLER) &&
         !(kart->mEntryFlags & KART_ENTRY_TERESA)) {
         StartKartStar(kart);
+    }
+    // Turbo button (Settings → Controls & HUD, byte 47 bits 0-1): a mushroom boost while it is held.
+    {
+        extern int g_port_turbo;
+        if (g_port_turbo && (g_port_settings[47] & 3) && normal && !(kart->mDriveFlags & KART_DRIVE_BOOST)) {
+            StartKartKinokoBoost(kart);
+        }
     }
     // Always turbo: a mushroom boost again when the boost ends.
     if (PortCheat(PORT_CHEAT_ALWAYS_TURBO, kart) && normal && !(kart->mDriveFlags & KART_DRIVE_BOOST) &&

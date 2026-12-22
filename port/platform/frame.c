@@ -26,6 +26,7 @@ int g_port_test_thunder; // tests: see decomp race.c
 int g_port_course; // tests: a course to race instead of the chosen one (decomp menu.c)
 int g_port_vram_trace; // tests: MKDS_VRAMTRACE, the VRAM transfer tasks
 int g_port_look_back; // X held with the look-back option (decomp camera.c)
+int g_port_turbo;     // the app's Turbo button is held (decomp port_cheats_impl.h)
 int g_port_mission; // tests: MKDS_MISSION (decomp next.c)
 uint16_t g_port_cup_thumbs[4][PORT_CUP_THUMB_W * PORT_CUP_THUMB_H]; // decomp select_cup_grid.c
 uint32_t g_port_cup_thumb_count, g_port_cup_thumb_seq;
@@ -124,11 +125,21 @@ void port_input_get(PortInput *out) {
     hapi_mutex_unlock(s_input_lock);
 }
 
+extern int port_race_driving(void); // decomp Main/Race/race.c
 static void update_input_registers(void) {
     PortInput in;
     port_input_get(&in);
     // Look back (an option): X turns the race camera round instead of reaching the game (decomp camera.c).
     extern int port_option(int option);
+    // The Settings' Turbo button (bit 14 from the app, decomp port_cheats_impl.h) and Swap item and drift (byte 47
+    // bit 2): L and R trade places while the player drives.
+    extern int port_setting(int id);
+    g_port_turbo = (in.buttons & 0x4000) != 0;
+    in.buttons &= (uint16_t) ~0x7000;
+    if ((port_setting(47) & 4) && port_race_driving()) {
+        uint16_t l = in.buttons & PAD_L, r = in.buttons & PAD_R;
+        in.buttons = (uint16_t) ((in.buttons & ~(PAD_L | PAD_R)) | (l ? PAD_R : 0) | (r ? PAD_L : 0));
+    }
     g_port_look_back = port_option(8) && (in.buttons & PAD_X);
     if (g_port_look_back) in.buttons &= (uint16_t) ~PAD_X;
     IO16(0x130) = (uint16_t) (~in.buttons & 0x3ff); // KEYINPUT, active low

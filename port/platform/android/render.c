@@ -121,7 +121,9 @@ static void *render_thread(void *arg) {
             int scale = (rect_h + 191) / 192;
             if (scale < 1) scale = 1;
             if (scale > 6) scale = 6;
-            if (s_max_scale > 0 && scale > s_max_scale) scale = s_max_scale;
+            // A chosen 3D resolution (Settings, 1x..8x as in the Switch port) is used as it is: above the display's
+            // need it is supersampling.
+            if (s_max_scale > 0) scale = s_max_scale > 8 ? 8 : s_max_scale;
             present_update(f, scale);
             snap_time = f->time_ns;
         }

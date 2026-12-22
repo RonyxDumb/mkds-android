@@ -1,5 +1,6 @@
 #ifdef PLATFORM_PORT
 #include "Main/Kart/port_cheats.h"
+#include "Main/MapObjects/map_object_kind_update_list.h"
 #endif
 #include "Main/Kart/kart_drift.h"
 #include "Main/MapObjects/attractor.h"
@@ -244,6 +245,14 @@ void CollideKartWithMapObjects(Kart *kart) {
                     factor = 0;
                     touchedBefore = FALSE;
                     mapObject = GetFoundMapObject(foundIndex);
+#ifdef PLATFORM_PORT
+                    // Settings → Kart cheats → Drive through traffic: cars, buses and trucks.
+                    if ((mapObject->mKind == MAP_OBJECT_KIND_CAR_A || mapObject->mKind == MAP_OBJECT_KIND_BUS_A ||
+                         mapObject->mKind == MAP_OBJECT_KIND_TRUCK_A) &&
+                        PortCheat(PORT_CHEAT_GHOST_TRAFFIC, kart)) {
+                        continue; // to the do-while's --foundIndex
+                    }
+#endif
                     handlerIndex = CollideKartWithMapObject(kart, mapObject);
                     handlerResult =
                         ((s32(*)(Kart *, s32 *, MapObject *)) gCollideKartWithMapObjectResponses[handlerIndex])(
@@ -453,6 +462,12 @@ void CollideKartWithKarts(Kart *kart) {
         if (otherKart->mDriveFlags & KART_DRIVE_SINKING) {
             continue;
         }
+#ifdef PLATFORM_PORT
+        // Settings → Kart cheats → Drive through racers.
+        if (PortCheat(PORT_CHEAT_GHOST_RACERS, kart) || PortCheat(PORT_CHEAT_GHOST_RACERS, otherKart)) {
+            continue;
+        }
+#endif
         radiusSum = kart->mRadius + otherKart->mRadius;
         otherKart->mTestedKartMask |= 1 << kart->mIndex;
         kart->mTestedKartMask |= 1 << otherKart->mIndex;
@@ -953,6 +968,13 @@ void ApplyItemObjectHitToKart(Kart *kart) {
             StartKartStar(kart);
             break;
         case ITEM_OBJECT_KIND_KOURA_W:
+#ifdef PLATFORM_PORT
+            // Settings → Item cheats → Blue shell shield.
+            if (PortCheat(PORT_CHEAT_BLUE_SHELL_SHIELD, kart)) {
+                hitResult = 0;
+                break;
+            }
+#endif
             if (((ItemKouraW *) itemObject)->mHitSpinsKart != 0) {
                 hitResult = TrySpinKart(kart, 2, hitResult);
             } else {

@@ -1307,6 +1307,28 @@ int AdvanceSelectCharacter(void) {
                            (u16) (keyBits & PAD_KEY_B) != 0) {
                     StartSelectCharacterReturn();
                 } else {
+#ifdef PLATFORM_PORT
+                    // L / R on Shy Guy: his colour (the rows of HH_color in the Settings' order), as in the Switch
+                    // port; this console only, outside Download Play.
+                    if (gSelectCharacter->mCharacterIndex == CHARACTER_HEYHO &&
+                        gSelectCharacter->mMode == SELECT_CHARACTER_MODE_NO_CONNECTION &&
+                        gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT &&
+                        (u16) (keyBits & (PAD_KEY_L | PAD_KEY_R)) != 0) {
+                        static const u8 rows[8] = {3, 0, 1, 2, 4, 5, 6, 7};
+                        extern int g_port_shy_colour, port_shy_guy_colour(void);
+                        extern u8 g_port_settings[48];
+                        extern u32 g_port_settings_seq;
+                        s32 at = 0, i;
+                        for (i = 0; i < 8; i++) {
+                            if (rows[i] == port_shy_guy_colour()) at = i;
+                        }
+                        at = (at + ((keyBits & PAD_KEY_R) ? 1 : 7)) % 8;
+                        g_port_shy_colour = rows[at];
+                        g_port_settings[18] = rows[at]; // the app keeps it (Settings → Character cheats)
+                        g_port_settings_seq++;
+                        StartCursorMoveSound();
+                    }
+#endif
                     if (GetNewOrRepeatBits(inputSlot, PAD_KEY_UP) != 0) {
                         selectCharacterReload = gSelectCharacter;
                         targetTableIndex = selectCharacterReload->mTableIndexByKey[0];
