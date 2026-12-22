@@ -316,7 +316,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             Native.setLanguage(mLanguage | (sDual ? 0 : 0x200) | (OptionsScreen.unlockAll(this) ? 0x100 : 0)
                     | (Mods.active(this).isEmpty() ? 0 : 0x400) | (OptionsScreen.lookBack(this) ? 0x800 : 0)
                     | (OptionsScreen.shyGuyColour(this) & 7) << 12 | (OptionsScreen.drawDistance(this) & 3) << 16
-                    | (OptionsScreen.showRanking(this) ? 1 << 18 : 0));
+                    | (OptionsScreen.showRanking(this) ? 1 << 18 : 0)
+                    // RG Rotate fork: a DS-style screen layout: no 1:1 race view (port_race_fill).
+                    | (OptionsScreen.prefs(this).getInt("screen_layout", 0) != 0 ? 1 << 19 : 0));
             applyGraphics();
             mOnline.applyVolume();
             Native.setSettings(GameSettings.bytes(this, mLanguage));
@@ -347,11 +349,31 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         mFps.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
         mFps.setPadding(16, 8, 16, 8);
         root.addView(mFps, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP
-                // RG Rotate fork: a square race view has the lap counter in that corner and the item in the other.
-                | (Handheld.isSquare(this) ? android.view.Gravity.CENTER_HORIZONTAL : android.view.Gravity.END)));
+                FrameLayout.LayoutParams.WRAP_CONTENT, fpsGravity()));
+        // The race timer and speedometer (Settings → Controls & HUD, as in the Switch port): under the lap counter.
+        mRaceHud = new android.widget.TextView(this);
+        mRaceHud.setTextColor(0xffffffff);
+        mRaceHud.setShadowLayer(5, 0, 2, 0xff000000);
+        mRaceHud.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE,
+                android.graphics.Typeface.BOLD_ITALIC));
+        mRaceHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17);
+        mRaceHud.setGravity(android.view.Gravity.END);
+        mRaceHud.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END);
+        hudLp.topMargin = Math.round(getResources().getDisplayMetrics().heightPixels * 0.17f);
+        hudLp.rightMargin = Math.round(getResources().getDisplayMetrics().density * 24);
+        if (Handheld.isSquare(this)) {
+            // RG Rotate fork: the race's own time and map are under the lap counter there: under the item instead.
+            mRaceHud.setGravity(android.view.Gravity.START);
+            hudLp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            hudLp.topMargin = Math.round(getResources().getDisplayMetrics().heightPixels * 0.31f);
+            hudLp.leftMargin = Math.round(getResources().getDisplayMetrics().density * 10);
+        }
+        root.addView(mRaceHud, hudLp);
         mFps.post(mFpsTick);
         mFps.post(mSettingsTick);
+        mRaceHud.post(mRaceHudTick);
         mGamepad = false;
         updateGamepads(false);
         setContentView(root);
@@ -484,13 +506,27 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         mOptions.view().bringToFront();
     }
 
-    private android.widget.TextView mFps;
+    private android.widget.TextView mFps, mRaceHud;
+    private int fpsGravity() {
+        int corner = OptionsScreen.fpsCorner(this);
+        // RG Rotate fork: a square race view has the lap counter in one corner and the item in the other.
+        if (corner == 4) return android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+        return (corner >= 2 ? android.view.Gravity.BOTTOM : android.view.Gravity.TOP)
+                | (corner % 2 == 1 ? android.view.Gravity.START : android.view.Gravity.END);
+    }
     private final Runnable mFpsTick = new Runnable() {
         @Override
         public void run() {
             if (mFps == null) return;
             boolean on = OptionsScreen.showFps(MainActivity.this);
             mFps.setVisibility(on ? View.VISIBLE : View.GONE);
+            // Its corner (Settings → Controls & HUD → FPS counter position): top right, top left, bottom right, bottom left.
+            int gravity = fpsGravity();
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mFps.getLayoutParams();
+            if (lp != null && lp.gravity != gravity) {
+                lp.gravity = gravity;
+                mFps.setLayoutParams(lp);
+            }
             if (on) {
                 int f = Native.fps();
                 mFps.setText((f >>> 16) + " fps  (game " + (f & 0xffff) + ")");
@@ -499,9 +535,36 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
     };
 
+    private final Runnable mRaceHudTick = new Runnable() {
+        @Override
+        public void run() {
+            if (mRaceHud == null) return;
+            int show = OptionsScreen.settingByte(MainActivity.this, 45) & 3;
+            long info = show != 0 && mOptions == null ? Native.raceInfo() : 0;
+            int time = (int) info;
+            if (time == 0 || !Native.isRace()) {
+                mRaceHud.setVisibility(View.GONE);
+            } else {
+                StringBuilder b = new StringBuilder();
+                if ((show & 1) != 0) {
+                    int ms = time - 1;
+                    b.append(String.format(java.util.Locale.ROOT, "%d'%02d\"%03d", ms / 60000, ms / 1000 % 60,
+                            ms % 1000));
+                }
+                if ((show & 2) != 0) {
+                    if (b.length() > 0) b.append('\n');
+                    b.append((int) (info >>> 32)).append(" km/h");
+                }
+                mRaceHud.setText(b);
+                mRaceHud.setVisibility(View.VISIBLE);
+            }
+            mRaceHud.postDelayed(this, 33);
+        }
+    };
+
     // The game's Options menu: its saved settings go to the preferences, its rows' requests are carried out.
     private static int sSettingsSeq, sActionSeq;
-    private final byte[] mSettings = new byte[32];
+    private final byte[] mSettings = new byte[48];
     private final Runnable mSettingsTick = new Runnable() {
         @Override
         public void run() {

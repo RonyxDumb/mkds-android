@@ -18,7 +18,7 @@ static void guest_start(void) {
 
 extern int g_port_aspect, g_port_language;
 extern uint16_t g_port_player_name[12];
-extern uint8_t g_port_settings[32];
+extern uint8_t g_port_settings[48];
 extern uint8_t g_port_emblem[4 + 4096];
 __attribute__((section(".guest_header"), used)) const GuestHeader g_guest_header = {
     .magic = GUEST_MAGIC,

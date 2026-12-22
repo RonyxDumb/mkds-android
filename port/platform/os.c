@@ -703,7 +703,10 @@ int g_port_language = 1;
 
 int port_option(int option) { return (g_port_language >> 8) & option; }
 // Shy Guy's colour (issue #41): bits 12-14 of the start options, a row of HH_color.NCLR.
-int port_shy_guy_colour(void) { return (g_port_language >> 12) & 7; }
+// Shy Guy's colour: the app's at the start, or the one picked with L / R at the character screen (as in the Switch
+// port; select_character.c sets g_port_shy_colour and saves it as the Settings' byte 18).
+int g_port_shy_colour = -1;
+int port_shy_guy_colour(void) { return g_port_shy_colour >= 0 ? g_port_shy_colour & 7 : (g_port_language >> 12) & 7; }
 // How far objects are drawn (issue #60): bits 16-17, 0 as on the DS, 1 twice as far, 2 always.
 int port_draw_distance(void) { return (g_port_language >> 16) & 3; }
 // One screen: the ranking beside the race map (bit 18; off: the map alone).
@@ -713,15 +716,25 @@ int port_show_ranking(void) { return (g_port_language >> 18) & 1; }
 // start from its preferences; the game's Options menu changes them (decomp 01/Menu/option_port_settings.c) and the
 // app reads them back from the frame snapshots (settings_seq counts the changes) and saves them. An entry of the
 // Options menu that needs the app (an editor, a file picker, a restart) is a request: action_seq counts them.
-u8 g_port_settings[32];
+u8 g_port_settings[48];
 // A picture for the player's emblem from the app: a count of its changes, then 32 x 32 RGBA (guest_set_emblem).
 __attribute__((aligned(4))) u8 g_port_emblem[4 + 4096];
 u32 g_port_settings_seq, g_port_action_seq, g_port_action;
+// The race clock (ms + 1, 0 none) and the player's speed for the race HUD of the app (decomp port_cheats_impl.h).
+u32 g_port_race_time_ms, g_port_race_speed;
 
-int port_setting(int id) { return id >= 0 && id < 32 ? g_port_settings[id] : 0; }
+// The clock for the Settings' random seed (issue #103): the game's own seed comes from the DS tick count, which the
+// port runs the same way on each start.
+u32 port_clock_seed(void) {
+    uint64_t t = hapi_now_ns();
+    return (u32) (t ^ (t >> 32));
+}
+
+int port_setting(int id) { return id >= 0 && id < 48 ? g_port_settings[id] : 0; }
 // RG Rotate fork: races filling a square display (port/compat/port_prefix.h). Byte 29 is RACE LAYOUT (decomp
 // 01/Menu/option_port_settings_impl.h), 2 = fill.
-int port_race_fill(void) { return port_option(2) && g_port_settings[29] == 2; }
+// Not with a DS-style screen layout (the app's Screen layout, option 0x800): the race view is one of two 4:3 screens.
+int port_race_fill(void) { return port_option(2) && !port_option(0x800) && g_port_settings[29] == 2; }
 
 void port_settings_saved(const u8 *settings) {
     memcpy(g_port_settings, settings, sizeof(g_port_settings));

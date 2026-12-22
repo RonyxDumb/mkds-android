@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define PORT_SETTINGS 32
+#define PORT_SETTINGS 48
 #define PORT_CUP_THUMB_W 80 // as in decomp select_cup_grid.c
 #define PORT_CUP_THUMB_H 88
 
@@ -35,6 +35,8 @@ typedef struct FrameSnapshot {
     uint32_t settings_seq; // counts the saves
     uint32_t action_seq;   // counts the requests
     uint32_t action;
+    uint32_t race_time_ms; // the race clock + 1 (0: none) and the player's speed, for the app's race HUD
+    uint32_t race_speed;
     // One-screen menus on one canvas (decomp Main/Graphics/port_canvas.c): canvas_h 0 none, else the canvas' size in DS
     // pixels and how far each OAM and background layer moves on it ([engine A, engine B]).
     int16_t canvas_h, canvas_w;

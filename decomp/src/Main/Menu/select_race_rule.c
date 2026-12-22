@@ -51,8 +51,15 @@
 extern int gPortExtraCup;
 const u16 *PortExtraCourseName(s32 extraCup, s32 courseIndex);
 u32 GetCupCourseId(s32 cupIndex, s32 courseIndex);
-static BOOL PortExtraCupShown(void) { return gPortExtraCup && GetCupIndex() == 3 + gPortExtraCup; }
+#include "Main/System/port_ctgp.h"
+// A CTGP cup (port_ctgp.h): the mod's course names; no pictures nor records either.
+static BOOL PortExtraCupShown(void) {
+    return (gPortExtraCup && GetCupIndex() == 3 + gPortExtraCup) || (gPortCtgpCup >= 0 && PortCtgpActive());
+}
 static void *PortCourseName(Bmg *bmg, s32 messageIndex, s32 courseIndex) {
+    if (gPortCtgpCup >= 0 && PortCtgpActive()) {
+        return GetBmgEntry(bmg, PortCtgpNameMessage(gPortCtgpCupCourses[gPortCtgpCup * 4 + (courseIndex & 3)]));
+    }
     return PortExtraCupShown() ? (void *) PortExtraCourseName(gPortExtraCup, courseIndex) : GetBmgEntry(bmg, messageIndex);
 }
 #else

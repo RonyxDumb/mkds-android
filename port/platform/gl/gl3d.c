@@ -300,7 +300,7 @@ static void ensure_target(int w, int h) {
     if (s_fbo) {
         glDeleteFramebuffers(1, &s_fbo);
         glDeleteTextures(1, &s_color);
-        glDeleteRenderbuffers(1, &s_depth);
+        glDeleteTextures(1, &s_depth);
     }
     s_w = w;
     s_h = h;
@@ -311,13 +311,18 @@ static void ensure_target(int w, int h) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenRenderbuffers(1, &s_depth);
-    glBindRenderbuffer(GL_RENDERBUFFER, s_depth);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+    // Depth and stencil in a texture: the high-quality pass (post.c) reads the depth.
+    glGenTextures(1, &s_depth);
+    glBindTexture(GL_TEXTURE_2D, s_depth);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, w, h, 0, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glGenFramebuffers(1, &s_fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_color, 0);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, s_depth);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, s_depth, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         port_log("gl3d: framebuffer incomplete");
     }
@@ -695,6 +700,8 @@ static void match_lists(const Gx3dFrame *prev, const Gx3dFrame *f) {
     }
 }
 
+static float s_tall = 1.0f; // RG Rotate fork: the target's height / (192 * scale): above 1 for a view taller than 4:3
+
 // A polygon seen in one of the two frames and culled or out of view in the other (an edge-on side turning away, a
 // piece leaving the screen): whether it shows is decided on its interpolated shape, as the DS decides on the frame's,
 // or it would blink at the in-between frames.
@@ -721,7 +728,11 @@ static bool interp_visible(const Gx3dFrame *f, const GxPolygon *p, const Gx3dFra
         int outside = 0;
         for (int k = 0; k < n; k++) {
             float c = v[k][plane >> 1];
-            if (plane & 1 ? c > v[k][3] : c < -v[k][3]) outside++;
+            float w = v[k][3];
+            // RG Rotate fork: as gx3d.c emit_polygon: a taller view shows more of what is projected wider than it.
+            if ((plane >> 1) == 1 && s_tall > 1.0f && p->aspect > 0x1000 && p->viewport[1] == 0 && p->viewport[3] == 191)
+                w *= p->aspect / 4096.0f;
+            if (plane & 1 ? c > w : c < -w) outside++;
         }
         if (outside == n) return false;
     }
@@ -739,7 +750,6 @@ static bool interp_visible(const Gx3dFrame *f, const GxPolygon *p, const Gx3dFra
 }
 
 static float s_target_aspect = 4.0f / 3.0f; // of the render target
-static float s_tall = 1.0f; // RG Rotate fork: the target's height / (192 * scale): above 1 for a view taller than 4:3
 
 static void push_polygon(const Gx3dFrame *f, const GxPolygon *p, Vertex **out, GLuint tex, const Gx3dFrame *prev,
                          const GxPolygon *pp, float t) {
@@ -1010,5 +1020,6 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
     glDepthMask(GL_TRUE);
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (f->view_ok && gl3d_post_level() > 0) return gl3d_post(s_color, s_depth, w, h, f, s_slot);
     return s_color;
 }

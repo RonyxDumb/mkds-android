@@ -58,6 +58,32 @@ const SelectBattleStageNscrRect gSelectBattleStageNscrRects[6] = {
 };
 SelectBattleStage *gSelectBattleStage;
 
+#ifdef PLATFORM_PORT
+// CTGP Nitro's 6 battle arenas (port_ctgp.h): R on this screen (on this console) swaps the game's stages and the
+// mod's, whose name the title shows for the stage chosen (the stage pictures stay the game's).
+int gPortCtgpArenas;
+static s32 sPortStageVariant;
+static void PortShowStageTitle(void) {
+    extern BOOL PortCtgpActive(void);
+    extern u16 PortCtgpNameMessage(u32 file);
+    s32 label;
+    void *entry = GetBmgEntry(gSelectBattleStage->mMenuMessages, sPortStageVariant == 0 ? 7 : 6);
+    if (gPortCtgpArenas && PortCtgpActive()) {
+        entry = GetBmgEntry(gSelectBattleStage->mCommonMessages, PortCtgpNameMessage(0x72 + gSelectBattleStage->mIndex));
+    }
+    // RG Rotate fork: both titles, as InitSelectBattleStage (one of them is hidden), and cleared first: the arena's
+    // name was drawn over the game's title, or into the hidden one.
+    for (label = 0; label < 2; label++) {
+        ClearAndQueueLabelLayoutText(0, label, gSelectBattleStage->mSelectBattleStageBnlls[0],
+                                     gSelectBattleStage->mSelectBattleStageBncls[0],
+                                     gSelectBattleStage->mSelectBattleStageTables[0]);
+        PrintLabelLayoutTextNoFixedAdvance(0, label, gSelectBattleStage->mSelectBattleStageBnlls[0], entry,
+                                           gSelectBattleStage->mSelectBattleStageBncls[0],
+                                           gSelectBattleStage->mSelectBattleStageTables[0]);
+    }
+}
+#endif
+
 void InitSelectBattleStage(void *parentHeap, s32 variant, void *mainOam, void *subOam) {
     s32 index, cellIndex;
     void *heap;
@@ -117,6 +143,10 @@ void InitSelectBattleStage(void *parentHeap, s32 variant, void *mainOam, void *s
                                                bmgEntry, gSelectBattleStage->mSelectBattleStageBncls[0],
                                                gSelectBattleStage->mSelectBattleStageTables[0]);
         }
+#ifdef PLATFORM_PORT
+        sPortStageVariant = variant;
+        gPortCtgpArenas = 0;
+#endif
         if (variant == 1) {
             gSelectBattleStage->mSelectBattleStageTables[0][5].mVisible = 0;
         } else {
@@ -317,6 +347,18 @@ void AdvanceSelectBattleStageInput(void) {
     gSelectBattleStage->mWaitForReturnHidden = TRUE;
     return;
 next:
+#ifdef PLATFORM_PORT
+    {
+        extern BOOL PortCtgpActive(void);
+        if ((u16) (gInputSlots[slotIndex].mPressedBits & PAD_KEY_R) != 0 && PortCtgpActive() &&
+            gStartupWork->mConnectionKind == CONNECTION_KIND_NONE) {
+            gPortCtgpArenas = !gPortCtgpArenas;
+            PortShowStageTitle();
+            StartSoundOncePerFrame(0);
+            return;
+        }
+    }
+#endif
     if ((u16) (gInputSlots[slotIndex].mPressedBits & PAD_KEY_A) != 0 || touchedStage != -4) {
         previousIndex = gSelectBattleStage->mIndex;
         if ((u16) (gInputSlots[slotIndex].mPressedBits & PAD_KEY_A) == 0) {
@@ -338,6 +380,9 @@ next:
         }
         gSelectBattleStage->mOffsetTimer = SELECT_BATTLE_STAGE_OFFSET_TIMER_FRAMES;
         StartSoundOncePerFrame(0);
+#ifdef PLATFORM_PORT
+        if (gPortCtgpArenas) PortShowStageTitle();
+#endif
         return;
     }
     if (GetNewOrRepeatBits(8, PAD_KEY_DOWN) != 0) {
@@ -347,6 +392,9 @@ next:
         }
         gSelectBattleStage->mOffsetTimer = SELECT_BATTLE_STAGE_OFFSET_TIMER_FRAMES;
         StartSoundOncePerFrame(0);
+#ifdef PLATFORM_PORT
+        if (gPortCtgpArenas) PortShowStageTitle();
+#endif
     }
 }
 

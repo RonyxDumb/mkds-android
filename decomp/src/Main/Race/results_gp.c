@@ -202,8 +202,15 @@ void InitResultsGp(void *heap, void *firstOamList, void *secondOamList) {
         {
             extern int gPortExtraCup;
             const u16 *PortExtraCourseName(s32 extraCup, s32 courseIndex);
+            extern int gPortCtgpCup;
+            extern BOOL PortCtgpActive(void);
+            extern u16 PortCtgpNameMessage(u32 file);
+            extern const u8 *PortCtgpCupCourses(void);
             if (gPortExtraCup && gResultsGp->mCupIndex == 3 + gPortExtraCup) {
                 message = (void *) PortExtraCourseName(gPortExtraCup, courseIndex);
+            } else if (gPortCtgpCup >= 0 && PortCtgpActive()) { // a CTGP cup: the mod's names
+                message = GetBmgEntry(gResultsGp->mCommonMessages,
+                                      PortCtgpNameMessage(PortCtgpCupCourses()[gPortCtgpCup * 4 + courseIndex]));
             }
         }
 #endif

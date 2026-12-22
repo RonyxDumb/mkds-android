@@ -84,6 +84,17 @@ s32 gItemBombExplodeScaleLimit;
 s32 gItemBombExplodeScaleStep;
 
 // Reset hook of the bomb kind.
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#include "Main/Kart/karts.h"
+// Settings → Item cheats: Mega Bob-ombs and Short Bob-omb fuse, for the player's own Bob-ombs.
+static BOOL PortBombCheat(ItemBomb *bomb, u32 flag) {
+    u16 owner = bomb->mBouncingItemObject.mItemObject.mOwnerKartIndexAndFlags;
+    if (owner & 0x8000) return FALSE;
+    return PortCheat(flag, GetKart(owner & 0xff));
+}
+#endif
+
 void ResetItemBomb(ItemBomb *bomb) {
     u32 initialDistanceSquared;
     MTX_Identity43_(&bomb->mMatrix);
@@ -170,6 +181,9 @@ void UpdateItemBombRest(void *stateObject) {
     if (flags & ITEM_OBJECT_FLAG_LAUNCHED) {
         AdvanceFallingItemObject(&bomb->mBouncingItemObject.mItemObject);
         bomb->mTimer = ITEM_BOMB_SHORT_FUSE_FRAMES;
+#ifdef PLATFORM_PORT
+        if (PortBombCheat(bomb, PORT_CHEAT_SHORT_FUSE)) bomb->mTimer = 20;
+#endif
         bomb->mModelFrameTimer = 0;
     }
 }
@@ -215,8 +229,14 @@ void UpdateItemBombExplode(void *stateObject) {
     s32 stateFrames;
 
     stateFrames = bomb->mStateMachine.mStateFrames;
-    if (GrowItemObjectScale(&bomb->mBouncingItemObject.mItemObject, gItemBombExplodeScaleLimit,
-                            gItemBombExplodeScaleStep) != 0) {
+    s32 limit = gItemBombExplodeScaleLimit, step = gItemBombExplodeScaleStep;
+#ifdef PLATFORM_PORT
+    if (PortBombCheat(bomb, PORT_CHEAT_MEGA_BOMBS)) {
+        limit *= 2; // twice the blast radius (the radius follows the scale)
+        step *= 2;
+    }
+#endif
+    if (GrowItemObjectScale(&bomb->mBouncingItemObject.mItemObject, limit, step) != 0) {
         RefreshItemObjectScaleExact(&bomb->mBouncingItemObject.mItemObject);
     }
     if (stateFrames < 0x16) {
@@ -370,6 +390,10 @@ void AdvanceItemBomb(ItemBomb *bomb) {
     if (bomb->mIsThrown == 0 && bomb->mBouncingItemObject.mBouncesRemaining >= ITEM_BOMB_DROPPED_BOUNCES) {
         return;
     }
+#ifdef PLATFORM_PORT
+    // Short fuse: once landed (the bounces are over), at most a third of a second.
+    if (bomb->mTimer > 20 && PortBombCheat(bomb, PORT_CHEAT_SHORT_FUSE)) bomb->mTimer = 20;
+#endif
     if ((bomb->mBouncingItemObject.mItemObject.mOwnerKartIndexAndFlags & ITEM_OWNER_NO_OWNER) == 0) {
         AdvanceItemBombNearestKart(bomb);
         if (bomb->mTimerEndBlockTimer == 0) {

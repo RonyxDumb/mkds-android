@@ -164,6 +164,11 @@ void UpdateRaceHudSubScreenBgPalette(u16 *palette) {
                                         {20, 20, 20, 20, 20, 1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17}};
             u8 *colorIndexCursor;
 
+#ifdef PLATFORM_PORT
+            // RG Rotate fork: a CTGP course raced as this one (port_ctgp.h) may have no drawbridge (file 3C: a crash).
+            MapObjectList *bridges = FindMapObjectKindUpdateList(MAP_OBJECT_KIND_BRIDGE);
+            if (bridges == NULL || bridges->mMapObjects == NULL || bridges->mMapObjects[0] == NULL) break;
+#endif
             value = GetFirstBridgeAnimationFrame();
             if (value < 0x13) {
                 colorIndex = 0;

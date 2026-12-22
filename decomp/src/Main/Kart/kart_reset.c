@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Kart/kart_reset.h"
 #include "Main/System/input_slots.h"
 #include "Main/Race/race_score.h"
@@ -1314,6 +1317,9 @@ void AdvanceKartToKeyedPlacement(Kart *kart) {
             SetKartCharacterAnimation(kart, KART_CHARACTER_ANIMATION_ALTERNATE, 1);
         }
         itemEffectState->mStarFrames++;
+#ifdef PLATFORM_PORT
+        if (PortCheat(PORT_CHEAT_STAR, kart)) itemEffectState->mStarFrames = 1; // permanent star
+#endif
         if (itemEffectState->mStarFrames > KART_TERESA_MAX_FRAMES) {
             kart->mEffectFlags &= ~KART_EFFECT_STAR;
             StopKartStarModels(kart);

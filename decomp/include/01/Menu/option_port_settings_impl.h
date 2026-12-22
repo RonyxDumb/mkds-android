@@ -23,7 +23,7 @@
 void port_log(const char *fmt, ...);
 void port_settings_saved(const u8 *settings);
 void port_request_action(int action);
-extern u8 g_port_settings[32];
+extern u8 g_port_settings[48];
 extern int g_port_language;
 
 // The settings' bytes (the app's MainActivity.settingsBytes uses the same numbers).
@@ -38,7 +38,7 @@ enum {
     S_LOOK_BACK,
     S_DPAD_A,
     S_FRAME_RATE,   // 0 60 fps, 1 the display's
-    S_RESOLUTION,   // 0 auto, 1..4
+    S_RESOLUTION,   // 0 auto, 1..4, 5 for 8x
     S_TEXTURES,     // 0..2
     S_MENU_SCREENS, // 0 both side by side, 1 the touch screen, 2 one screen made of both, 3 stacked (RG Rotate fork)
     S_MAP_SIZE,     // 0 hidden, 1..3
@@ -60,6 +60,7 @@ enum {
     S_RACE_LAYOUT,  // RG Rotate fork: 0 the map over the race, 1 stacked (the map below the race view), 2 fill (1:1)
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
+    S_QUALITY = 32, // 0 DS, 1 high, 2 ultra (port/platform/gl/post.c)
 };
 
 // What the app does for a row (port_request_action).
@@ -228,9 +229,10 @@ static const PortSettingRow sRows[] = {
       "Display-Max zeichnet Zwischenbilder auf 90,\n120 und 144 Hz. 60 spart Akku.",
       "Max schermo aggiunge frame sugli schermi\na 90, 120 e 144 Hz. 60 risparmia batteria.",
       "Máx pantalla añade fotogramas en pantallas\nde 90, 120 y 144 Hz. 60 ahorra batería."}},
-    {ROW_VALUE, S_RESOLUTION, 5, 0,
+    {ROW_VALUE, S_RESOLUTION, 6, 0,
      {"3D RESOLUTION", "RÉSOLUTION 3D", "3D-AUFLÖSUNG", "RISOLUZIONE 3D", "RESOLUCIÓN 3D"},
-     {"AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×"},
+     {"AUTO|1×|2×|3×|4×|8×", "AUTO|1×|2×|3×|4×|8×", "AUTO|1×|2×|3×|4×|8×", "AUTO|1×|2×|3×|4×|8×",
+      "AUTO|1×|2×|3×|4×|8×"},
      {"How sharp the 3D is, in DS screens. Lower\nsaves battery.",
       "La netteté de la 3D, en écrans DS. Plus bas\néconomise la batterie.",
       "Wie scharf das 3D ist, in DS-Bildschirmen.\nNiedriger spart Akku.",
@@ -242,6 +244,14 @@ static const PortSettingRow sRows[] = {
      {"The textures as on the DS, filtered, or\nscaled up (HD).", "Les textures comme sur DS, filtrées, ou\nagrandies (HD).",
       "Texturen wie auf dem DS, gefiltert oder\nhochskaliert (HD).", "Le texture come sul DS, filtrate o\ningrandite (HD).",
       "Las texturas como en DS, filtradas o\nampliadas (HD)."}},
+    {ROW_VALUE, S_QUALITY, 3, 0,
+     {"QUALITY", "QUALITÉ", "QUALITÄT", "QUALITÀ", "CALIDAD"},
+     {"DS|HIGH|ULTRA", "DS|HAUTE|ULTRA", "DS|HOCH|ULTRA", "DS|ALTA|ULTRA", "DS|ALTA|ULTRA"},
+     {"Ray-traced sun shadows, ambient\nocclusion, glow and smooth edges in\nraces. Ultra needs a fast phone.",
+      "Ombres du soleil en ray tracing,\nocclusion ambiante, halo et bords lisses\nen course. Ultra : téléphone rapide.",
+      "Raytracing-Sonnenschatten, Umgebungs-\nverdeckung, Glühen und glatte Kanten\nim Rennen. Ultra: schnelles Handy.",
+      "Ombre del sole in ray tracing,\nocclusione ambientale, bagliore e bordi\nlisci in gara. Ultra: telefono veloce.",
+      "Sombras del sol con ray tracing,\noclusión ambiental, brillo y bordes\nsuaves en carrera. Ultra: móvil rápido."}},
     // RG Rotate fork: a fourth choice, the two screens one above the other (the default on square displays).
     {ROW_VALUE, S_MENU_SCREENS, 4, 0,
      {"MENUS", "MENUS", "MENÜS", "MENU", "MENÚS"},
@@ -394,7 +404,7 @@ enum { LABEL_VALUE0 = 3, LABEL_VALUE1, LABEL_PAGE, LABEL_ADDED = 3 };
 #define PAGE_Y 164
 
 static s32 sPage;
-static u8 sWork[32], sSaved[32];
+static u8 sWork[48], sSaved[48];
 static BOOL sRestart;
 static s32 sShownPage, sShownIndex, sShownValues[2];
 static u8 sLabels[8 + 12 * 16];

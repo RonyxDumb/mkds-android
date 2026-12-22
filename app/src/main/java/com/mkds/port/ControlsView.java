@@ -51,7 +51,14 @@ final class ControlsView extends View {
             mNet = new Button(NET, "NET"), mMic = new Button(MIC, "MIC"), mOpt = new Button(OPT, "⚙");
     // A and B in the menus of local and online play (their errors ask for A): at the corner of the top screen's part.
     private final Button mMenuA = new Button(Native.A, "A"), mMenuB = new Button(Native.B, "B");
-    private final Button[] mButtons = {mA, mB, mX, mY, mL, mR, mStart, mSelect, mNet, mMic, mOpt, mMenuA, mMenuB};
+    // A second drift button beside the stick (issue #100, Settings → Controls): R for the steering thumb.
+    private final Button mStickDrift = new Button(Native.R, "DRIFT");
+    // The Settings' Turbo button (Controls & HUD): a boost while held, in races.
+    private final Button mTurbo = new Button(Native.TURBO, "TURBO");
+    private boolean mTurboOn;
+    private final Button[] mButtons = {mA, mB, mX, mY, mL, mR, mStickDrift, mTurbo, mStart, mSelect, mNet, mMic, mOpt, mMenuA,
+            mMenuB};
+    private boolean mStickDriftOn;
     private Runnable mOnNetwork, mOnMic, mOnOptions;
     // From the options screen (OptionsScreen): see applyOptions.
     private boolean mFixedStick = true, mTouchAlways, mAutoAccel, mBigDrift, mHaptics = true;
@@ -136,6 +143,8 @@ final class ControlsView extends View {
         mSettingsButton = OptionsScreen.settingsButton(c);
         mAutoAccel = OptionsScreen.autoAccelerate(c);
         mBigDrift = OptionsScreen.bigDrift(c);
+        mStickDriftOn = OptionsScreen.prefs(c).getBoolean("stick_drift", false);
+        mTurboOn = (OptionsScreen.settingByte(c, 47) & 3) != 0;
         mSteering = OptionsScreen.steering(c);
         mFixedStick = OptionsScreen.fixedStick(c) || mSteering == 1; // the D-pad has a place of its own
         updateTilt();
@@ -157,14 +166,61 @@ final class ControlsView extends View {
         mOnOptions = r;
     }
 
+    // The DS screens' places in the Switch port's layouts (Settings → Display → Screen layout): 0 stacked, 1 side by
+    // side, 2 large top, 3 large bottom, 4 top only, 5 bottom only, 6 bottom inset, 7 top inset; gap 0 none, 1 narrow,
+    // 2 medium, 3 wide. Each screen in its 4:3 proportions.
+    private static void fitScreen(int[] r, int at, int x, int y, int w, int h) {
+        int sh = Math.min(h, w * 3 / 4), sw = sh * 4 / 3;
+        r[at] = x + (w - sw) / 2;
+        r[at + 1] = y + (h - sh) / 2;
+        r[at + 2] = sw;
+        r[at + 3] = sh;
+    }
+
+    static int[] classicLayout(int mode, int gapSetting, int width, int height) {
+        int[] r = new int[8];
+        int[] gaps = {0, 12, 24, 40};
+        int gap = gaps[Math.max(0, Math.min(3, gapSetting))] * width / 1280;
+        if (mode == 4 || mode == 5) {
+            fitScreen(r, mode == 5 ? 4 : 0, 0, 0, width, height);
+        } else if (mode == 6 || mode == 7) {
+            int main = mode == 7 ? 4 : 0, inset = mode == 7 ? 0 : 4;
+            fitScreen(r, main, 0, 0, width, height);
+            int iw = r[main + 2] / 3, ih = iw * 3 / 4, g = Math.max(gap, width / 100);
+            fitScreen(r, inset, r[main] + r[main + 2] - iw - g, r[main + 1] + r[main + 3] - ih - g, iw, ih);
+        } else if (mode == 0) {
+            int split = (height - gap) / 2;
+            fitScreen(r, 0, 0, 0, width, split);
+            fitScreen(r, 4, 0, split + gap, width, height - split - gap);
+        } else {
+            int split = mode == 1 ? width / 2 : width * 2 / 3;
+            int large = mode == 3 ? 4 : 0, small = mode == 3 ? 0 : 4;
+            fitScreen(r, large, gap, 0, split - 2 * gap, height);
+            fitScreen(r, small, split, 0, width - split - gap, height);
+        }
+        return r;
+    }
+
     void layoutScreens(int w, int h) {
         mWidth = w;
         mHeight = h;
         float u = mUnit = Math.min(h / 8f, w / 15f);
+        int layout = OptionsScreen.prefs(getContext()).getInt("screen_layout", 0);
         // RG Rotate fork: a square display's 1:1 is narrower than the DS's 4:3 (native side clamps it as well).
-        Native.setWideAspect(Math.max((float) w / h, 4f / 3f));
+        Native.setWideAspect(layout == 0 || mDual ? Math.max((float) w / h, 4f / 3f) : 4f / 3f);
         if (mDual) Native.setLayout(0, 0, w, h, 0, 0, 0, 0); // the top screen only: the other is on the second display
-        else Native.setLayout(0, 0, w, h, 0, 0, w, h); // the same rectangle twice: one screen
+        else if (layout == 0) Native.setLayout(0, 0, w, h, 0, 0, w, h); // the same rectangle twice: one screen
+        else {
+            int[] r = classicLayout(layout - 1, OptionsScreen.prefs(getContext()).getInt("screen_gap", 0), w, h);
+            if (OptionsScreen.prefs(getContext()).getBoolean("swap_screens", false)) {
+                for (int i = 0; i < 4; i++) {
+                    int t = r[i];
+                    r[i] = r[i + 4];
+                    r[i + 4] = t;
+                }
+            }
+            Native.setLayout(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
+        }
 
         float b = u * mSizeScale; // the game's buttons, at the chosen size
         if (mBigDrift) {
@@ -206,6 +262,8 @@ final class ControlsView extends View {
         place(mMenuA, w / 2f - u * 1.1f, h - u * 1.2f, u * 0.75f);
         place(mMenuB, w / 2f - u * 2.75f, h - u * 0.9f, u * 0.6f);
         place(mStick, u * 2.3f, h - u * 2.3f, u * 1.4f * mSizeScale);
+        place(mTurbo, w - b * 1.45f, h - b * 5.3f, b * 0.55f);
+        place(mStickDrift, u * 2.3f + u * 2.35f * mSizeScale, h - u * 2.3f - u * 1.55f * mSizeScale, b * 0.62f);
         applyCustomLayout();
         mText.setTextSize(u * 0.42f);
         mRing.setStrokeWidth(u * 0.06f);
@@ -218,7 +276,7 @@ final class ControlsView extends View {
     // them all (the layout above comes back).
     // The stick: a fixed base (its place and size are the "STICK" button's, editable like the others).
     private final Button mStick = new Button(0, "STICK");
-    private final Button[] mEditable = {mA, mB, mX, mY, mL, mR, mStart, mSelect, mStick};
+    private final Button[] mEditable = {mA, mB, mX, mY, mL, mR, mStickDrift, mTurbo, mStart, mSelect, mStick};
     private boolean mEditing;
     private Runnable mOnEditDone;
     private Button mSelected;
@@ -423,6 +481,8 @@ final class ControlsView extends View {
     private boolean hidden(Button b, boolean race) {
         // The settings are in the game's own Options menu (Options > Settings); the gear is optional (issue #67).
         if (b == mOpt) return !mSettingsButton;
+        if (b == mTurbo) return !race || !mTurboOn || (mGamepadMode && !mTouchAlways);
+        if (b == mStickDrift) return !race || !mStickDriftOn || mSteering == 2 || (mGamepadMode && !mTouchAlways);
         if (b == mMenuA || b == mMenuB) return race || !Native.isNet() || (mGamepadMode && !mTouchAlways);
         if (b.bits == MIC) return !mVoice;
         if (b.bits == NET) return race;

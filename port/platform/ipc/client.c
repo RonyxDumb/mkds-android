@@ -272,7 +272,9 @@ void guest_set_vblank_rate(uint32_t mhz) {
     if (s) atomic_store(&s->vblank_rate, mhz);
 }
 void guest_set_settings(const uint8_t *v) {
-    if (s) memcpy(s->settings, v, sizeof(s->settings));
+    if (!s) return;
+    memcpy(s->settings, v, sizeof(s->settings));
+    atomic_fetch_add(&s->settings_seq, 1);
 }
 void guest_set_emblem(const uint8_t *rgba) {
     if (!s) return;

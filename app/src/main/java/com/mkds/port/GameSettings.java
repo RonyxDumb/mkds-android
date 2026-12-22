@@ -16,7 +16,7 @@ final class GameSettings {
             MENU_SCREENS = 12, MAP_SIZE = 13, MAP_CORNER = 14, RANKING = 15, DRAW = 16, FPS = 17, SHY_GUY = 18,
             UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26, MUSIC_VOLUME = 27, SOUND_VOLUME = 28,
             RACE_LAYOUT = 29, // RG Rotate fork
-            VERSION_MAJOR = 30,
+            VERSION_MAJOR = 30, QUALITY = 32,
             VERSION_MINOR = 31;
 
     // The requests of the menu's rows (port_request_action).
@@ -35,7 +35,7 @@ final class GameSettings {
     }
 
     static byte[] bytes(Context c, int language) {
-        byte[] b = new byte[32];
+        byte[] b = new byte[48];
         b[LANGUAGE] = (byte) language;
         b[STEERING] = (byte) OptionsScreen.steering(c);
         b[AUTO_ACCEL] = flag(OptionsScreen.autoAccelerate(c));
@@ -46,7 +46,7 @@ final class GameSettings {
         b[LOOK_BACK] = flag(OptionsScreen.lookBack(c));
         b[DPAD_A] = flag(OptionsScreen.dpadCenterA(c));
         b[FRAME_RATE] = flag(OptionsScreen.highFrameRate(c));
-        b[RESOLUTION] = (byte) OptionsScreen.maxScale(c);
+        b[RESOLUTION] = (byte) (OptionsScreen.maxScale(c) == 8 ? 5 : Math.min(4, OptionsScreen.maxScale(c)));
         b[TEXTURES] = (byte) OptionsScreen.textureFilter(c);
         b[MENU_SCREENS] = (byte) OptionsScreen.menuScreens(c);
         b[MAP_SIZE] = (byte) indexOf(MAP_SIZES, OptionsScreen.hudSize(c), 2);
@@ -66,7 +66,9 @@ final class GameSettings {
         b[MUSIC_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("music_volume", 0));
         b[SOUND_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("sound_volume", 0));
         b[RACE_LAYOUT] = (byte) OptionsScreen.raceLayout(c);
+        b[QUALITY] = (byte) Math.min(2, OptionsScreen.prefs(c).getInt("quality", 0));
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
+        for (int i = 33; i < 48; i++) b[i] = (byte) OptionsScreen.settingByte(c, i); // cheats, race view, HUD
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
             b[VERSION_MAJOR] = (byte) Integer.parseInt(version[0]);
@@ -98,7 +100,7 @@ final class GameSettings {
         e.putBoolean("look_back", b[LOOK_BACK] != 0);
         e.putBoolean("dpad_center_a", b[DPAD_A] != 0);
         e.putBoolean("high_fps", b[FRAME_RATE] != 0);
-        e.putInt("max_scale", Math.min(4, b[RESOLUTION]));
+        e.putInt("max_scale", b[RESOLUTION] == 5 ? 8 : Math.min(4, b[RESOLUTION]));
         e.putInt("texture_filter", Math.min(2, b[TEXTURES]));
         e.putInt("menu_screens", Math.min(OptionsScreen.MENUS_STACKED, b[MENU_SCREENS]));
         e.putInt("hud_size", MAP_SIZES[Math.min(3, b[MAP_SIZE])]);
@@ -116,6 +118,8 @@ final class GameSettings {
         e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
         e.putInt("race_layout", Math.min(OptionsScreen.RACE_FILL, b[RACE_LAYOUT]));
+        e.putInt("quality", Math.min(2, b[QUALITY]));
+        for (int i = 33; i < 48; i++) e.putInt("b" + i, b[i] & 0xff);
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;
         if (volume != volume(c)) {

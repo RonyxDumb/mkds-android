@@ -48,6 +48,9 @@
 #include "Main/System/heap.h"
 #include "Main/Race/race_scene.h"
 #include "Main/System/result_archive_path.h"
+#ifdef PLATFORM_PORT
+#include "Main/System/port_ctgp.h"
+#endif
 #include "Main/System/key_recording_reset.h"
 #include "Main/System/key_recording_buffer.h"
 #include "Main/Save/ghost_record_file.h"
@@ -189,6 +192,30 @@ void BuildCourseList(s32 isVersus) {
             break;
     }
 #ifdef PLATFORM_PORT
+    {
+        // A CTGP cup in VS (port_ctgp.h): its courses, the mod's 72 in cup order from the chosen one on (or 32 of them
+        // at random), as file numbers that AdvanceToNextCourse resolves.
+        if (gPortCtgpCup >= 0 && isVersus != 0 && PortCtgpActive() &&
+            gRaceSetup->mNextHeader.mCourseListMode != COURSE_LIST_MODE_SINGLE) {
+            u32 start = (u32) gPortCtgpCup * 4, i, n = RACE_SETUP_COURSE_LIST_LENGTH - 1;
+            for (i = 0; i < PORT_CTGP_CUPS * 4; i++) {
+                if (gPortCtgpCupCourses[i] == (u32) gPortCtgpCourse) start = i;
+            }
+            for (i = 0; i < n; i++) {
+                gRaceSetup->mCourseList[i] = gPortCtgpCupCourses[(start + i) % (PORT_CTGP_CUPS * 4)];
+            }
+            if (gRaceSetup->mNextHeader.mCourseListMode == COURSE_LIST_MODE_SHUFFLED) {
+                RandomState64 *random = GetRandomState();
+                for (i = 0; i < n; i++) {
+                    gRaceSetup->mCourseList[i] =
+                        gPortCtgpCupCourses[NextRandomBelowU16(random, PORT_CTGP_CUPS * 4)];
+                }
+            }
+            gRaceSetup->mCourseList[n] = 0;
+            gRaceSetup->mNextHeader.mCourseId = PortCtgpResolve(gRaceSetup->mCourseList[0]);
+            return;
+        }
+    }
     {
         // The port's extra cup in VS: its four courses, from the chosen one on.
         extern int gPortExtraCup;
@@ -515,7 +542,11 @@ s32 AdvanceToNextCourse(void) {
             if (gRaceSetup->mCourseList[gRaceSetup->mCourseListIndex] == 0) {
                 gRaceSetup->mCourseListIndex = 0;
             }
+#ifdef PLATFORM_PORT
+            gRaceSetup->mNextHeader.mCourseId = PortCtgpResolve(gRaceSetup->mCourseList[gRaceSetup->mCourseListIndex]);
+#else
             gRaceSetup->mNextHeader.mCourseId = gRaceSetup->mCourseList[gRaceSetup->mCourseListIndex];
+#endif
             break;
     }
     return result;
@@ -1032,6 +1063,13 @@ u16 GetLapCount(void) {
     lapCount = 1;
     raceSetup = gRaceSetup;
     if (raceSetup->mMode != MODE_BATTLE) {
+#ifdef PLATFORM_PORT
+        {
+            extern s32 PortCheatValue(s32 index); // VS lap count (Main/Kart/port_cheats.h)
+            s32 laps = raceSetup->mMode == MODE_VS ? PortCheatValue(37) : 0;
+            if (laps > 0 && laps <= 5) return (u16) laps;
+        }
+#endif
         if (raceSetup->mLapCount <= 0) {
             lapCount = gCourseMap->mSettings->mLapCountOrBattleSeconds;
         } else {

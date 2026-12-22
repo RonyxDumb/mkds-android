@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "ITCM/kart_motion.h"
 #include "ITCM/kart_ground_contact.h"
 #include "ITCM/kart_with_course.h"
@@ -593,6 +596,9 @@ void UpdateKartSpeedLimitGoal(Kart *kart) {
         *goalPointer = MUL_FIXED12_NO_ROUND(kart->mPhysicalParam->mBaseSpeedLimit, 0x1333);
         kart->mSpeedLimitFactor = TO_FIXED12(1);
     }
+#ifdef PLATFORM_PORT
+    PortCheatSpeedLimit(kart, goalPointer); // top speed, no terrain slowdown
+#endif
 }
 
 // Called right after UpdateKartSpeedLimitGoal: the limit falls by 0xf37/0x1000 per step down to the goal and rises to

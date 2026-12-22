@@ -71,6 +71,17 @@ void ClearRaceHudSubScreenProjection(void) {
 
 BOOL IsCourseWithMap2DLocal3(void) {
     BOOL result = FALSE;
+#ifdef PLATFORM_PORT
+    {
+        // A CTGP course: as its archive has the second local map or not.
+        extern int gPortCtgpCourse;
+        extern u32 PortCtgpProxyOf(u32 file);
+        extern void *FindCourseFile(const char *path);
+        if (gPortCtgpCourse && PortCtgpProxyOf((u32) gPortCtgpCourse) == (u32) RaceHudSubScreenGetCurrentCourseId()) {
+            return FindCourseFile("Map2D/local3.NSCR") != NULL;
+        }
+    }
+#endif
 
     switch (RaceHudSubScreenGetCurrentCourseId()) {
         case COURSE_ID_OLD_YOSHI_GC:

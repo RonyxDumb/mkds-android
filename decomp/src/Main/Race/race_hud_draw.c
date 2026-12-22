@@ -125,6 +125,11 @@ void InitSubScreenGraphicsMode0(void) {
         (reg_G2S_DB_BG3CNT & (REG_G2S_DB_BG3CNT_PRIORITY_MASK | REG_G2S_DB_BG3CNT_MOSAIC_MASK)) | 0x4e08;
 }
 
+#ifdef PLATFORM_PORT
+int g_port_hud_text_oams; // of the sprites on the screen (port/platform/frame.c)
+static int sPortHudTextOamsDrawn; // and of those drawn for the next VBlank (DrawRaceHud)
+#endif
+
 void UploadRaceHud(void) {
     s32 kartIndex;
     u32 kind;
@@ -187,6 +192,11 @@ void UploadRaceHud(void) {
     GX_LoadOAM(&gRaceHud->mMainOam, 0, 0x400);
     DC_FlushRange(&gRaceHud->mSubOam, 0x400);
     GXS_LoadOAM(&gRaceHud->mSubOam, 0, 0x400);
+#ifdef PLATFORM_PORT
+    // RG Rotate fork: the count goes with its sprites. Taken when they are drawn, a frame's snapshot could pair it with
+    // the sprites before them: one of the ranking's then passed for an icon of the map (a coloured box over the race).
+    g_port_hud_text_oams = sPortHudTextOamsDrawn;
+#endif
     if (gRaceHud->mSubScreenEnabled != FALSE) {
         switch (gRaceHud->mSubScreenState) {
             case RACE_HUD_SUB_SCREEN_KART_ICONS:
@@ -1258,10 +1268,6 @@ void UpdateRaceHudSubScreen(void) {
     gRaceHud->mUnfilledNotEliminatedSet = TRUE;
 }
 
-#ifdef PLATFORM_PORT
-int g_port_hud_text_oams; // port/platform/frame.c
-#endif
-
 void DrawRaceHud(void) {
     u32 raceKindOrMode;
     s32 subScreenState;
@@ -1317,7 +1323,7 @@ void DrawRaceHud(void) {
     DrawRaceRankList(&gRaceHud->mSubOam);
 #ifdef PLATFORM_PORT
     // RG Rotate fork: the touch screen's sprites so far are its text (the time, the ranking); the map's icons follow.
-    g_port_hud_text_oams = gRaceHud->mSubOam.mOamCount;
+    sPortHudTextOamsDrawn = gRaceHud->mSubOam.mOamCount;
 #endif
     DC_FlushRange(&gRaceHud->mSubOam, 0x400);
     MI_DmaFill32(3, &gRaceHud->mSubOam.mOams[gRaceHud->mSubOam.mOamCount], 0xc0,

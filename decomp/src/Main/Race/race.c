@@ -307,6 +307,14 @@ void UpdateRace(void) {
     UpdateCollisionSlotBounds();
     UpdateCourseModels();
     UpdateKarts();
+#ifdef PLATFORM_PORT
+    {
+        extern void PortCheatsStep(void); // Main/Kart/port_cheats_impl.h
+        PortCheatsStep();
+        extern void PortRaceHudStep(void);
+        PortRaceHudStep();
+    }
+#endif
     if (gRace->mUpdateFramesMod8 == 0) {
         UpdateKartAiShared();
     }
@@ -324,6 +332,12 @@ void UpdateRace(void) {
             break;
     }
     ClearCameraEntryFlags();
+#ifdef PLATFORM_PORT
+    {
+        extern int g_port_first_person; // Main/Kart/camera.c PortUpdateRaceView sets it again
+        g_port_first_person = 0;
+    }
+#endif
     if (gRace->mUseChainCameras != 0) {
         if (gRace->mUseFirstChainCamera != 0) {
             viewMatrix = UpdateFirstChainCamera();
@@ -344,7 +358,14 @@ void UpdateRace(void) {
         }
     } else {
         UpdateChaseCamera(gRaceChaseCamera, GetKart(gRaceSetup->mEntryIndex));
+#ifdef PLATFORM_PORT
+        {
+            extern void PortUpdateRaceView(Camera *camera, Kart *kart);
+            PortUpdateRaceView(gRaceChaseCamera, GetKart(gRaceSetup->mEntryIndex));
+        }
+#else
         UpdateCameraView(gRaceChaseCamera);
+#endif
         gCurrentCamera = gRaceChaseCamera;
         gCurrentViewMatrix = &gRaceChaseCamera->mViewMatrix;
     }
@@ -490,6 +511,16 @@ void DrawRaceWorld(void) {
     DrawCourseModelV();
     g_port_draw_id = 0;
     ApplyCameraFrustum(gCurrentCamera, 0);
+#ifdef PLATFORM_PORT
+    {
+        // The high-quality renderer (gl/gl3d.c) rebuilds the scene from the depth with the race's camera,
+        // projection and light.
+        extern void gx3d_set_view(const void *view43, const void *proj44, int lx, int ly, int lz);
+        extern NNSG3dGlb NNS_G3dGlb;
+        gx3d_set_view(gCurrentViewMatrix, &NNS_G3dGlb.mProjMtx, gRace->mLightVectorX, gRace->mLightVectorY,
+                      gRace->mLightVectorZ);
+    }
+#endif
     NNS_G3dGlbFlushP();
     g_port_draw_id = 0xc0000002u;
     NNS_G3dGeSetBuffer(gGeBuffer);

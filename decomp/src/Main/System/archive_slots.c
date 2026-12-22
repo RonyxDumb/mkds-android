@@ -301,6 +301,21 @@ void BuildCourseArchivePath(char *path, s32 courseId, s32 useTexture) {
     } else {
         dSuffix = "";
     }
+#ifdef PLATFORM_PORT
+    {
+        // A CTGP course raced as this one (port_ctgp.h): its own archive, named by its file number.
+        extern int gPortCtgpCourse;
+        extern u32 PortCtgpResolve(u32 courseOrFile);
+        if (gPortCtgpCourse) {
+            int file = gPortCtgpCourse;
+            if (PortCtgpResolve((u32) file) == (u32) courseId) {
+                OS_SNPrintf(path, 0x80, "/data/Course/%02X%s.carc", file, textureSuffix);
+                return;
+            }
+            gPortCtgpCourse = 0;
+        }
+    }
+#endif
     OS_SNPrintf(path, 0x80, "/data/Course/%s%s%s.carc", gCourseArchiveNames[courseId].mName, dSuffix, textureSuffix);
 }
 

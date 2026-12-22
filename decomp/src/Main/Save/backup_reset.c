@@ -219,7 +219,20 @@ BOOL IsBitSetInBytes(s32 bitIndex, u8 *bytes) {
     return isSet;
 }
 
+#ifdef PLATFORM_PORT
+// Settings → Character cheats → 100% completed (as in the Switch port): every character, kart, cup and class is
+// open in the menus on this device, and the save file is left as it is.
+static BOOL PortComplete(void) {
+    extern u8 g_port_settings[48];
+    extern _Bool port_wm7_active(void);
+    return (g_port_settings[35] & 0x10) && !port_wm7_active();
+}
+#endif
+
 BOOL IsBackupFlagSet(u32 flagIndex) {
+#ifdef PLATFORM_PORT
+    if (flagIndex < 0x20 && PortComplete()) return TRUE;
+#endif
     return IsBitSetInBytes(flagIndex, gBackupBuffers->mFirstBlock->mFlags);
 }
 
@@ -238,6 +251,12 @@ u8 GetKartAppearLimitFromBits(u8 *bytes) {
 }
 
 u8 GetKartAppearLimit(void) {
+#ifdef PLATFORM_PORT
+    if (PortComplete()) {
+        static u8 all[4] = {0xff, 0xff, 0xff, 0xff};
+        return GetKartAppearLimitFromBits(all);
+    }
+#endif
     return GetKartAppearLimitFromBits(gBackupBuffers->mFirstBlock->mFlags);
 }
 
