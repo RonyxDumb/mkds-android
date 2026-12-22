@@ -142,6 +142,18 @@ u32 FS_OpenFile(FSFile *file, const u8 *path) {
             return 1;
         }
     }
+#ifdef PLATFORM_PORT
+    {
+        // A mod's new file (port/platform/card.c): read from where the app appended it to the ROM.
+        extern int port_extra_file(const char *path, u32 *top, u32 *bottom);
+        extern u8 gRomArchiveLabel[4];
+        u32 top, bottom;
+        FSArchive *rom = FS_FindArchive(gRomArchiveLabel, 3);
+        if (rom != NULL && port_extra_file((const char *) path, &top, &bottom)) {
+            return FS_OpenFileDirect(file, rom, top, bottom, 0xffffffff);
+        }
+    }
+#endif
     return 0;
 }
 

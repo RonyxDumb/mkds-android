@@ -47,7 +47,8 @@ final class Mods {
     }
 
     static File merged(Context c) {
-        return new File(c.getFilesDir(), "mod.nds");
+        new File(c.getFilesDir(), "mod.nds").delete(); // made before the mods' new files were kept
+        return new File(c.getFilesDir(), "mod2.nds");
     }
 
     static String active(Context c) {
@@ -148,11 +149,14 @@ final class Mods {
                 else if (!sameFile(base, b, id, mod, m, e.getValue())) changed++;
             }
             String text = changed + " files of the game changed";
-            if (added > 0) text += ", " + added + " new files (not used)";
+            if (added > 0) text += ", " + added + " new files";
             if (codeChanged(base, mod)) {
-                text += ". This mod changes the game's code: only its graphics, models, courses that take the place of "
-                        + "the original ones and texts are used; its new courses, cups and menus and its sounds are "
-                        + "not.";
+                text += isCtgpNitro(mod, m)
+                        ? ". CTGP Nitro 1.1.0: its 18 cups (R on the cup screen), battle arenas and texts are played; "
+                                + "its own sounds and code are not."
+                        : ". This mod changes the game's code: only its graphics, models, courses that take the place "
+                                + "of the original ones, new files that the game asks for and texts are used; its own "
+                                + "menus, code and sounds are not.";
             }
             return text;
         } catch (IOException e) {
@@ -176,7 +180,7 @@ final class Mods {
         try {
             int[] n = merge(baseRom, mod, out);
             log("mod: " + name + ": " + n[0] + " files replaced, " + n[1] + " unchanged, " + n[2]
-                    + " new (not used)" + (n[3] != 0 ? ", code changed (its sounds and code not used)" : ""));
+                    + " new" + (n[3] != 0 ? ", code changed (its sounds and code not used)" : ""));
             return out;
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
             log("mod: " + name + " could not be prepared, starting the original game: " + e);
@@ -237,6 +241,43 @@ final class Mods {
                 dst.write(le32(end + data.length));
                 end += data.length;
             }
+            // The mod's new files (CTGP Nitro's courses, ...): appended with a table of their paths at the end of
+            // the ROM, {u32 offset, u32 size, u8 length, path} each, then {"XFS1", table offset, count}. The game's
+            // file opening falls back on them (port/platform/card.c): code that names them finds them.
+            java.io.ByteArrayOutputStream table = new java.io.ByteArrayOutputStream();
+            int extra = 0;
+            for (Map.Entry<String, Integer> e : m.files.entrySet()) {
+                if (b.files.containsKey(e.getKey())) continue;
+                long[] r = m.range(mod, e.getValue());
+                if (r[1] < r[0] || r[1] - r[0] > (64L << 20)) continue;
+                byte[] data = new byte[(int) (r[1] - r[0])];
+                mod.seek(r[0]);
+                mod.readFully(data);
+                end = (end + 0x1ff) & ~0x1ffL;
+                dst.seek(end);
+                dst.write(data);
+                byte[] name = e.getKey().getBytes(StandardCharsets.ISO_8859_1);
+                if (name.length > 255) continue;
+                table.write(le32(end));
+                table.write(le32(data.length));
+                table.write(name.length);
+                table.write(name);
+                end += data.length;
+                extra++;
+            }
+            if (extra > 0) {
+                end = (end + 3) & ~3L;
+                dst.seek(end);
+                dst.write(table.toByteArray());
+                long at = end;
+                end += table.size();
+                end = (end + 3) & ~3L;
+                dst.seek(end);
+                dst.write(new byte[] {'X', 'F', 'S', '1'});
+                dst.write(le32(at));
+                dst.write(le32(extra));
+                dst.setLength(end + 12);
+            }
         }
         if (out.exists()) out.delete();
         if (!tmp.renameTo(out)) throw new IOException("cannot store the ROM");
@@ -260,6 +301,20 @@ final class Mods {
             }
         }
         return true;
+    }
+
+    // CTGP Nitro 1.1.0 (Europe), known by its build file: the port plays its cups itself (decomp port_ctgp.h).
+    static final String CTGP_BUILD = "commit ee789393d8113c57069f4c70a7676e1f6bf1694c";
+
+    private static boolean isCtgpNitro(RandomAccessFile mod, Fs m) throws IOException {
+        Integer id = m.files.get("buildinfo.txt");
+        if (id == null) return false;
+        long[] r = m.range(mod, id);
+        if (r[1] - r[0] < CTGP_BUILD.length()) return false;
+        byte[] head = new byte[CTGP_BUILD.length()];
+        mod.seek(r[0]);
+        mod.readFully(head);
+        return CTGP_BUILD.equals(new String(head, StandardCharsets.ISO_8859_1));
     }
 
     // Whether the mod's ARM9 program (with its overlays' table) differs from the original's.

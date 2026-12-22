@@ -99,8 +99,16 @@ SelectCupGrid *gSelectCupGrid;
 extern int gPortExtraPage, gPortExtraCup;
 const u16 *PortExtraCourseName(s32 extraCup, s32 courseIndex);
 // The extra cup shown (1 or 2: the cups at 4 and 5 on the extra page), or 0.
+#include "Main/System/port_ctgp.h"
+// Pages: 0 the game's cups, 1 the extra cups, 2..4 CTGP Nitro's 18 cups (8, 8 and 2), when it is the active mod.
+static s32 PortPageCount(void) { return PortCtgpActive() ? 2 + (PORT_CTGP_CUPS + 7) / 8 : 2; }
+// The CTGP cup at a slot of the page shown (0..17), or -1.
+static s32 PortCtgpCupAt(s32 slot) {
+    s32 cup = (gPortExtraPage - 2) * 8 + slot;
+    return gPortExtraPage >= 2 && slot >= 0 && slot < 8 && cup < PORT_CTGP_CUPS ? cup : -1;
+}
 static s32 PortShowsExtraCup(void) {
-    return gPortExtraPage && (gSelectCupGrid->mIndex == 4 || gSelectCupGrid->mIndex == 5) ? gSelectCupGrid->mIndex - 3
+    return gPortExtraPage == 1 && (gSelectCupGrid->mIndex == 4 || gSelectCupGrid->mIndex == 5) ? gSelectCupGrid->mIndex - 3
                                                                                            : 0;
 }
 // Grand Prix (SHOW_RECORDS) and VS on this console (NO_CONNECTION); not Time Trial (NO_RECORDS: its records are per
@@ -122,7 +130,7 @@ static void PortTintExtraCupIcons(void) {
             tinted[cup] = NULL;
         }
     }
-    if (!gPortExtraPage) return;
+    if (gPortExtraPage == 0) return;
     for (cup = 0; cup < 2; cup++) {
         u16 cell = gSelectCupGridCupCellIndices[4 + cup][4];
         u16 *palette = (u16 *) 0x05000600 +
@@ -139,10 +147,11 @@ static void PortTintExtraCupIcons(void) {
     }
 }
 static void PortToggleExtraPage(void) {
-    gPortExtraPage = !gPortExtraPage;
+    gPortExtraPage = (gPortExtraPage + 1) % PortPageCount();
     PortTintExtraCupIcons();
     RefreshSelectCupGridCupsEnabled();
-    if (gSelectCupGrid->mIndex >= 4) gSelectCupGrid->mIndex = 4;
+    if (gPortExtraPage == 1 && gSelectCupGrid->mIndex >= 4) gSelectCupGrid->mIndex = 4;
+    if (gPortExtraPage >= 2 && PortCtgpCupAt(gSelectCupGrid->mIndex) < 0) gSelectCupGrid->mIndex = 0;
     gSelectCupGrid->mShownIndex = -1; // shown again: names, records, picture
     ResetSelectCupGridShownCourse();
     UpdateSelectCupGridCupCells();
@@ -311,7 +320,7 @@ static void PortDecodeCupThumb(s32 course, u16 *out) {
 }
 static void PortUpdateCupThumbs(void) {
     static s32 shownCup = -1;
-    s32 cup = PortShowsExtraCup() || gBootInfo->mBootType == BOOT_TYPE_MULTIBOOT ? -1 : gSelectCupGrid->mIndex;
+    s32 cup = PortShowsExtraCup() || gPortExtraPage >= 2 || gBootInfo->mBootType == BOOT_TYPE_MULTIBOOT ? -1 : gSelectCupGrid->mIndex;
     if (cup == shownCup) return;
     shownCup = cup;
     g_port_cup_thumb_count = 0;
@@ -332,7 +341,7 @@ int PortSelectCupGridDialog(void) {
 void RequestSelectCupGridCupPicture(void) {
 #ifdef PLATFORM_PORT
     PortUpdateCupThumbs();
-    if (PortShowsExtraCup()) return; // no pictures of these courses
+    if (PortShowsExtraCup() || gPortExtraPage >= 2) return; // no pictures of these courses
 #endif
     if (gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT) {
         TrySetCupPictureIndexAndQueueLoads(
@@ -364,6 +373,9 @@ void SetupSelectCupGridIndex(void) {
             cellIndex, gSelectCupGridCourseLabelIndices[courseIndex], gSelectCupGrid->mSelectCupMBnll,
 #ifdef PLATFORM_PORT
             PortShowsExtraCup() ? (void *) PortExtraCourseName(PortShowsExtraCup(), courseIndex) :
+            PortCtgpCupAt(grid->mIndex) >= 0
+                ? GetBmgEntry(grid->mCommonMessages,
+                              PortCtgpNameMessage(gPortCtgpCupCourses[PortCtgpCupAt(grid->mIndex) * 4 + courseIndex])) :
 #endif
             GetBmgEntry(grid->mCommonMessages, gSelectCupGridCupMessageIndices[grid->mIndex][courseIndex]),
             grid->mSelectCupMBncl, grid->mSelectCupMTable);
@@ -375,8 +387,8 @@ void SetupSelectCupGridIndex(void) {
         gSelectCupGrid->mSelectCupMTable[gSelectCupGridTrophyCells[courseIndex]].mVisible = 0;
     }
 #ifdef PLATFORM_PORT
-    gSelectCupGrid->mSelectCupMTable[0x13].mVisible = !PortShowsExtraCup(); // the Shell or Banana Cup's name
-    if (gSelectCupGrid->mMode == SELECT_CUP_GRID_MODE_SHOW_RECORDS && !PortShowsExtraCup()) {
+    gSelectCupGrid->mSelectCupMTable[0x13].mVisible = !PortShowsExtraCup() && gPortExtraPage < 2; // the cup's name
+    if (gSelectCupGrid->mMode == SELECT_CUP_GRID_MODE_SHOW_RECORDS && !PortShowsExtraCup() && gPortExtraPage < 2) {
 #else
     if (gSelectCupGrid->mMode == SELECT_CUP_GRID_MODE_SHOW_RECORDS) {
 #endif
@@ -422,6 +434,12 @@ void SetupSelectCupGridIndex(void) {
 void SetCupFromSelectCupGrid(void) {
 #ifdef PLATFORM_PORT
     gPortExtraCup = PortShowsExtraCup();
+    gPortCtgpCup = PortCtgpCupAt(gSelectCupGrid->mIndex);
+    if (gPortCtgpCup >= 0) { // a CTGP cup: in the slot's place, as the extra cups
+        SetCupIndex(gSelectCupGrid->mIndex);
+        SetCourseId(GetCupCourseId(gSelectCupGrid->mIndex, 0));
+        return;
+    }
     if (gPortExtraCup) {
         SetCupIndex(gSelectCupGrid->mIndex);
         SetCourseId(GetCupCourseId(gSelectCupGrid->mIndex, 0));
@@ -697,6 +715,8 @@ void InitSelectCupGrid(void *heap, void *mainOam, void *subOam, s32 mode) {
     heap = CreateFrmHeapFromMaxFree(heap);
 #ifdef PLATFORM_PORT
     gPortExtraCup = 0;
+    gPortCtgpCup = -1;
+    gPortCtgpCourse = 0;
     gPortExtraPage = 0; // the screen opens on the usual page
 #endif
     gSelectCupGrid = HeapAlloc(heap, sizeof(*gSelectCupGrid));
