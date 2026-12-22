@@ -51,7 +51,11 @@ final class ControlsView extends View {
             mNet = new Button(NET, "NET"), mMic = new Button(MIC, "MIC"), mOpt = new Button(OPT, "⚙");
     // A and B in the menus of local and online play (their errors ask for A): at the corner of the top screen's part.
     private final Button mMenuA = new Button(Native.A, "A"), mMenuB = new Button(Native.B, "B");
-    private final Button[] mButtons = {mA, mB, mX, mY, mL, mR, mStart, mSelect, mNet, mMic, mOpt, mMenuA, mMenuB};
+    // A second drift button beside the stick (issue #100, Settings → Controls): R for the steering thumb.
+    private final Button mStickDrift = new Button(Native.R, "DRIFT");
+    private final Button[] mButtons = {mA, mB, mX, mY, mL, mR, mStickDrift, mStart, mSelect, mNet, mMic, mOpt, mMenuA,
+            mMenuB};
+    private boolean mStickDriftOn;
     private Runnable mOnNetwork, mOnMic, mOnOptions;
     // From the options screen (OptionsScreen): see applyOptions.
     private boolean mFixedStick = true, mTouchAlways, mAutoAccel, mBigDrift, mHaptics = true;
@@ -136,6 +140,7 @@ final class ControlsView extends View {
         mSettingsButton = OptionsScreen.settingsButton(c);
         mAutoAccel = OptionsScreen.autoAccelerate(c);
         mBigDrift = OptionsScreen.bigDrift(c);
+        mStickDriftOn = OptionsScreen.prefs(c).getBoolean("stick_drift", false);
         mSteering = OptionsScreen.steering(c);
         mFixedStick = OptionsScreen.fixedStick(c) || mSteering == 1; // the D-pad has a place of its own
         updateTilt();
@@ -193,6 +198,7 @@ final class ControlsView extends View {
         place(mMenuA, w / 2f - u * 1.1f, h - u * 1.2f, u * 0.75f);
         place(mMenuB, w / 2f - u * 2.75f, h - u * 0.9f, u * 0.6f);
         place(mStick, u * 2.3f, h - u * 2.3f, u * 1.4f * mSizeScale);
+        place(mStickDrift, u * 2.3f + u * 2.35f * mSizeScale, h - u * 2.3f - u * 1.55f * mSizeScale, b * 0.62f);
         applyCustomLayout();
         mText.setTextSize(u * 0.42f);
         mRing.setStrokeWidth(u * 0.06f);
@@ -205,7 +211,7 @@ final class ControlsView extends View {
     // them all (the layout above comes back).
     // The stick: a fixed base (its place and size are the "STICK" button's, editable like the others).
     private final Button mStick = new Button(0, "STICK");
-    private final Button[] mEditable = {mA, mB, mX, mY, mL, mR, mStart, mSelect, mStick};
+    private final Button[] mEditable = {mA, mB, mX, mY, mL, mR, mStickDrift, mStart, mSelect, mStick};
     private boolean mEditing;
     private Runnable mOnEditDone;
     private Button mSelected;
@@ -410,6 +416,7 @@ final class ControlsView extends View {
     private boolean hidden(Button b, boolean race) {
         // The settings are in the game's own Options menu (Options > Settings); the gear is optional (issue #67).
         if (b == mOpt) return !mSettingsButton;
+        if (b == mStickDrift) return !race || !mStickDriftOn || mSteering == 2 || (mGamepadMode && !mTouchAlways);
         if (b == mMenuA || b == mMenuB) return race || !Native.isNet() || (mGamepadMode && !mTouchAlways);
         if (b.bits == MIC) return !mVoice;
         if (b.bits == NET) return race;

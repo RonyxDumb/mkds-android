@@ -720,6 +720,13 @@ u32 g_port_settings_seq, g_port_action_seq, g_port_action;
 // The race clock (ms + 1, 0 none) and the player's speed for the race HUD of the app (decomp port_cheats_impl.h).
 u32 g_port_race_time_ms, g_port_race_speed;
 
+// The clock for the Settings' random seed (issue #103): the game's own seed comes from the DS tick count, which the
+// port runs the same way on each start.
+u32 port_clock_seed(void) {
+    uint64_t t = hapi_now_ns();
+    return (u32) (t ^ (t >> 32));
+}
+
 int port_setting(int id) { return id >= 0 && id < 48 ? g_port_settings[id] : 0; }
 
 void port_settings_saved(const u8 *settings) {
