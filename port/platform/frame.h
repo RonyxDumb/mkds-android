@@ -21,6 +21,8 @@ typedef struct FrameSnapshot {
     uint8_t driving;             // the player drives a race (after the countdown, before the goal; not a demo)
     uint8_t net;                 // the wireless unit is on (local or online play: its menus can ask for A)
     uint8_t pause;               // a race's pause menu is open
+    uint8_t hud_text_oams;       // RG Rotate fork: races: how many of the touch screen's first sprites are its text
+    uint8_t map_hidden;          // RG Rotate fork: races: Y has hidden the map over the race
     uint8_t menu_screen;
     uint8_t menu_dialog;         // the cup screen asks a question (OK / back)
     uint8_t locked_count;        // the character screen: the places of the characters still to unlock ("?")

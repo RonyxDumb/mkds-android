@@ -22,6 +22,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -123,6 +124,11 @@ final class OptionsScreen {
     /** The FPS counter in a corner (issue #43). */
     static boolean showFps(android.content.Context c) { return prefs(c).getBoolean("show_fps", false); }
 
+    /** Its corner: 0 top right, 1 top left, 2 bottom right, 3 bottom left; RG Rotate fork: 4 top centre, a square display's default. */
+    static int fpsCorner(android.content.Context c) {
+        return prefs(c).getInt("fps_corner", Handheld.isSquare(c) ? 4 : 0);
+    }
+
     static boolean unlockAll(android.content.Context c) { return prefs(c).getBoolean("unlock_all", false); }
 
     /** The language screen at each start (else the game starts at once in the chosen language, issue #40). */
@@ -134,14 +140,39 @@ final class OptionsScreen {
     /** Dual-screen devices: the touch screen on the second display (read at the game's start). */
     static boolean secondDisplay(android.content.Context c) { return prefs(c).getBoolean("second_display", true); }
 
-    /** Menus: 0 both screens side by side, 1 the touch screen alone. */
-    static int menuScreens(android.content.Context c) { return prefs(c).getInt("menu_screens", 0); }
+    /**
+     * Menus: 0 both screens side by side, 1 the touch screen alone, 2 one screen made of both, 3 stacked (the top
+     * screen above the touch screen, as on a DS: the largest layout on a square display, so its default there).
+     */
+    static final int MENUS_STACKED = 3;
+    static int menuScreens(android.content.Context c) {
+        return prefs(c).getInt("menu_screens", Handheld.isSquare(c) ? MENUS_STACKED : 0);
+    }
+
+    /**
+     * RG Rotate fork. Races on one screen: 0 the race view with the map over it in a corner (upstream), 1 stacked: the
+     * race view at the top and the touch screen's map whole in the band below it (displays narrower than the race view,
+     * square ones; elsewhere as 0), 2 fill: the game draws a taller, 1:1 race view that fills a square display, its
+     * HUD at the square's edges, the map over it in a corner (the game takes it at the start, as its camera is made
+     * for it). Fill is the default on a square display.
+     */
+    static final int RACE_OVERLAY = 0, RACE_STACKED = 1, RACE_FILL = 2;
+    static int raceLayout(android.content.Context c) {
+        return prefs(c).getInt("race_layout", Handheld.isSquare(c) ? RACE_FILL : RACE_OVERLAY);
+    }
+
+    /** RG Rotate fork: a square handheld's built-in controls count as a gamepad (the touch buttons hide). */
+    static boolean builtInGamepad(android.content.Context c) { return prefs(c).getBoolean("builtin_gamepad", true); }
 
     /** Races: the map's size in percent of the usual one (0 hidden). */
     static int hudSize(android.content.Context c) { return prefs(c).getInt("hud_size", 100); }
 
     /** Races: the map's corner: 0 lower right, 1 lower left, 2 upper right, 3 upper left. */
-    static int hudCorner(android.content.Context c) { return prefs(c).getInt("hud_corner", 0); }
+    static int hudCorner(android.content.Context c) {
+        // RG Rotate fork: upper right on a square display, under the lap counter and the time: the lower right corner
+        // is where the road and the player's kart are.
+        return prefs(c).getInt("hud_corner", Handheld.isSquare(c) ? 2 : 0);
+    }
 
     // ---------------------------------------------------------------------------------------- look
     // A clean settings look in the manner of a tablet's system settings: a light grouped background, white rounded
@@ -166,6 +197,8 @@ final class OptionsScreen {
     private final ScrollView mScroll;
     private final TextView[] mTabs = new TextView[SECTIONS.length];
     private int mSection;
+    private HorizontalScrollView mTabScroll; // compact: the tabs' row
+    private final boolean mCompact; // one column: tabs above the settings, choices under their labels
 
     OptionsScreen(Activity activity, Host host) {
         mActivity = activity;
@@ -184,6 +217,9 @@ final class OptionsScreen {
         mRoot.addView(backdrop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // RG Rotate fork: on a narrow display (a 720 x 720 handheld is about 360 dp wide) the sidebar becomes a row
+        // of tabs above the settings, and the settings take the whole width.
+        mCompact = Handheld.compactSettings(activity);
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable panelBg = new GradientDrawable();
@@ -194,10 +230,11 @@ final class OptionsScreen {
         panel.setClipToOutline(true);
         FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
-        panelLp.setMargins(dp(28), dp(14), dp(28), dp(14));
+        if (mCompact) panelLp.setMargins(dp(4), dp(4), dp(4), dp(4));
+        else panelLp.setMargins(dp(28), dp(14), dp(28), dp(14));
         mRoot.addView(panel, panelLp);
         LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(mCompact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         panel.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         // The hints along the bottom, as on the Switch.
         View rule = new View(activity);
@@ -209,39 +246,66 @@ final class OptionsScreen {
         hints.setTextColor(INK_2);
         hints.setTextSize(12);
         hints.setPadding(dp(20), dp(8), dp(20), dp(8));
+        if (mCompact) {
+            hints.setText("L / R  Tabs     D-pad  Navigate     A  Change     B  Resume");
+            hints.setTextSize(11);
+            hints.setGravity(Gravity.CENTER);
+            hints.setSingleLine(true);
+            hints.setPadding(dp(6), dp(5), dp(6), dp(5));
+        }
         panel.addView(hints);
 
         // Sidebar: the title, the sections, and Close at the bottom.
         mSidebar = new LinearLayout(activity);
-        mSidebar.setOrientation(LinearLayout.VERTICAL);
-        mSidebar.setPadding(dp(14), dp(18), dp(10), dp(12));
+        mSidebar.setOrientation(mCompact ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (mCompact) mSidebar.setPadding(dp(6), dp(6), dp(6), dp(4));
+        else mSidebar.setPadding(dp(14), dp(18), dp(10), dp(12));
         TextView title = new TextView(activity);
         title.setText("Settings");
         title.setTextColor(INK);
         title.setTextSize(26);
         title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         title.setPadding(dp(6), 0, 0, dp(10));
-        mSidebar.addView(title);
+        if (!mCompact) mSidebar.addView(title);
         for (int i = 0; i < SECTIONS.length; i++) {
             final int index = i;
             TextView tab = new TextView(activity);
             tab.setText(SECTIONS[i]);
-            tab.setTextSize(16);
+            tab.setTextSize(mCompact ? 13 : 16);
             tab.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
-            tab.setGravity(Gravity.CENTER_VERTICAL);
-            tab.setPadding(dp(10), 0, dp(12), 0);
+            tab.setSingleLine(true);
+            tab.setGravity(mCompact ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            tab.setPadding(dp(mCompact ? 11 : 10), 0, dp(mCompact ? 11 : 12), 0);
             tab.setFocusable(true);
             tab.setClickable(true);
             tab.setOnClickListener(v -> showSection(index));
             mTabs[i] = tab;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
-            lp.bottomMargin = dp(2);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(mCompact ? ViewGroup.LayoutParams.WRAP_CONTENT
+                    : ViewGroup.LayoutParams.MATCH_PARENT, dp(mCompact ? 34 : 38));
+            if (mCompact) lp.rightMargin = dp(2);
+            else lp.bottomMargin = dp(2);
             mSidebar.addView(tab, lp);
         }
-        View spring = new View(activity);
-        mSidebar.addView(spring, new LinearLayout.LayoutParams(1, 0, 1));
         TextView close = pill("Resume", true);
         close.setOnClickListener(v -> close());
+        if (mCompact) {
+            // The tabs scroll sideways (eight do not fit; showSection keeps the chosen one in view), Resume stays.
+            LinearLayout top = new LinearLayout(activity);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            HorizontalScrollView tabScroll = mTabScroll = new HorizontalScrollView(activity);
+            tabScroll.setHorizontalScrollBarEnabled(false);
+            tabScroll.setHorizontalFadingEdgeEnabled(true);
+            tabScroll.setFadingEdgeLength(dp(24));
+            tabScroll.addView(mSidebar);
+            top.addView(tabScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            close.setTextSize(13);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(72), dp(32));
+            clp.setMargins(dp(4), 0, dp(6), 0);
+            top.addView(close, clp);
+            row.addView(top);
+        } else {
+        View spring = new View(activity);
+        mSidebar.addView(spring, new LinearLayout.LayoutParams(1, 0, 1));
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
         closeLp.topMargin = dp(8);
         mSidebar.addView(close, closeLp);
@@ -259,16 +323,19 @@ final class OptionsScreen {
         dlp.topMargin = dp(18);
         dlp.bottomMargin = dp(18);
         row.addView(divider, dlp);
+        }
 
         // Content.
         mScroll = new ScrollView(activity);
         mScroll.setVerticalScrollBarEnabled(false);
         mScroll.setClipToPadding(false);
-        mScroll.setPadding(dp(16), dp(18), dp(28), dp(24));
+        if (mCompact) mScroll.setPadding(dp(8), dp(6), dp(8), dp(16));
+        else mScroll.setPadding(dp(16), dp(18), dp(28), dp(24));
         mContent = new LinearLayout(activity);
         mContent.setOrientation(LinearLayout.VERTICAL);
         mScroll.addView(mContent);
-        row.addView(mScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.74f));
+        row.addView(mScroll, mCompact ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.74f));
 
         showSection(mSection);
         // Opening: the sheet fades in and settles from slightly smaller.
@@ -396,6 +463,7 @@ final class OptionsScreen {
         prefs(mActivity).edit().putInt("options_section", index).apply();
         for (int i = 0; i < mTabs.length; i++) styleTab(mTabs[i], i == index);
         mContent.removeAllViews();
+        if (!mCompact) { // RG Rotate fork: compact: the selected tab names the section
         TextView large = new TextView(mActivity);
         large.setText(SECTIONS[index]);
         large.setTextSize(22);
@@ -403,6 +471,7 @@ final class OptionsScreen {
         large.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         large.setPadding(dp(4), 0, 0, dp(6));
         mContent.addView(large);
+        }
         switch (index) {
             case 0: buildGraphics(); break;
             case 1: buildAudio(); break;
@@ -421,6 +490,8 @@ final class OptionsScreen {
                 .setInterpolator(new android.view.animation.PathInterpolator(0.2f, 0.9f, 0.3f, 1f)).start();
         mLastSection = index;
         mTabs[index].post(() -> mTabs[index].requestFocus());
+        if (mTabScroll != null) mTabScroll.post(() -> // the chosen tab in the middle of the row, as far as it scrolls
+                mTabScroll.smoothScrollTo(mTabs[index].getLeft() - (mTabScroll.getWidth() - mTabs[index].getWidth()) / 2, 0));
     }
 
     private void buildGraphics() {
@@ -434,13 +505,25 @@ final class OptionsScreen {
                 i -> putInt("texture_filter", i));
         segmented(g, "Screen layout", new String[] {"Widescreen", "Stacked", "Side by side", "Large top",
                 "Large bottom", "Top only", "Bottom only", "Bottom inset", "Top inset"},
-                prefs(mActivity).getInt("screen_layout", 0), i -> putInt("screen_layout", i));
+                prefs(mActivity).getInt("screen_layout", 0), i -> {
+                    // RG Rotate fork: Fill is for one screen: its camera, taken at the start, changes with this too.
+                    boolean refill = raceLayout(mActivity) == RACE_FILL
+                            && (prefs(mActivity).getInt("screen_layout", 0) == 0) != (i == 0);
+                    putInt("screen_layout", i);
+                    if (refill) mHost.restartGame();
+                });
         segmented(g, "Screen spacing", new String[] {"None", "Narrow", "Medium", "Wide"},
                 prefs(mActivity).getInt("screen_gap", 0), i -> putInt("screen_gap", i));
         toggle(g, "Swap screens", "Reverse the top and bottom screens in DS layouts",
                 prefs(mActivity).getBoolean("swap_screens", false), v -> put("swap_screens", v));
-        segmented(g, "Menus", new String[] {"Both screens", "Touch screen", "One screen"}, menuScreens(mActivity),
+        segmented(g, "Menus", new String[] {"Both screens", "Touch screen", "One screen", "Stacked"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
+        segmented(g, "Races", new String[] {"Map over race", "Map below", "Fill"}, raceLayout(mActivity), i -> {
+            // Fill changes the game's own camera, which it takes at the start: a restart, as for "Objects drawn".
+            boolean refill = (raceLayout(mActivity) == RACE_FILL) != (i == RACE_FILL);
+            putInt("race_layout", i);
+            if (refill) mHost.restartGame();
+        });
         segmented(g, "Objects drawn", new String[] {"As on DS", "Farther", "Always"}, drawDistance(mActivity), i -> {
             putInt("draw_distance", i);
             mHost.restartGame();
@@ -522,10 +605,16 @@ final class OptionsScreen {
             mHost.restartGame();
         });
         toggleBit(hud, "Race timer", "The race clock under the lap counter", 45, 1);
-        segmented(hud, "FPS counter position", new String[] {"Top right", "Top left", "Bottom right", "Bottom left"},
-                prefs(mActivity).getInt("fps_corner", 0), i -> putInt("fps_corner", i));
+        segmented(hud, "FPS counter position", Handheld.isSquare(mActivity)
+                        ? new String[] {"Top right", "Top left", "Bottom right", "Bottom left", "Top centre"}
+                        : new String[] {"Top right", "Top left", "Bottom right", "Bottom left"},
+                fpsCorner(mActivity), i -> putInt("fps_corner", i));
         toggleBit(hud, "Speedometer", "Your speed while driving", 45, 2);
         LinearLayout pad = group("Gamepad");
+        if (Handheld.isSquare(mActivity)) {
+            toggle(pad, "Built-in controls are a gamepad", "Hides the touch buttons on handhelds like the RG Rotate",
+                    builtInGamepad(mActivity), v -> put("builtin_gamepad", v));
+        }
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
         toggle(pad, "X looks back", "In races X turns the camera round (L still uses the item); restarts the game",
                 lookBack(mActivity), v -> {
@@ -658,7 +747,8 @@ final class OptionsScreen {
         LinearLayout add = group(null);
         action(add, "Add a mod…", "An .xdelta patch for Mario Kart DS (Europe), or a patched ROM", mHost::addMod);
         footnote("A mod's graphics, models, courses that take the place of the original ones, music and texts are "
-                + "used. Courses, cups and menus a mod adds with its own code (CTGP-style) are not: the game's code "
+                + "used. Courses, cups and menus a mod adds with its own code are not, except CTGP Nitro 1.1.0's cups "
+                + "and arenas (R on the cup and stage screens): the game's code "
                 + "here is the port's. Each mod has its own save file. Touch and hold a mod to remove it.");
     }
 
@@ -868,7 +958,7 @@ final class OptionsScreen {
         LinearLayout row = rowIn(card);
         labels(row, title, null);
         Segmented seg = new Segmented(options, selected, pick);
-        row.addView(seg, new LinearLayout.LayoutParams(dp(170), dp(32)));
+        row.addView(seg, new LinearLayout.LayoutParams(dp(mCompact ? 150 : 170), dp(32)));
         rowFeedback(row, () -> seg.choose((seg.mSelected + 1) % options.length));
     }
 
@@ -876,7 +966,7 @@ final class OptionsScreen {
         LinearLayout row = rowIn(card);
         labels(row, title, subtitle);
         Switch sw = new Switch(on);
-        row.addView(sw, new LinearLayout.LayoutParams(dp(170), dp(32)));
+        row.addView(sw, new LinearLayout.LayoutParams(dp(mCompact ? 110 : 170), dp(32)));
         rowFeedback(row, () -> {
             sw.set(!sw.on);
             flip.flipped(sw.on);
@@ -1015,7 +1105,11 @@ final class OptionsScreen {
             c.clipRect(dp(26), 0, w - dp(26), h);
             mText.setColor(INK);
             mText.setAlpha((int) (255 * (1 - Math.abs(mSlide))));
+            // RG Rotate fork: a value wider than its box is drawn smaller to fit.
+            float room = w - dp(54), wide = mText.measureText(mOptions[mSelected]);
+            if (wide > room) mText.setTextSize(Math.max(dp(8), dp(13) * room / wide));
             c.drawText(mOptions[mSelected], w / 2 + mSlide * dp(24), y, mText);
+            mText.setTextSize(dp(13));
             mText.setAlpha(255);
             c.restore();
         }

@@ -66,14 +66,21 @@ static s32 sPortStageVariant;
 static void PortShowStageTitle(void) {
     extern BOOL PortCtgpActive(void);
     extern u16 PortCtgpNameMessage(u32 file);
-    s32 label = sPortStageVariant == 1 ? 0 : 1;
+    s32 label;
     void *entry = GetBmgEntry(gSelectBattleStage->mMenuMessages, sPortStageVariant == 0 ? 7 : 6);
     if (gPortCtgpArenas && PortCtgpActive()) {
         entry = GetBmgEntry(gSelectBattleStage->mCommonMessages, PortCtgpNameMessage(0x72 + gSelectBattleStage->mIndex));
     }
-    PrintLabelLayoutTextNoFixedAdvance(0, label, gSelectBattleStage->mSelectBattleStageBnlls[0], entry,
-                                       gSelectBattleStage->mSelectBattleStageBncls[0],
-                                       gSelectBattleStage->mSelectBattleStageTables[0]);
+    // RG Rotate fork: both titles, as InitSelectBattleStage (one of them is hidden), and cleared first: the arena's
+    // name was drawn over the game's title, or into the hidden one.
+    for (label = 0; label < 2; label++) {
+        ClearAndQueueLabelLayoutText(0, label, gSelectBattleStage->mSelectBattleStageBnlls[0],
+                                     gSelectBattleStage->mSelectBattleStageBncls[0],
+                                     gSelectBattleStage->mSelectBattleStageTables[0]);
+        PrintLabelLayoutTextNoFixedAdvance(0, label, gSelectBattleStage->mSelectBattleStageBnlls[0], entry,
+                                           gSelectBattleStage->mSelectBattleStageBncls[0],
+                                           gSelectBattleStage->mSelectBattleStageTables[0]);
+    }
 }
 #endif
 

@@ -161,6 +161,13 @@ JNIEXPORT void JNICALL Java_com_mkds_port_Native_setHud(JNIEnv *env, jclass cls,
     present_set_hud(size_percent, corner, menu_mode);
 }
 
+// RG Rotate fork: races on one screen, 0 the map over the race (upstream), 1 stacked (the map below the race view).
+JNIEXPORT void JNICALL Java_com_mkds_port_Native_setRaceLayout(JNIEnv *env, jclass cls, jint layout) {
+    (void) env, (void) cls;
+    extern void present_set_race_layout(int layout);
+    present_set_race_layout(layout);
+}
+
 // One screen: where the touch screen's part of the picture is (surface pixels x, y, w, h; w 0 when there is none).
 JNIEXPORT void JNICALL Java_com_mkds_port_Native_touchRect(JNIEnv *env, jclass cls, jfloatArray out) {
     (void) cls;
@@ -182,6 +189,10 @@ JNIEXPORT jint JNICALL Java_com_mkds_port_Native_touchAt(JNIEnv *env, jclass cls
 JNIEXPORT void JNICALL Java_com_mkds_port_Native_setWideAspect(JNIEnv *env, jclass cls, jfloat aspect) {
     (void) env, (void) cls;
     extern void present_set_wide(float aspect);
+    // RG Rotate fork: never narrower than the DS's 4:3. A square display (1:1) would otherwise give the race
+    // cameras a 1:1 frustum (a narrower view than the DS's), which gl3d then draws narrowed in a 4:3 target (the 3D
+    // in the middle three quarters of the view), and the one-screen menu canvas too narrow for its layout.
+    if (aspect < 4.0f / 3.0f) aspect = 4.0f / 3.0f;
     present_set_wide(aspect);
     guest_set_aspect((int32_t) (aspect * 4096.0f + 0.5f));
 }

@@ -50,6 +50,17 @@ static const char *FS_PLAIN = "#version 300 es\n"
                               "    float d = distance(v_uv * vec2(256.0, 192.0), circle.xy);\n"
                               "    a *= clamp((circle.z - d) / 10.0, 0.0, 1.0);\n"
                               "  }\n"
+                              // RG Rotate fork, 3: inside a sharp circle with a light outline (the small map)
+                              "  if (alpha_mode == 3) {\n"
+                              "    float d = distance(v_uv * vec2(256.0, 192.0), circle.xy);\n"
+                              "    float rim = clamp(d - circle.z + 3.0, 0.0, 1.0);\n"
+                              "    t.rgb = mix(t.rgb, vec3(0.93, 0.97, 1.0), rim);\n"
+                              "    a = mix(a, 0.95, rim) * clamp(circle.z - d, 0.0, 1.0);\n"
+                              "  }\n"
+                              // RG Rotate fork, 4: the texture's alpha inside a sharp circle (the icons on that map)
+                              "  if (alpha_mode == 4) {\n"
+                              "    a *= clamp(circle.z - distance(v_uv * vec2(256.0, 192.0), circle.xy), 0.0, 1.0);\n"
+                              "  }\n"
                               "  color = vec4(t.rgb, a);\n"
                               "}\n";
 // Engine A with the 3D layer: below / 3D / above, then the master brightness.
@@ -205,6 +216,7 @@ typedef struct Presented {
     bool a_on_top;
     bool race;       // a race frame
     int width_top, width_bottom; // of the 2D pictures of the top and bottom screens (top: widescreen)
+    int tall_rows; // RG Rotate fork: rows added above and below the top screen's race picture (fill), 0 none
     uint16_t bright; // engine A MASTER_BRIGHT
     float backdrop[3];
     int scale;
@@ -218,6 +230,7 @@ typedef struct Held {
     bool valid;
     uint64_t number;    // of its last frame
     int width;          // of its 2D (widescreen on the top screen)
+    int tall_rows;      // RG Rotate fork: as Presented.tall_rows
     uint16_t bright;
     float backdrop[3];
     GLuint above, below;
@@ -230,8 +243,10 @@ static Held s_held[2];
 static Gx3dFrame s_alt3d[2][2];
 static GLint s_u_bright_mode, s_u_bright, s_u_k2, s_u_k3, s_u_backdrop, s_u_keyed;
 static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade, s_u_fg, s_u_layers, s_u_off3, s_u_s3y;
-static Presented s_shown = {true, true, false, 256, 256, 0, {0, 0, 0}, 1, NULL};
+static Presented s_shown = {true, true, false, 256, 256, 0, 0, {0, 0, 0}, 1, NULL};
 static float s_wide = 1.0f; // the display's aspect ratio / (4/3)
+// RG Rotate fork: race layout 2 (fill): rows added above and below the DS screen's 192, for a 256 x 256 (1:1) race.
+#define RACE_FILL_ROWS 32
 // The 3D lists of the last two frames (interpolation), only the used parts copied.
 static Gx3dFrame s_frames3d[2];
 static int s_cur3d;
@@ -252,7 +267,7 @@ static void copy_list(Gx3dFrame *d, const Gx3dFrame *g) {
 //    after the goal, the results and their menu as a panel to touch;
 //  - elsewhere (menus): the two screens side by side in their proportions, the touch screen larger, on the right;
 //    touches go to it.
-enum { ONE_MAP, ONE_HUD, ONE_BG, ONE_TOUCH, ONE_TOP, ONE_TOPBG, ONE_THUMBS, ONE_TEXTURES };
+enum { ONE_MAP, ONE_HUD, ONE_BG, ONE_TOUCH, ONE_TOP, ONE_TOPBG, ONE_THUMBS, ONE_TEXT, ONE_TEXTURES }; // ONE_TEXT: RG Rotate fork (draw_square_map)
 static GLuint s_one_tex[ONE_TEXTURES];
 static bool s_one;           // the last layout asked for one screen
 static bool s_stretch;       // present_draw_screens fills the rectangles (no fitting)
@@ -264,6 +279,9 @@ static int s_one_hud_dy;   // the panel: how far down to move it (DS pixels) to 
 static bool s_one_pause;   // the panel is the pause menu: below the middle, under the top screen's PAUSE
 static bool s_one_course;  // the panel is the whole course's map (Y during a race): in the map's corner (issue #75)
 static float s_one_touch[4]; // the touch screen's part, surface pixels (x, y, w, h)
+static bool s_square;        // RG Rotate fork: the display is square, near enough (as render.c pace_game)
+static bool s_one_split;     // RG Rotate fork: ONE_HUD holds the map's icons and ONE_TEXT the text (draw_square_map)
+static volatile int s_race_layout; // RG Rotate fork (present_set_race_layout)
 // Menus as one screen: one background across the display (the touch screen's back layer, repeated), the touch
 // screen's and the top screen's pictures over it without their own backgrounds.
 static bool s_one_unified;   // the textures below hold this frame's pictures
@@ -774,7 +792,10 @@ static void one_update_menus(const FrameSnapshot *f) {
     s_one_unified = true;
 }
 
+static bool s_race_driven; // RG Rotate fork: this race has been driven (cleared by its intro and by the menus)
 static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
+    if (!race || s_alt) s_race_driven = false;
+    else if (f->driving) s_race_driven = true;
     static uint32_t buf[GPU2D_MAX_W * 192];
     bool a_top = gpu2d_engine_a_on_top(f);
     s_one_kind = race ? 0 : 1;
@@ -813,7 +834,19 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
             }
             s_one_hud_dy = top < 0 ? 0 : 96 - (top + bottom + 1) / 2;
             s_one_pause = f->pause;
-            s_one_course = !f->pause && f->driving;
+            // RG Rotate fork: also in the countdown (Y pressed there), which is not driving yet: any time before the
+            // race's first driven frame; after it, not driving is the results.
+            s_one_course = !f->pause && (f->driving || (!s_race_driven && (s_square || s_shown.tall_rows)));
+            // RG Rotate fork: a square display shows the course's map and the time in two places (draw_square_map),
+            // unless they have the band below the race.
+            s_one_split = s_one_course && (s_shown.tall_rows || (s_square && s_race_layout != 1));
+            if (s_one_split) {
+                gpu2d_render_part(f, eng, keep | GPU2D_KEEP_OBJ_ICONS, buf, NULL, 0);
+                upload(s_one_tex[ONE_HUD], buf, 256);
+                gpu2d_render_part(f, eng, GPU2D_KEEP_OBJ | GPU2D_KEEP_OBJ_TEXT, buf, NULL, 0);
+                upload(s_one_tex[ONE_TEXT], buf, 256);
+                return;
+            }
             upload(s_one_tex[ONE_HUD], buf, 256);
             return;
         }
@@ -846,8 +879,14 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
             s_one_hud = false;
             return;
         }
-        gpu2d_render_part(f, eng, GPU2D_KEEP_OBJ, buf, NULL, 0);
+        // RG Rotate fork: a square display: the icons on the map apart from the text (draw_square_map).
+        s_one_split = s_shown.tall_rows || (s_square && s_race_layout != 1);
+        gpu2d_render_part(f, eng, GPU2D_KEEP_OBJ | (s_one_split ? GPU2D_KEEP_OBJ_ICONS : 0), buf, NULL, 0);
         upload(s_one_tex[ONE_HUD], buf, 256);
+        if (s_one_split) {
+            gpu2d_render_part(f, eng, GPU2D_KEEP_OBJ | GPU2D_KEEP_OBJ_TEXT, buf, NULL, 0);
+            upload(s_one_tex[ONE_TEXT], buf, 256);
+        }
         return;
     }
     // Menus: one screen made of both (present_draw).
@@ -857,10 +896,18 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
 void present_set_wide(float aspect) { s_wide = aspect > 4.0f / 3.0f ? aspect / (4.0f / 3.0f) : 1.0f; }
 bool present_is_race(void) { return s_shown.race; }
 static bool s_driving, s_net, s_race_paused;
+static bool s_map_hidden; // RG Rotate fork: FrameSnapshot.map_hidden (Y)
 // The port's settings and the Options menu's requests, from the newest snapshot (jni.c hands them to the app).
 static uint8_t s_settings[PORT_SETTINGS];
 static uint32_t s_settings_seq, s_action_seq, s_action, s_race_time, s_race_speed;
 static void note_settings(const FrameSnapshot *f) {
+    s_map_hidden = f->map_hidden;
+    // RG Rotate fork: a change of RACE LAYOUT in the game's own Settings applies at once (as the app's does).
+    static int last_layout = -1;
+    if (f->settings[29] != last_layout) {
+        if (last_layout >= 0) s_race_layout = f->settings[29];
+        last_layout = f->settings[29];
+    }
     memcpy(s_settings, f->settings, sizeof(s_settings));
     s_settings_seq = f->settings_seq;
     gl3d_set_post_level(s_settings[32]); // Graphics quality (gl/post.c)
@@ -1000,10 +1047,16 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         // One screen: both screens' frames are shown on the one, widescreen.
         int margin_a = s_one || s_shown.a_on_top ? margin : 0;
         int wa = 256 + 2 * margin_a;
+        // RG Rotate fork: a square display (race layout 2): these views too are 1:1 (RefreshCameraProjection).
+        h->tall_rows = s_one && f->scene == 2 && f->settings[29] == 2 ? RACE_FILL_ROWS : 0;
+        gpu2d_set_tall(h->tall_rows);
         gpu2d_render_split(f, buf_a, buf_below, buf_b, margin_a, s_shown.a_on_top ? 0 : margin);
+        gpu2d_set_tall(0);
         h->width = wa;
+        s_upload_h = 192 + 2 * h->tall_rows;
         upload(h->above, buf_a, wa);
         upload(h->below, buf_below, wa);
+        s_upload_h = 192;
         h->bright = (uint16_t) (f->io[0x6c] | f->io[0x6d] << 8);
         uint16_t bd = (uint16_t) (f->palette[0] | f->palette[1] << 8);
         h->backdrop[0] = (bd & 31) / 31.0f;
@@ -1015,6 +1068,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         h->number = f->number;
         h->valid = true;
         s_shown.software = false;
+        s_shown.tall_rows = 0;
         upload(s_tex_plain[1], buf_b, width_b); // engine B: shown until the other screen has a frame of its own
         // A capture that is not one of the swapping screens' (no 3D drawn: the race map, made at the end of the
         // intros from a 2D picture) is still made, in software: the game shows it later. gpu2d_capture tells the game
@@ -1046,6 +1100,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     }
     if (!has_3d) {
         s_shown.software = true;
+        s_shown.tall_rows = 0;
         if (!capture) gpu2d_render(f, NULL, buf_a, buf_b, margin); // buf_a: top screen, buf_b: bottom
         s_upload_h = s_canvas_on ? f->canvas_h : 192;
         upload(s_tex_plain[0], buf_a, top_w);
@@ -1056,9 +1111,17 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         // One screen in a race: engine B (the touch screen) is not shown as a screen, one_update draws what it needs
         // of it.
         bool skip_b = s_one && f->scene == 2;
+        // RG Rotate fork: races filling a square display (race layout 2): the top screen's picture 256 rows tall,
+        // as the game's 1:1 view (decomp kart_model_menu.c RefreshCameraProjection), its HUD at the square's edges.
+        // The game's own setting decides, as it does for its camera (the app's settings reach it at the start).
+        int tall = s_one && f->scene == 2 && s_shown.a_on_top && f->settings[29] == 2 ? RACE_FILL_ROWS : 0;
+        gpu2d_set_tall(tall);
         gpu2d_render_split(f, buf_a, buf_below, skip_b ? NULL : buf_b, s_shown.a_on_top ? margin : 0,
                            s_shown.a_on_top ? 0 : margin);
+        gpu2d_set_tall(0);
+        s_shown.tall_rows = tall;
         s_upload_h = s_canvas_on && s_shown.a_on_top ? f->canvas_h : 192;
+        if (tall) s_upload_h = 192 + 2 * tall;
         upload(s_tex_above, buf_a, width_a);
         upload(s_tex_below, buf_below, width_a);
         s_upload_h = 192;
@@ -1139,12 +1202,13 @@ static void draw_alt(const int layout[8], int w, int h, float t) {
             ts = t;
         }
         gl3d_use_target(screen);
-        GLuint tex3d = gl3d_render(cur, prev, prev ? ts : 1.0f, s_shown.snap, s_shown.scale, wide);
+        float tall = (192.0f + 2 * hd->tall_rows) / 192.0f;
+        GLuint tex3d = gl3d_render(cur, prev, prev ? ts : 1.0f, s_shown.snap, s_shown.scale, wide, tall);
         gl3d_use_target(0);
         glBindFramebuffer(GL_FRAMEBUFFER, s_target);
         glViewport(0, 0, w, h);
         float wq = (float) hd->width;
-        fit(&layout[screen * 4], wq / 192.0f, r);
+        fit(&layout[screen * 4], wq / (192.0f * tall), r);
         glUseProgram(s_prog_compose);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, hd->above);
@@ -1184,18 +1248,134 @@ void present_set_hud(int size_percent, int corner, int menu_mode) {
     s_menu_mode = menu_mode;
 }
 
-static void draw_one_race_hud(const int *r, int w, int h) {
+// RG Rotate fork: races on one screen. 0: the race view fills the display, the map over it in a corner (upstream).
+// 1: stacked, for displays narrower than the race view (square ones): the race view at the top, as wide as the
+// display, and the touch screen's picture (the map, the ranking, the time) whole in the band left below it, so
+// nothing covers the race. On a 720 x 720 display: the race 720 x 540, the map 240 x 180 in the 720 x 180 band.
+void present_set_race_layout(int layout) { s_race_layout = layout; }
+
+// The race view's rectangle in `layout` (its proportions, centred) and, stacked, the band below it. False: not
+// stacked (the option is off, or the display is not narrow enough to leave a band worth using).
+static bool race_rects(const int *layout, int *race, int *band) {
+    float aspect = 4.0f / 3.0f * s_wide;
+    fit(layout, aspect, race);
+    if (s_race_layout != 1) return false;
+    int rh = (int) ((float) layout[2] / aspect + 0.5f);
+    int bh = layout[3] - rh;
+    if (rh <= 0 || bh < layout[3] / 8) return false; // under an eighth of the display: as an overlay
+    race[0] = layout[0], race[1] = layout[1], race[2] = layout[2], race[3] = rh;
+    band[0] = layout[0], band[1] = layout[1] + rh, band[2] = layout[2], band[3] = bh;
+    return true;
+}
+
+// RG Rotate fork: the touch screen's part over the race on a square display, clear of the road and of the player's kart: the
+// time under the lap counter, at the top right, and the map in its corner, by default the upper right one, under the
+// time. The round map's circle (DS x 50..206, y 26..182 of its picture) goes by the view's edge, not its picture.
+// The upper left corner is under the item. With the ranking (the picture's left side) the picture stays whole.
+// map false: hidden (by Y or in the Settings): the time alone.
+static void draw_square_map(const int *r, float k, int w, int h, bool map) {
+    float px = r[2] / 256.0f; // a DS pixel of the race view
+    float gap = 3 * px, size = s_hud_size / 100.0f;
+    float u = (s_one_hud_map ? 0.44f : 0.5f) * size * k; // a DS pixel of the map
+    float ut = 0.54f * k;                                // and of the time, whatever the map's size
+    bool left = s_hud_corner & 1, upper = s_hud_corner & 2, ranking = s_settings[15] != 0;
+    const float time_x = 116, time_h = 24; // the time's part of the text: x 116..256, y 0..24
+    // Its digits end at x 249 and stand at y 9..17: under the lap counter (which ends at y 25 of the view).
+    float tx = r[0] + r[2] - gap - (249 - time_x) * ut, ty = r[1] + 27 * px - 8 * ut;
+    float top = upper ? r[1] + (left ? 45 : 36) * px : 0; // where the map may start
+    float x0 = ranking ? 0 : s_one_hud_map ? 50 : 24, x1 = s_one_hud_map ? 206 : 236, y0 = 26, y1 = 182;
+    float x = left ? r[0] + gap - x0 * u : r[0] + r[2] - gap - x1 * u;
+    float y = upper ? top - y0 * u : r[1] + r[3] - gap - y1 * u;
+    float pw = 256 * u, ph = 192 * u, v = time_h / 192;
+    glBindFramebuffer(GL_FRAMEBUFFER, s_target);
+    glViewport(0, 0, w, h);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glActiveTexture(GL_TEXTURE0);
+    if (map && s_one_hud_map) {
+        set_plain(3, 0.92f);
+        glUniform3f(s_u_circle, 128.0f, 104.0f, 78.0f);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_MAP]);
+        draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+    }
+    // The karts and the item boxes: on the round map only inside it (the DS shows them on its whole screen).
+    if (map) {
+        set_plain(s_one_hud_map ? 4 : 1, 1);
+        if (s_one_hud_map) glUniform3f(s_u_circle, 128.0f, 104.0f, 75.0f);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_HUD]);
+        draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+    }
+    set_plain(1, 1);
+    glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TEXT]);
+    if (map && ranking) draw_quad_uvv(x, y + ph * v, pw, ph * (1 - v), w, h, 0, 1, v, 1);
+    draw_quad_uvv(tx, ty, (256 - time_x) * ut, time_h * ut, w, h, time_x / 256, 1, 0, v);
+    glDisable(GL_BLEND);
+}
+
+// r: the race view's rectangle (RG Rotate fork: upstream passed the whole display, the same on phones, where the race
+// view fills it; on a square display the panels were sized for 720 rows instead of the view's 540). band: stacked
+// (present_set_race_layout), the band below the race view where the map goes whole; NULL: the map over the race.
+static void draw_one_race_hud(const int *r, const int *band, int w, int h) {
     s_one_touch[2] = s_one_touch[3] = 0; // nothing to touch in races
     if (!s_one_hud) return;
     bool corner_panel = s_one_hud_map || s_one_course; // the map, round, or the whole course's map
-    if (corner_panel && s_hud_size == 0) return;
-    float k = r[3] / 192.0f;
-    float scale = corner_panel ? 0.62f * s_hud_size / 100.0f : 0.8f, pw = 256 * scale * k, ph = 192 * scale * k;
+    if (corner_panel && s_hud_size == 0 && (band || !s_one_split)) return;
+    if (corner_panel && s_map_hidden && !band && !s_one_split) return; // RG Rotate fork
+    if (corner_panel && band) {
+        // Stacked: the touch screen whole (the map with its karts, the ranking and the time), as large as the band
+        // allows in its proportions, centred in it. The map size option scales it down from there (S, M; L = M).
+        int m[4];
+        fit(band, 256.0f / 192.0f, m);
+        float sc = s_hud_size >= 100 ? 1.0f : s_hud_size / 100.0f;
+        float pw = m[2] * sc, ph = m[3] * sc, x = m[0] + (m[2] - pw) / 2, y = m[1] + (m[3] - ph) / 2;
+        glBindFramebuffer(GL_FRAMEBUFFER, s_target);
+        glViewport(0, 0, w, h);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glActiveTexture(GL_TEXTURE0);
+        if (s_one_hud_map) {
+            set_plain(0, 1); // the map's picture is opaque (its backdrop)
+            glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_MAP]);
+            draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+        }
+        set_plain(1, 1);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_HUD]);
+        draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+        glDisable(GL_BLEND);
+        if (s_one_course) return; // nothing to touch on it
+        s_one_touch[0] = x, s_one_touch[1] = y, s_one_touch[2] = pw, s_one_touch[3] = ph;
+        return;
+    }
+    // RG Rotate fork: the DS screen's height in the view (a square race view: its width's 4:3 height).
+    float k = (r[3] < r[2] * 0.75f ? r[3] : r[2] * 0.75f) / 192.0f;
+    // RG Rotate fork: a square display (Fill, and the map over a 4:3 race) has its own places (draw_square_map).
+    if (corner_panel && s_one_split) {
+        draw_square_map(r, k, w, h, s_hud_size > 0 && !s_map_hidden);
+        return;
+    }
+    float scale = corner_panel ? 0.62f * s_hud_size / 100.0f : 0.8f;
+    float pw = 256 * scale * k, ph = 192 * scale * k;
     int corner = corner_panel ? s_hud_corner : 0;
     float x = (corner & 1) ? r[0] : r[0] + r[2] - pw, y = (corner & 2) ? r[1] : r[1] + r[3] - ph;
     if (!corner_panel) { // the pause menu, the results after the goal: in the middle, larger
         x = r[0] + (r[2] - pw) / 2;
         y = r[1] + r[3] * (s_one_pause ? 0.69f : 0.5f) - ph / 2 + s_one_hud_dy * scale * k;
+        // RG Rotate fork: a square view: the results' list (its picture's rows 20 to 190) between the lap times at the
+        // top right, which it hid from the third lap on, and the driver's portrait at the bottom right.
+        if (s_shown.tall_rows && !s_one_pause && g_gpu2d_tall_right > 64) {
+            float px = r[2] / 256.0f, top = (g_gpu2d_tall_right + 2) * px, room = 210 * px - top;
+            scale = room / (170 * k);
+            scale = scale > 0.8f ? 0.8f : scale < 0.6f ? 0.6f : scale;
+            pw = 256 * scale * k, ph = 192 * scale * k;
+            x = r[0] + (r[2] - pw) / 2;
+            y = r[1] + top - 20 * scale * k;
+        }
     }
     if (!s_one_hud_map) {
         glEnable(GL_BLEND);
@@ -1285,7 +1465,7 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
     GLuint tex3d = 0;
     if (s_one_top_kind != 1 && s_shown.snap) {
         tex3d = gl3d_render(&s_frames3d[s_cur3d], s_have_prev ? &s_frames3d[s_cur3d ^ 1] : NULL, t, s_shown.snap,
-                            s_shown.scale, 1.0f);
+                            s_shown.scale, 1.0f, 1.0f);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, s_target);
     glViewport(0, 0, w, h);
@@ -1388,6 +1568,7 @@ void present_draw(const int layout[8], int w, int h, float t) {
 }
 
 static void present_draw_one(const int layout[8], int w, int h, float t) {
+    s_square = abs(w - h) * 100 <= 8 * h; // RG Rotate fork
     bool one = layout[2] > 0 && !memcmp(layout, layout + 4, 4 * sizeof(int));
     if (one != s_one) {
         s_one = one;
@@ -1408,6 +1589,25 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
             present_draw_screens(bottom, w, h, t);
             s_stretch = false;
             for (int i = 0; i < 4; i++) s_one_touch[i] = (float) bottom[4 + i];
+            return;
+        }
+        if (s_one_kind == 1 && !s_alt && s_menu_mode == 3) {
+            // RG Rotate fork. Menus stacked: the top screen above the touch screen, as on a DS (without its gap),
+            // both whole, the same size, as large as the display allows, centred. On a square display this is the
+            // largest the two screens can be shown together: 480 x 360 each on 720 x 720 (side by side: 360 x 270).
+            float bw = s_shown.width_bottom > 0 ? (float) s_shown.width_bottom : 256.0f;
+            float tw = s_shown.width_top > 0 ? (float) s_shown.width_top : 256.0f;
+            float wmax = tw > bw ? tw : bw;
+            float k = (float) layout[2] / wmax < (float) layout[3] / 384.0f ? (float) layout[2] / wmax
+                                                                             : (float) layout[3] / 384.0f;
+            int qw = (int) (tw * k + 0.5f), qh = (int) (192.0f * k + 0.5f), pw = (int) (bw * k + 0.5f), ph = qh;
+            int y0 = layout[1] + (layout[3] - qh - ph) / 2;
+            int sides[8] = {layout[0] + (layout[2] - qw) / 2, y0, qw, qh, layout[0] + (layout[2] - pw) / 2, y0 + qh,
+                            pw, ph};
+            s_stretch = true;
+            present_draw_screens(sides, w, h, t);
+            s_stretch = false;
+            for (int i = 0; i < 4; i++) s_one_touch[i] = (float) sides[4 + i];
             return;
         }
         if (s_one_kind == 1 && !s_alt) {
@@ -1451,9 +1651,22 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
             s_one_touch[3] = (float) sides[7];
             return;
         }
+        // RG Rotate fork: a race filling a square display (race layout 2): the 1:1 view over the whole display, the
+        // map over it in a corner, sized as for a 4:3 view as wide.
+        if (s_shown.tall_rows && !s_alt) {
+            int race[4];
+            fit(layout, 256.0f * s_wide / (192.0f + 2 * s_shown.tall_rows), race);
+            present_draw_screens(only_top, w, h, t);
+            draw_one_race_hud(race, NULL, w, h);
+            return;
+        }
+        // RG Rotate fork: the race view stacked above a band for the map (square displays), else as upstream.
+        int race[4], band[4];
+        bool stacked = race_rects(layout, race, band);
+        if (stacked) memcpy(only_top, race, sizeof(race));
         if (s_alt && s_shown.snap) draw_alt(only_top, w, h, t);
         else present_draw_screens(only_top, w, h, t);
-        draw_one_race_hud(layout, w, h);
+        draw_one_race_hud(race, stacked ? band : NULL, w, h);
         return;
     }
     if (s_alt && s_shown.snap) {
@@ -1471,9 +1684,11 @@ void present_draw_screens(const int layout[8], int w, int h, float t) {
     // The 3D layer is as wide as the 2D of its screen (widescreen on the top screen).
     // (Each polygon keeps the proportions of its own projection: gl3d narrows those projected for 4:3.)
     float wide = (float) (s_shown.a_on_top ? s_shown.width_top : 256) / 256.0f;
+    // RG Rotate fork: and as tall as it (a race filling a square display).
+    float tall = s_shown.a_on_top && s_shown.tall_rows ? (192.0f + 2 * s_shown.tall_rows) / 192.0f : 1.0f;
     if (!s_shown.software && s_shown.snap) {
         tex3d = gl3d_render(&s_frames3d[s_cur3d], s_have_prev ? &s_frames3d[s_cur3d ^ 1] : NULL, t, s_shown.snap,
-                            s_shown.scale, wide);
+                            s_shown.scale, wide, tall);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, s_target);
     glViewport(0, 0, w, h);
@@ -1485,7 +1700,7 @@ void present_draw_screens(const int layout[8], int w, int h, float t) {
         if (layout[screen * 4 + 2] <= 0 || layout[screen * 4 + 3] <= 0) continue; // hidden
         float w2 = (float) (screen == 0 ? s_shown.width_top : s_shown.width_bottom), w3 = 256.0f * wide;
         float wq = engine_a && !s_shown.software && w3 > w2 ? w3 : w2; // the screen's width in DS pixels
-        fit(&layout[screen * 4], wq / 192.0f, r);
+        fit(&layout[screen * 4], wq / (192.0f * (engine_a && !s_shown.software ? tall : 1.0f)), r);
         if (s_stretch) memcpy(r, &layout[screen * 4], sizeof(r));
         if (s_shown.software) {
             glUseProgram(s_prog_plain);

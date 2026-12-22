@@ -74,7 +74,8 @@ final class Mods {
     }
 
     static void setActive(Context c, String name) {
-        OptionsScreen.prefs(c).edit().putString(PREF, name).apply();
+        // RG Rotate fork: written at once (commit): "Use it now" ends the process right after, which lost the choice.
+        OptionsScreen.prefs(c).edit().putString(PREF, name).commit();
         merged(c).delete(); // made again at the next start
     }
 

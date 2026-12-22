@@ -54,10 +54,20 @@ bool gpu2d_engine_a_on_top(const FrameSnapshot *f);
 // One-screen menus on one canvas: renders with the margin (f->canvas_w - 256) / 2 move each sprite and layer as the
 // snapshot's canvas_* say (while on).
 void gpu2d_set_canvas(bool on);
+// RG Rotate fork: a race view taller than the DS screen (square displays): engine A's race picture in split mode gets
+// `rows` more rows above and below (192 + 2 * rows tall; 0 = off). The sprites by its top and bottom edges move out.
+void gpu2d_set_tall(int rows);
+// RG Rotate fork: where the sprites at the top right of the last taller view end (the lap times after the goal), in rows
+// from the view's top; 0: none.
+extern int g_gpu2d_tall_right;
 #define GPU2D_KEEP_BG(n) (1u << (n))
 #define GPU2D_KEEP_OBJ 0x10u
 #define GPU2D_KEEP_BD 0x20u
 #define GPU2D_KEEP_ALL 0x3fu
+// RG Rotate fork: with GPU2D_KEEP_OBJ, races' touch screen: only the sprites of its text (the time, the ranking:
+// FrameSnapshot.hud_text_oams) / only the others, the map's icons (the karts, the item boxes).
+#define GPU2D_KEEP_OBJ_TEXT 0x40u
+#define GPU2D_KEEP_OBJ_ICONS 0x80u
 #define GPU2D_EMPTY 0x00ff00ffu
 void gpu2d_render_part(const FrameSnapshot *f, bool engine_a, unsigned keep, uint32_t *out, uint32_t *below,
                        int margin);

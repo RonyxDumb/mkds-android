@@ -59,6 +59,10 @@ static void capture(FrameSnapshot *f) {
     f->net = net_scene >= 0;
     extern int port_race_pause(void); // decomp Main/Race/race.c
     f->pause = f->scene == 2 && port_race_pause();
+    extern int g_port_hud_text_oams; // decomp Main/Race/race_hud_draw.c
+    f->hud_text_oams = f->scene == 2 ? (uint8_t) g_port_hud_text_oams : 0;
+    extern int g_port_map_hidden; // the same
+    f->map_hidden = f->scene == 2 && g_port_map_hidden;
     extern void *gMenuScene;
     extern unsigned GetMenuScreenNumber(void);
     f->menu_screen = gMenuScene ? (uint8_t) GetMenuScreenNumber() : 0xff;

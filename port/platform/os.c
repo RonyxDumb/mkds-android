@@ -731,6 +731,14 @@ u32 port_clock_seed(void) {
 }
 
 int port_setting(int id) { return id >= 0 && id < 48 ? g_port_settings[id] : 0; }
+// RG Rotate fork: races filling a square display (port/compat/port_prefix.h). Byte 29 is RACE LAYOUT (decomp
+// 01/Menu/option_port_settings_impl.h), 2 = fill.
+// Not with a DS-style screen layout (the app's Screen layout, option 0x800): the race view is one of two 4:3 screens.
+int port_race_fill(void) { return port_option(2) && !port_option(0x800) && g_port_settings[29] == 2; }
+// RG Rotate fork: option 0x1000: a square display. Not with "Map below" (1): the map has its own place there.
+int port_map_hides(void) {
+    return port_option(2) && port_option(0x1000) && !port_option(0x800) && g_port_settings[29] != 1;
+}
 
 void port_settings_saved(const u8 *settings) {
     memcpy(g_port_settings, settings, sizeof(g_port_settings));

@@ -383,6 +383,25 @@ void RefreshCameraProjection(Camera *camera) {
         MUL_FIXED12_NO_ROUND(camera->mNear, FX_Div(camera->mHalfFovPairFirst, camera->mHalfFovPairSecond));
     camera->mFrustumBottom = -camera->mFrustumTop;
     camera->mFrustumLeft = MUL_FIXED12_NO_ROUND(-camera->mFrustumTop, camera->mAspectRatio);
+#ifdef PLATFORM_PORT
+    {
+        // RG Rotate fork: races filling a square display (race layout 2, "fill"): the DS's width of view, and 4/3 as
+        // much height (more sky above, more road below), a 1:1 view. gl3d keeps the shape of anything else projected
+        // for 4:3 (squashed into the middle of the square), and present.c draws the HUD on a 256 x 256 picture.
+        // The pairs of cameras of the intros and the award ceremony share one view, twice as tall as a screen, between
+        // the DS's two: the square shows its whole height, and as much width (3/2 of the DS's). Its middle alone, as
+        // on a wide display, cuts the karts, which are mostly on the upper screen.
+        if (port_race_fill()) {
+            if (camera->mFrustumShift == CAMERA_FRUSTUM_SHIFT_NONE) {
+                camera->mFrustumTop = (s32) (((s64) camera->mFrustumTop * 4) / 3);
+            } else {
+                camera->mFrustumTop *= 2;
+                camera->mFrustumLeft = (s32) (((s64) camera->mFrustumLeft * 3) / 2);
+            }
+            camera->mFrustumBottom = -camera->mFrustumTop;
+        }
+    }
+#endif
     top = camera->mFrustumTop;
     bottom = camera->mFrustumBottom;
 #ifdef PLATFORM_PORT

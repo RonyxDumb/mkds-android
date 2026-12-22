@@ -206,7 +206,8 @@ final class ControlsView extends View {
         mHeight = h;
         float u = mUnit = Math.min(h / 8f, w / 15f);
         int layout = OptionsScreen.prefs(getContext()).getInt("screen_layout", 0);
-        Native.setWideAspect(layout == 0 || mDual ? (float) w / h : 4f / 3f);
+        // RG Rotate fork: a square display's 1:1 is narrower than the DS's 4:3 (native side clamps it as well).
+        Native.setWideAspect(layout == 0 || mDual ? Math.max((float) w / h, 4f / 3f) : 4f / 3f);
         if (mDual) Native.setLayout(0, 0, w, h, 0, 0, 0, 0); // the top screen only: the other is on the second display
         else if (layout == 0) Native.setLayout(0, 0, w, h, 0, 0, w, h); // the same rectangle twice: one screen
         else {
@@ -246,6 +247,18 @@ final class ControlsView extends View {
         place(mOpt, w / 2f + u * 2.6f, u * 0.4f, u * 0.38f);
         place(mNet, w / 2f - u * 2.6f, u * 0.4f, u * 0.38f);
         place(mMic, w / 2f - u * 3.6f, u * 0.4f, u * 0.38f);
+        if (Handheld.isSquare(w, h)) {
+            // RG Rotate fork: the top centre is the top screen's title in the stacked menus. The screen buttons go
+            // down the display's sides instead, where the stacked menus leave 120 px margins (720 x 720) and the
+            // race view only its corners: SELECT, NET and MIC on the left, START and the gear on the right; a
+            // little larger than on a phone (a 3.5" display).
+            float r = u * 0.5f, x0 = u * 0.75f, x1 = w - u * 0.75f, dy = u * 0.9f, y0 = u * 0.6f;
+            place(mSelect, x0, y0, r);
+            place(mNet, x0, y0 + dy, r);
+            place(mMic, x0, y0 + dy * 2, r);
+            place(mStart, x1, y0, r);
+            place(mOpt, x1, y0 + dy, r);
+        }
         place(mMenuA, w / 2f - u * 1.1f, h - u * 1.2f, u * 0.75f);
         place(mMenuB, w / 2f - u * 2.75f, h - u * 0.9f, u * 0.6f);
         place(mStick, u * 2.3f, h - u * 2.3f, u * 1.4f * mSizeScale);
@@ -492,6 +505,14 @@ final class ControlsView extends View {
         return mGamepadMode;
     }
 
+    // RG Rotate fork: the gamepad is the handheld's own (it cannot be put away): a touch on the race view does not
+    // bring the touch buttons back over it (they come back with "Always show touch controls").
+    private boolean mBuiltInPad;
+
+    void setBuiltInPad(boolean builtIn) {
+        mBuiltInPad = builtIn;
+    }
+
     void setGamepadMode(boolean on) {
         mGamepadMode = on;
         mFingers.clear();
@@ -665,6 +686,8 @@ final class ControlsView extends View {
                 f.part = Native.touchAt(x, y, -1) >> 16;
             } else if (!stickOn(Native.isRace())) {
                 f.role = ROLE_NONE; // outside the touch screen's part, in menus
+            } else if (mGamepadMode && mBuiltInPad && !mTouchAlways) {
+                f.role = ROLE_NONE; // RG Rotate fork: see setBuiltInPad
             } else if (mGamepadMode) {
                 // The screen touched outside the touch screen with the gamepad's controls on: the on-screen controls
                 // come back (also when a built-in device was taken for a gamepad).

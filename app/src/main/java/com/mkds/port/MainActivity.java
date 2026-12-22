@@ -70,6 +70,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        // RG Rotate fork: a square display has no landscape shape, and Android may turn the picture a quarter turn
+        // for the manifest's sensorLandscape (DisplayRotation picks landscape = 90 degrees when width > height is
+        // false): the natural orientation is kept instead, the way the handheld's controls are laid out.
+        if (Handheld.isSquare(this)) {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR);
+        }
+        Handheld.logInputDevices(this);
         bindIdentityToDevice();
         Native.init(getFilesDir().getAbsolutePath());
         File crash = new File(getFilesDir(), "crash.txt");
@@ -309,7 +316,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             Native.setLanguage(mLanguage | (sDual ? 0 : 0x200) | (OptionsScreen.unlockAll(this) ? 0x100 : 0)
                     | (Mods.active(this).isEmpty() ? 0 : 0x400) | (OptionsScreen.lookBack(this) ? 0x800 : 0)
                     | (OptionsScreen.shyGuyColour(this) & 7) << 12 | (OptionsScreen.drawDistance(this) & 3) << 16
-                    | (OptionsScreen.showRanking(this) ? 1 << 18 : 0));
+                    | (OptionsScreen.showRanking(this) ? 1 << 18 : 0)
+                    // RG Rotate fork: a DS-style screen layout: no 1:1 race view (port_race_fill).
+                    | (OptionsScreen.prefs(this).getInt("screen_layout", 0) != 0 ? 1 << 19 : 0)
+                    // RG Rotate fork: a square display: Y can also hide the race's map (port_map_hides).
+                    | (Handheld.isSquare(this) ? 1 << 20 : 0));
             applyGraphics();
             mOnline.applyVolume();
             Native.setSettings(GameSettings.bytes(this, mLanguage));
@@ -340,7 +351,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         mFps.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
         mFps.setPadding(16, 8, 16, 8);
         root.addView(mFps, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END));
+                FrameLayout.LayoutParams.WRAP_CONTENT, fpsGravity()));
         // The race timer and speedometer (Settings → Controls & HUD, as in the Switch port): under the lap counter.
         mRaceHud = new android.widget.TextView(this);
         mRaceHud.setTextColor(0xffffffff);
@@ -354,6 +365,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END);
         hudLp.topMargin = Math.round(getResources().getDisplayMetrics().heightPixels * 0.17f);
         hudLp.rightMargin = Math.round(getResources().getDisplayMetrics().density * 24);
+        if (Handheld.isSquare(this)) {
+            // RG Rotate fork: the race's own time and map are under the lap counter there: under the item instead.
+            mRaceHud.setGravity(android.view.Gravity.START);
+            hudLp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            hudLp.topMargin = Math.round(getResources().getDisplayMetrics().heightPixels * 0.31f);
+            hudLp.leftMargin = Math.round(getResources().getDisplayMetrics().density * 10);
+        }
         root.addView(mRaceHud, hudLp);
         mFps.post(mFpsTick);
         mFps.post(mSettingsTick);
@@ -491,6 +509,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private android.widget.TextView mFps, mRaceHud;
+    private int fpsGravity() {
+        int corner = OptionsScreen.fpsCorner(this);
+        // RG Rotate fork: a square race view has the lap counter in one corner and the item in the other.
+        if (corner == 4) return android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+        return (corner >= 2 ? android.view.Gravity.BOTTOM : android.view.Gravity.TOP)
+                | (corner % 2 == 1 ? android.view.Gravity.START : android.view.Gravity.END);
+    }
     private final Runnable mFpsTick = new Runnable() {
         @Override
         public void run() {
@@ -498,9 +523,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             boolean on = OptionsScreen.showFps(MainActivity.this);
             mFps.setVisibility(on ? View.VISIBLE : View.GONE);
             // Its corner (Settings → Controls & HUD → FPS counter position): top right, top left, bottom right, bottom left.
-            int corner = OptionsScreen.prefs(MainActivity.this).getInt("fps_corner", 0);
-            int gravity = (corner >= 2 ? android.view.Gravity.BOTTOM : android.view.Gravity.TOP)
-                    | (corner % 2 == 1 ? android.view.Gravity.START : android.view.Gravity.END);
+            int gravity = fpsGravity();
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) mFps.getLayoutParams();
             if (lp != null && lp.gravity != gravity) {
                 lp.gravity = gravity;
@@ -645,6 +668,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         Native.setGraphics(OptionsScreen.maxScale(this), OptionsScreen.highFrameRate(this));
         Native.setTextureFilter(OptionsScreen.textureFilter(this));
         Native.setHud(OptionsScreen.hudSize(this), OptionsScreen.hudCorner(this), OptionsScreen.menuScreens(this));
+        Native.setRaceLayout(OptionsScreen.raceLayout(this));
     }
 
     // The save file as the game last wrote it (the game is paused while the options are open, which writes it).
@@ -958,7 +982,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     // A real gamepad: some phones list built-in devices (sensors, fingerprint readers, a "virtual joystick") with
     // gamepad or joystick sources, so the device must also be external (Android 10+) and have gamepad buttons.
-    private static boolean isGamepad(InputDevice d) {
+    private boolean isGamepad(InputDevice d) {
+        if (Handheld.isBuiltInGamepad(this, d)) return true; // RG Rotate fork: the handheld's own controls
         if (d == null || d.isVirtual()) return false;
         int s = d.getSources();
         boolean source = (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
@@ -975,10 +1000,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void updateGamepads(boolean removed) {
-        boolean any = false;
+        boolean any = false, builtIn = false;
         for (int id : InputDevice.getDeviceIds()) {
-            if (isGamepad(InputDevice.getDevice(id))) any = true;
+            InputDevice d = InputDevice.getDevice(id);
+            if (isGamepad(d)) any = true;
+            if (Handheld.isBuiltInGamepad(this, d)) builtIn = true;
         }
+        if (mControls != null) mControls.setBuiltInPad(builtIn);
         if (any == mGamepad) return;
         mGamepad = any;
         if (mControls == null) return;

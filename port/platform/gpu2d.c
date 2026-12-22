@@ -132,6 +132,11 @@ typedef struct Engine {
     int margin;
     bool hud_shift;
     int8_t obj_shift[128]; // hud_shift: -1 / 0 / 1 margin for each sprite
+    // RG Rotate fork: a race view taller than the DS screen (square displays, gpu2d_set_tall): rows drawn above and
+    // below it (the picture is 192 + 2 * margin_y tall, DS y = row - margin_y). No layer goes on there but the 3D;
+    // sprites by the top or bottom edge move out with the screen edges (obj_shift_y), the others stay.
+    int margin_y;
+    int8_t obj_shift_y[128];
     int ext_bg; // the layer drawn across the whole width, -1 none
     // A still picture as the extended layer: beyond the DS screen it shows its edge colours, blurred vertically
     // (per line, BGR555 | 0x8000 when opaque), fading a little towards the outside, instead of repeating.
@@ -391,6 +396,69 @@ static void plan_hud_shift(Engine *e) {
     }
 }
 
+int g_gpu2d_tall_right; // RG Rotate fork (gpu2d.h)
+
+// RG Rotate fork: the same for a taller race view (Engine.margin_y). Groups here join sprites that touch in a row (a
+// word, a counter) or in a column (a list, the results), so a list is never split; a group lying by the top or the
+// bottom edge moves out to it, one across the middle stays.
+static void plan_hud_shift_y(Engine *e) {
+    const uint16_t *oam = (const uint16_t *) (e->f->oam + (e->is_a ? 0 : 0x400));
+    int x0[128], x1[128], y0[128], y1[128], group[128];
+    bool on[128];
+    for (int i = 0; i < 128; i++) {
+        const uint16_t *a = oam + i * 4;
+        uint16_t a0 = a[0], a1 = a[1];
+        bool affine = a0 & 0x100;
+        uint32_t shape = (a0 >> 14) & 3, size = (a1 >> 14) & 3;
+        on[i] = (affine || !(a0 & 0x200)) && shape != 3;
+        group[i] = i;
+        e->obj_shift_y[i] = 0;
+        if (!on[i]) continue;
+        int w = s_obj_w[shape][size], h = s_obj_h[shape][size];
+        if (affine && (a0 & 0x200)) w *= 2, h *= 2;
+        int x = a1 & 0x1ff, y = a0 & 0xff;
+        if (x >= 256) x -= 512;
+        if (y >= 192) y -= 256;
+        x0[i] = x, x1[i] = x + w, y0[i] = y, y1[i] = y + h;
+        if (x1[i] <= 0 || x0[i] >= 256 || y1[i] <= 0 || y0[i] >= 192) on[i] = false; // off screen
+    }
+    for (int i = 0; i < 128; i++) {
+        if (!on[i]) continue;
+        for (int j = i + 1; j < 128; j++) {
+            if (!on[j]) continue;
+            bool row = !(y0[i] >= y1[j] || y0[j] >= y1[i]) && !(x0[i] > x1[j] + 16 || x0[j] > x1[i] + 16);
+            bool column = !(x0[i] >= x1[j] || x0[j] >= x1[i]) && !(y0[i] > y1[j] + 16 || y0[j] > y1[i] + 16);
+            if (!row && !column) continue;
+            int a = i, b = j;
+            while (group[a] != a) a = group[a];
+            while (group[b] != b) b = group[b];
+            if (a != b) group[b < a ? a : b] = b < a ? b : a;
+        }
+    }
+    int gy0[128], gy1[128];
+    for (int i = 0; i < 128; i++) gy0[i] = 1000, gy1[i] = -1000;
+    for (int i = 0; i < 128; i++) {
+        if (!on[i]) continue;
+        int g = i;
+        while (group[g] != g) g = group[g];
+        group[i] = g;
+        if (y0[i] < gy0[g]) gy0[g] = y0[i];
+        if (y1[i] > gy1[g]) gy1[g] = y1[i];
+    }
+    for (int i = 0; i < 128; i++) {
+        if (!on[i]) continue;
+        int g = group[i], h = gy1[g] - gy0[g], cy = (gy0[g] + gy1[g]) / 2;
+        if (gy0[g] <= 24 && gy1[g] <= 120) e->obj_shift_y[i] = -1; // reaches the top edge
+        else if (gy1[g] >= 168 && gy0[g] >= 72) e->obj_shift_y[i] = 1; // reaches the bottom edge
+        else if (h > 96) continue; // spans the screen
+        else if (cy < 56) e->obj_shift_y[i] = -1;
+        else if (cy > 136) e->obj_shift_y[i] = 1;
+    }
+    g_gpu2d_tall_right = 0;
+    for (int i = 0; i < 128; i++) {
+        if (on[i] && e->obj_shift_y[i] < 0 && x0[i] >= 128 && y1[i] > g_gpu2d_tall_right) g_gpu2d_tall_right = y1[i];
+    }
+}
 
 static void draw_objs(const Engine *e, int y, Line *line) {
     const uint16_t *oam = (const uint16_t *) (e->f->oam + (e->is_a ? 0 : 0x400));
@@ -404,6 +472,7 @@ static void draw_objs(const Engine *e, int y, Line *line) {
         if (!affine && (a0 & 0x200)) continue; // disabled
         uint32_t shape = (a0 >> 14) & 3, size = (a1 >> 14) & 3;
         if (shape == 3) continue;
+        if (e->keep & (i < e->f->hud_text_oams ? GPU2D_KEEP_OBJ_ICONS : GPU2D_KEEP_OBJ_TEXT)) continue; // RG Rotate fork
         int w = s_obj_w[shape][size], h = s_obj_h[shape][size];
         int bw = w, bh = h; // bounding box
         if (affine && (a0 & 0x200)) {
@@ -412,6 +481,11 @@ static void draw_objs(const Engine *e, int y, Line *line) {
         }
         int oy = a0 & 0xff;
         int dy = (y - oy) & 0xff;
+        if (e->margin_y) { // RG Rotate fork: a taller race view; y is the row's DS y (may lie outside 0..191)
+            int sy = y - e->obj_shift_y[i] * e->margin_y; // the DS row this sprite shows here
+            if (sy < 0 || sy > 191) continue;
+            dy = (sy - oy) & 0xff;
+        }
         int ds_x0 = -4096, ds_x1 = 4096; // canvas: the columns of the DS screen (a sprite shows only what it shows)
         if (e->canvas) {
             int top = oy >= 192 ? oy - 256 : oy;
@@ -593,10 +667,12 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
     line.obj_prios = 0;
     uint32_t mode = e->dispcnt & 7;
     bool bg0_3d = e->is_a && (e->dispcnt & 8);
+    bool beyond = e->margin_y && (y < 0 || y > 191); // RG Rotate fork: a row above or below the DS screen
     for (int bg = 0; bg < 4; bg++) {
         if (!(e->dispcnt & (0x100u << bg))) continue;
         if (bg == 0 && bg0_3d) continue;
         if (!(e->keep & (1u << bg))) continue;
+        if (beyond) continue;
         if (e->zoom && bg == e->ext_bg) {
             // Covering: as much larger as the wider of the two ratios needs, centred.
             int w = 256 + 2 * e->margin;
@@ -641,7 +717,7 @@ static void render_engine_line(const Engine *e, int y, const uint32_t *layer3d, 
         g_gpu2d_prof[1] += pt2 - pt1;
     }
     uint8_t mask[GPU2D_MAX_W];
-    windows(e, y, &line, mask);
+    windows(e, y < 0 ? 0 : y > 191 ? 191 : y, &line, mask);
     int width = 256 + 2 * e->margin;
 
     uint16_t bldcnt = io16(e, 0x50), bldalpha = io16(e, 0x52);
@@ -842,6 +918,8 @@ static int bottom_layer(const Engine *e) {
 
 static bool s_canvas;
 void gpu2d_set_canvas(bool on) { s_canvas = on; }
+static int s_tall_margin; // RG Rotate fork
+void gpu2d_set_tall(int rows) { s_tall_margin = rows < 0 ? 0 : rows > (GPU2D_MAX_H - 192) / 2 ? (GPU2D_MAX_H - 192) / 2 : rows; }
 
 static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a, const uint32_t *layer3d,
                           uint32_t *out, uint32_t *below, int margin, uint8_t keep) {
@@ -878,6 +956,12 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
     e.margin = margin;
     e.hud_shift = margin > 0 && is_a && f->scene == 2 && (e.dispcnt & 8);
     if (e.hud_shift) plan_hud_shift(&e);
+    // RG Rotate fork: a race view taller than the DS screen, for engine A's 3D race picture only (split mode).
+    e.margin_y = s_tall_margin > 0 && is_a && f->scene == 2 && (e.dispcnt & 8) && layer3d == GPU2D_SPLIT && below &&
+                         !(s_canvas && f->canvas_h)
+                     ? s_tall_margin
+                     : 0;
+    if (e.margin_y) plan_hud_shift_y(&e);
     e.ext_bg = margin > 0 ? bottom_layer(&e) : -1;
     if (e.ext_bg >= 0 && e.ext_bg < 4 && !(keep & (1u << e.ext_bg))) e.ext_bg = -1;
     if (e.ext_bg == 4) e.ext_bg = -1;
@@ -887,6 +971,7 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
     e.side[0] = e.side[1] = NULL;
     e.zoom = NULL;
     e.height = e.canvas && f->canvas_h > 192 ? (f->canvas_h < GPU2D_MAX_H ? f->canvas_h : GPU2D_MAX_H) : 192;
+    if (e.margin_y) e.height = 192 + 2 * e.margin_y;
     if (e.ext_bg >= 0) {
         // A scrolling layer or one with more map beyond the screen goes on as its map does (patterns, skies); a
         // still picture made for the screen (logos, title, menu backgrounds) is mirrored at its edges instead of
@@ -977,21 +1062,22 @@ static void render_engine(const FrameSnapshot *f, const VramMap *map, bool is_a,
         }
         if (display == 2) { // VRAM display: an LCDC bank as a 256x192 direct-colour picture
             uint32_t bank = (e.dispcnt >> 18) & 3;
+            int vy = y - e.margin_y;
             for (int x = 0; x < width; x++) {
                 int dx = x - margin;
-                line[x] = dx < 0 || dx > 255 ? 0xff000000u
-                                             : rgb555_to_888(rd16(map, f->vram, VR_LCDC,
-                                                                  bank * 0x20000 + (y * 256 + dx) * 2));
+                line[x] = dx < 0 || dx > 255 || vy < 0 || vy > 191
+                              ? 0xff000000u
+                              : rgb555_to_888(rd16(map, f->vram, VR_LCDC, bank * 0x20000 + (vy * 256 + dx) * 2));
             }
         } else if (display == 3) {
             for (int x = 0; x < width; x++) line[x] = 0xff000000u;
         } else {
             double lt = g_present_prof ? prof_ms() : 0;
-            render_engine_line(&e, y, layer3d, line, below ? below + y * width : NULL);
+            render_engine_line(&e, y - e.margin_y, layer3d, line, below ? below + y * width : NULL);
             if (g_present_prof) g_gpu2d_prof[2] += prof_ms() - lt;
         }
-        if (is_a && y < 192) {
-            memcpy(engine_a_out + y * 256, line + margin, 256 * 4);
+        if (is_a && y - e.margin_y >= 0 && y - e.margin_y < 192) {
+            memcpy(engine_a_out + (y - e.margin_y) * 256, line + margin, 256 * 4);
         }
         if (layer3d == GPU2D_SPLIT && is_a) {
             // The compositing shader applies the master brightness to the whole screen.

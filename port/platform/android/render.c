@@ -8,8 +8,11 @@
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <android/native_window.h>
+#include <math.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/system_properties.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -34,6 +37,42 @@ int android_render_fps(void) { return s_fps_display << 16 | s_fps_game; }
 void android_render_set_options(int max_scale, bool interpolate) {
     s_max_scale = max_scale;
     s_interpolate = interpolate;
+}
+
+// RG Rotate fork: `adb shell setprop debug.mkds.prof 1` logs, each second, the frames shown, the game's frames, the
+// longest time between two frames shown and the average CPU time spent on them, and present.c's own times.
+static bool prof_wanted(void) {
+    char v[PROP_VALUE_MAX] = "";
+    return __system_property_get("debug.mkds.prof", v) > 0 && v[0] == '1';
+}
+static double now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
+}
+
+// RG Rotate fork: the game's VBlank in step with a 60 Hz display. Left to its own 59.83 Hz clock, the game's frames
+// slide against the display's, and while the two nearly coincide a little jitter shows one frame twice and the next
+// never (up to 5 a second). So the game's clock is steered, within 1 %, until each frame is ready PACE_AGE_MS before it
+// is taken: early enough for the jitter, late enough to add little delay. The game then runs 0.3 % fast.
+// Square displays only (phones as upstream); not online, where the players' clocks steer each other (wm7.c).
+#define PACE_AGE_MS 5.0
+#define GAME_RATE_MHZ 59826
+static void pace_game(const FrameSnapshot *f, double age_ms, double display_period, int w, int h) {
+    static uint32_t set = GAME_RATE_MHZ;
+    double rate = GAME_RATE_MHZ, period = display_period * 1e3;
+    bool square = abs(w - h) * 100 <= 8 * h;
+    if (square && !f->net && period > 1e3 / 61.0 && period < 1e3 / 59.0) {
+        double err = fmod(PACE_AGE_MS - age_ms, period); // > 0: the game must be earlier
+        if (err > period / 2) err -= period;
+        if (err < -period / 2) err += period;
+        double nudge = err / period * 0.05;
+        if (nudge > 0.01) nudge = 0.01;
+        if (nudge < -0.01) nudge = -0.01;
+        rate = 1e6 / period * (1 + nudge);
+    }
+    uint32_t mhz = (uint32_t) (rate + 0.5);
+    if (mhz != set) guest_set_vblank_rate(set = mhz);
 }
 
 static void *render_thread(void *arg) {
@@ -111,13 +150,28 @@ static void *render_thread(void *arg) {
             continue;
         }
         int w = ANativeWindow_getWidth(window), h = ANativeWindow_getHeight(window);
+        static double prof_update, prof_draw, prof_swap, prof_longest; // RG Rotate fork (prof_wanted)
+        static int prof_late;
+        double p0 = now_ms();
         const FrameSnapshot *f = guest_frame_acquire();
         static int games, swaps;
         static uint64_t fps_since;
-        if (f) games++;
+        if (f) {
+            games++;
+            pace_game(f, p0 - f->time_ns / 1e6, swap_interval, w, h);
+        }
+        static uint64_t prof_first, prof_last; // the game's own frame numbers: how many it made, shown or not
+        if (f) {
+            if (!prof_first) prof_first = f->number;
+            prof_last = f->number;
+        }
         if (f) {
             // Internal 3D resolution: enough for the larger on-screen rectangle.
             int rect_h = layout[3] > layout[7] ? layout[3] : layout[7];
+            // RG Rotate fork: the 3D is never taller than a 4:3 picture as wide as the rectangle (a square display
+            // shows a 720 x 540 race view: scale 3, 768 x 576, not 4 for its 720 rows; half the pixels to shade).
+            int rect_w = layout[3] > layout[7] ? layout[2] : layout[6];
+            if (rect_w > 0 && rect_w * 3 / 4 < rect_h) rect_h = rect_w * 3 / 4;
             int scale = (rect_h + 191) / 192;
             if (scale < 1) scale = 1;
             if (scale > 6) scale = 6;
@@ -146,12 +200,17 @@ static void *render_thread(void *arg) {
             eglSwapBuffers(dpy, surf2);
             eglMakeCurrent(dpy, surf, surf, ctx);
         }
+        double p1 = now_ms();
         present_draw(layout, w, h, t);
+        double p2 = now_ms();
         eglSwapBuffers(dpy, surf);
+        prof_update += p1 - p0, prof_draw += p2 - p1, prof_swap += now_ms() - p2;
         clock_gettime(CLOCK_MONOTONIC, &ts);
         uint64_t after = (uint64_t) ts.tv_sec * 1000000000ull + (uint64_t) ts.tv_nsec;
         if (last_swap) {
             double d = (double) (after - last_swap) / 1e9;
+            if (d * 1e3 > prof_longest) prof_longest = d * 1e3;
+            if (d > 0.025) prof_late++;
             if (d < 0.1) swap_interval = swap_interval * 0.95 + d * 0.05;
         }
         last_swap = after;
@@ -161,6 +220,16 @@ static void *render_thread(void *arg) {
             double secs = (double) (after - fps_since) / 1e9;
             s_fps_display = (int) (swaps / secs + 0.5);
             s_fps_game = (int) (games / secs + 0.5);
+            if (g_present_prof) {
+                port_log("prof: shown %d, game %d of %d, late %d, longest %.1f ms; update %.2f, draw %.2f, swap %.2f ms; %dx%d",
+                         s_fps_display, s_fps_game,
+                         (int) ((prof_last - prof_first) / secs + 0.5), prof_late, prof_longest, prof_update / swaps, prof_draw / swaps,
+                         prof_swap / swaps, w, h);
+            }
+            g_present_prof = prof_wanted();
+            prof_update = prof_draw = prof_swap = prof_longest = 0;
+            prof_late = 0;
+            prof_first = prof_last;
             swaps = games = 0;
             fps_since = after;
         }

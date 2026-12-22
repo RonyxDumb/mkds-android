@@ -206,16 +206,31 @@ static int32_t det3(int64_t a0, int64_t a1, int64_t a2, int64_t b0, int64_t b1, 
 // pairs each object's pieces with the same object's in the previous frame (frame interpolation).
 unsigned int g_port_draw_id;
 
+extern int port_race_fill(void); // os.c
 static void emit_polygon(const GxVertex *v, int count) {
     Gx3dFrame *f = building();
     uint32_t index_in_block = G.prim_index++;
+    // The width of the view the projection maps to the screen, relative to its height: wider than 4:3 when the game
+    // projects the widescreen view (g_port_aspect).
+    if (G.proj_aspect_dirty) {
+        G.proj_aspect_dirty = false;
+        int64_t sx = G.proj.m[0] < 0 ? -(int64_t) G.proj.m[0] : G.proj.m[0];
+        int64_t sy = G.proj.m[5] < 0 ? -(int64_t) G.proj.m[5] : G.proj.m[5];
+        G.proj_aspect = sx ? (int32_t) (sy * 4096 / sx) : 0x1555;
+        if (G.proj_aspect < 0x800 || G.proj_aspect > 0x4000) G.proj_aspect = 0x1555; // not a screen projection
+    }
+    // RG Rotate fork: a square race view (port_race_fill) shows more above and below what is projected wider than it
+    // (for 4:3: the name tags), squashed about the middle (gl3d.c push_polygon): out of view only beyond that.
+    int64_t tall = 0x1000;
+    if (G.proj_aspect > 0x1000 && G.viewport[1] == 0 && G.viewport[3] == 191 && port_race_fill()) tall = G.proj_aspect;
     bool hidden = false;
     // Entirely outside one clip plane: dropped, as the DS does (kept hidden).
     for (int plane = 0; plane < 6 && !hidden; plane++) {
         int outside = 0;
         for (int i = 0; i < count; i++) {
             int32_t c = plane < 2 ? v[i].x : plane < 4 ? v[i].y : v[i].z;
-            if (plane & 1 ? c > v[i].w : c < -v[i].w) {
+            int64_t w = plane == 2 || plane == 3 ? v[i].w * tall >> 12 : v[i].w;
+            if (plane & 1 ? c > w : c < -w) {
                 outside++;
             }
         }
@@ -247,15 +262,6 @@ static void emit_polygon(const GxVertex *v, int count) {
     p->pltt = G.pltt;
     p->tag = index_in_block;
     p->obj = g_port_draw_id;
-    // The width of the view the projection maps to the screen, relative to its height: wider than 4:3 when the game
-    // projects the widescreen view (g_port_aspect).
-    if (G.proj_aspect_dirty) {
-        G.proj_aspect_dirty = false;
-        int64_t sx = G.proj.m[0] < 0 ? -(int64_t) G.proj.m[0] : G.proj.m[0];
-        int64_t sy = G.proj.m[5] < 0 ? -(int64_t) G.proj.m[5] : G.proj.m[5];
-        G.proj_aspect = sx ? (int32_t) (sy * 4096 / sx) : 0x1555;
-        if (G.proj_aspect < 0x800 || G.proj_aspect > 0x4000) G.proj_aspect = 0x1555; // not a screen projection
-    }
     p->aspect = G.proj_aspect;
     if (!f->proj_aspect) f->proj_aspect = G.proj_aspect;
     memcpy(&f->vertices[f->vertex_count], v, sizeof(GxVertex) * count);
