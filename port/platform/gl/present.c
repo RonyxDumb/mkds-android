@@ -1464,6 +1464,9 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
         draw_alt(layout, w, h, t);
         return;
     }
+    // The classic DS layouts of the Settings (stacked, side by side, one large, one alone, an inset; the app gives
+    // the rectangles, already in the screens' proportions): touches go to the touch screen's rectangle.
+    for (int i = 0; i < 4; i++) s_one_touch[i] = (float) layout[4 + i];
     present_draw_screens(layout, w, h, t);
 }
 

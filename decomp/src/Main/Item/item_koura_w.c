@@ -91,6 +91,20 @@
 #include "Main/MapObjects/map_object_kind_update_list.h"
 
 const u16 gItemObjectNoOwnerBit = ITEM_OWNER_NO_OWNER;
+
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+// Settings → Item cheats → Fast blue shells: the player's blue shells cruise twice as fast.
+static s32 PortKouraWCruiseSpeed(ItemKouraW *item) {
+    if (item->mKartItems != NULL && PortCheat(PORT_CHEAT_FAST_BLUE_SHELL, item->mKartItems->mKart)) {
+        return ITEM_KOURA_W_CRUISE_SPEED * 2;
+    }
+    return ITEM_KOURA_W_CRUISE_SPEED;
+}
+#else
+#define PortKouraWCruiseSpeed(item) ITEM_KOURA_W_CRUISE_SPEED
+#endif
+
 const ItemInfo gItemInfoKouraW = {1, 1, 5, 1, 0, 1, (void (*)(ItemInUse *, HeldItem *)) MarkItemInUseAsActiveItem};
 const ItemKind gItemKindKouraW = {0x31c,
                                   1,
@@ -524,7 +538,7 @@ void UpdateItemKouraWSteerToTarget(void *stateObject) {
         (kart->mEntryFlags & KART_ENTRY_SELECTED)) {
         gain += 0x19a;
     }
-    if (item->mSpeed > ITEM_KOURA_W_CRUISE_SPEED) {
+    if (item->mSpeed > PortKouraWCruiseSpeed(item)) {
         item->mSpeed -= ITEM_KOURA_W_SPEED_STEP;
     } else {
         item->mSpeed += ITEM_KOURA_W_SPEED_STEP;
@@ -555,7 +569,7 @@ void UpdateItemKouraWFollowLink(void *stateObject) {
     void *normal;
     ItemPointLink *link;
 
-    if (item->mSpeed > ITEM_KOURA_W_CRUISE_SPEED) {
+    if (item->mSpeed > PortKouraWCruiseSpeed(item)) {
         item->mSpeed -= ITEM_KOURA_W_SPEED_STEP;
     } else {
         item->mSpeed += ITEM_KOURA_W_SPEED_STEP;
@@ -607,7 +621,7 @@ void UpdateItemKouraWCircleTarget(void *stateObject) {
     Vec3 direction;
     void *normal;
 
-    if (item->mSpeed > ITEM_KOURA_W_CRUISE_SPEED) {
+    if (item->mSpeed > PortKouraWCruiseSpeed(item)) {
         item->mSpeed -= ITEM_KOURA_W_SPEED_STEP;
     } else {
         item->mSpeed += ITEM_KOURA_W_SPEED_STEP;

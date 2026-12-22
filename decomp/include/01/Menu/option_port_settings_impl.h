@@ -38,7 +38,7 @@ enum {
     S_LOOK_BACK,
     S_DPAD_A,
     S_FRAME_RATE,   // 0 60 fps, 1 the display's
-    S_RESOLUTION,   // 0 auto, 1..4
+    S_RESOLUTION,   // 0 auto, 1..4, 5 for 8x
     S_TEXTURES,     // 0..2
     S_MENU_SCREENS, // 0 both side by side, 1 the touch screen, 2 one screen made of both
     S_MAP_SIZE,     // 0 hidden, 1..3
@@ -230,9 +230,10 @@ static const PortSettingRow sRows[] = {
       "Display-Max zeichnet Zwischenbilder auf 90,\n120 und 144 Hz. 60 spart Akku.",
       "Max schermo aggiunge frame sugli schermi\na 90, 120 e 144 Hz. 60 risparmia batteria.",
       "Máx pantalla añade fotogramas en pantallas\nde 90, 120 y 144 Hz. 60 ahorra batería."}},
-    {ROW_VALUE, S_RESOLUTION, 5, 0,
+    {ROW_VALUE, S_RESOLUTION, 6, 0,
      {"3D RESOLUTION", "RÉSOLUTION 3D", "3D-AUFLÖSUNG", "RISOLUZIONE 3D", "RESOLUCIÓN 3D"},
-     {"AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×", "AUTO|1×|2×|3×|4×"},
+     {"AUTO|1×|2×|3×|4×|8×", "AUTO|1×|2×|3×|4×|8×", "AUTO|1×|2×|3×|4×|8×", "AUTO|1×|2×|3×|4×|8×",
+      "AUTO|1×|2×|3×|4×|8×"},
      {"How sharp the 3D is, in DS screens. Lower\nsaves battery.",
       "La netteté de la 3D, en écrans DS. Plus bas\néconomise la batterie.",
       "Wie scharf das 3D ist, in DS-Bildschirmen.\nNiedriger spart Akku.",

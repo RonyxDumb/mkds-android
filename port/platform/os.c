@@ -703,7 +703,10 @@ int g_port_language = 1;
 
 int port_option(int option) { return (g_port_language >> 8) & option; }
 // Shy Guy's colour (issue #41): bits 12-14 of the start options, a row of HH_color.NCLR.
-int port_shy_guy_colour(void) { return (g_port_language >> 12) & 7; }
+// Shy Guy's colour: the app's at the start, or the one picked with L / R at the character screen (as in the Switch
+// port; select_character.c sets g_port_shy_colour and saves it as the Settings' byte 18).
+int g_port_shy_colour = -1;
+int port_shy_guy_colour(void) { return g_port_shy_colour >= 0 ? g_port_shy_colour & 7 : (g_port_language >> 12) & 7; }
 // How far objects are drawn (issue #60): bits 16-17, 0 as on the DS, 1 twice as far, 2 always.
 int port_draw_distance(void) { return (g_port_language >> 16) & 3; }
 // One screen: the ranking beside the race map (bit 18; off: the map alone).
