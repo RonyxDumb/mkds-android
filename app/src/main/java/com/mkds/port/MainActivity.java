@@ -318,7 +318,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     | (OptionsScreen.shyGuyColour(this) & 7) << 12 | (OptionsScreen.drawDistance(this) & 3) << 16
                     | (OptionsScreen.showRanking(this) ? 1 << 18 : 0)
                     // RG Rotate fork: a DS-style screen layout: no 1:1 race view (port_race_fill).
-                    | (OptionsScreen.prefs(this).getInt("screen_layout", 0) != 0 ? 1 << 19 : 0));
+                    | (OptionsScreen.prefs(this).getInt("screen_layout", 0) != 0 ? 1 << 19 : 0)
+                    // RG Rotate fork: a square display: Y can also hide the race's map (port_map_hides).
+                    | (Handheld.isSquare(this) ? 1 << 20 : 0));
             applyGraphics();
             mOnline.applyVolume();
             Native.setSettings(GameSettings.bytes(this, mLanguage));

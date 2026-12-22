@@ -896,10 +896,12 @@ static void one_update(const FrameSnapshot *f, bool race, int canvas_w) {
 void present_set_wide(float aspect) { s_wide = aspect > 4.0f / 3.0f ? aspect / (4.0f / 3.0f) : 1.0f; }
 bool present_is_race(void) { return s_shown.race; }
 static bool s_driving, s_net, s_race_paused;
+static bool s_map_hidden; // RG Rotate fork: FrameSnapshot.map_hidden (Y)
 // The port's settings and the Options menu's requests, from the newest snapshot (jni.c hands them to the app).
 static uint8_t s_settings[PORT_SETTINGS];
 static uint32_t s_settings_seq, s_action_seq, s_action, s_race_time, s_race_speed;
 static void note_settings(const FrameSnapshot *f) {
+    s_map_hidden = f->map_hidden;
     // RG Rotate fork: a change of RACE LAYOUT in the game's own Settings applies at once (as the app's does).
     static int last_layout = -1;
     if (f->settings[29] != last_layout) {
@@ -1270,7 +1272,8 @@ static bool race_rects(const int *layout, int *race, int *band) {
 // time under the lap counter, at the top right, and the map in its corner, by default the upper right one, under the
 // time. The round map's circle (DS x 50..206, y 26..182 of its picture) goes by the view's edge, not its picture.
 // The upper left corner is under the item. With the ranking (the picture's left side) the picture stays whole.
-static void draw_square_map(const int *r, float k, int w, int h) {
+// map false: hidden (by Y or in the Settings): the time alone.
+static void draw_square_map(const int *r, float k, int w, int h, bool map) {
     float px = r[2] / 256.0f; // a DS pixel of the race view
     float gap = 3 * px, size = s_hud_size / 100.0f;
     float u = (s_one_hud_map ? 0.44f : 0.5f) * size * k; // a DS pixel of the map
@@ -1292,20 +1295,22 @@ static void draw_square_map(const int *r, float k, int w, int h) {
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glActiveTexture(GL_TEXTURE0);
-    if (s_one_hud_map) {
+    if (map && s_one_hud_map) {
         set_plain(3, 0.92f);
         glUniform3f(s_u_circle, 128.0f, 104.0f, 78.0f);
         glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_MAP]);
         draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
     }
     // The karts and the item boxes: on the round map only inside it (the DS shows them on its whole screen).
-    set_plain(s_one_hud_map ? 4 : 1, 1);
-    if (s_one_hud_map) glUniform3f(s_u_circle, 128.0f, 104.0f, 75.0f);
-    glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_HUD]);
-    draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+    if (map) {
+        set_plain(s_one_hud_map ? 4 : 1, 1);
+        if (s_one_hud_map) glUniform3f(s_u_circle, 128.0f, 104.0f, 75.0f);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_HUD]);
+        draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+    }
     set_plain(1, 1);
     glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_TEXT]);
-    if (ranking) draw_quad_uvv(x, y + ph * v, pw, ph * (1 - v), w, h, 0, 1, v, 1);
+    if (map && ranking) draw_quad_uvv(x, y + ph * v, pw, ph * (1 - v), w, h, 0, 1, v, 1);
     draw_quad_uvv(tx, ty, (256 - time_x) * ut, time_h * ut, w, h, time_x / 256, 1, 0, v);
     glDisable(GL_BLEND);
 }
@@ -1317,7 +1322,8 @@ static void draw_one_race_hud(const int *r, const int *band, int w, int h) {
     s_one_touch[2] = s_one_touch[3] = 0; // nothing to touch in races
     if (!s_one_hud) return;
     bool corner_panel = s_one_hud_map || s_one_course; // the map, round, or the whole course's map
-    if (corner_panel && s_hud_size == 0) return;
+    if (corner_panel && s_hud_size == 0 && (band || !s_one_split)) return;
+    if (corner_panel && s_map_hidden && !band && !s_one_split) return; // RG Rotate fork
     if (corner_panel && band) {
         // Stacked: the touch screen whole (the map with its karts, the ranking and the time), as large as the band
         // allows in its proportions, centred in it. The map size option scales it down from there (S, M; L = M).
@@ -1350,7 +1356,7 @@ static void draw_one_race_hud(const int *r, const int *band, int w, int h) {
     float k = (r[3] < r[2] * 0.75f ? r[3] : r[2] * 0.75f) / 192.0f;
     // RG Rotate fork: a square display (Fill, and the map over a 4:3 race) has its own places (draw_square_map).
     if (corner_panel && s_one_split) {
-        draw_square_map(r, k, w, h);
+        draw_square_map(r, k, w, h, s_hud_size > 0 && !s_map_hidden);
         return;
     }
     float scale = corner_panel ? 0.62f * s_hud_size / 100.0f : 0.8f;

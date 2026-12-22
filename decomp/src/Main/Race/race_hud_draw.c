@@ -128,6 +128,20 @@ void InitSubScreenGraphicsMode0(void) {
 #ifdef PLATFORM_PORT
 int g_port_hud_text_oams; // of the sprites on the screen (port/platform/frame.c)
 static int sPortHudTextOamsDrawn; // and of those drawn for the next VBlank (DrawRaceHud)
+// RG Rotate fork: Y also hides the map over the race, after the whole course's: the page stays that one, and the
+// renderer leaves it out (gl/present.c). In missions, without that page, it hides the round map.
+int g_port_map_hidden; // as on the screen (port/platform/frame.c)
+static BOOL sPortMapHidden;
+static BOOL PortMapSwitchHides(void) {
+    if (sPortMapHidden != FALSE) {
+        sPortMapHidden = FALSE;
+        return FALSE;
+    }
+    if (!port_map_hides()) return FALSE;
+    sPortMapHidden = TRUE;
+    NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x17);
+    return TRUE;
+}
 #endif
 
 void UploadRaceHud(void) {
@@ -196,6 +210,7 @@ void UploadRaceHud(void) {
     // RG Rotate fork: the count goes with its sprites. Taken when they are drawn, a frame's snapshot could pair it with
     // the sprites before them: one of the ranking's then passed for an icon of the map (a coloured box over the race).
     g_port_hud_text_oams = sPortHudTextOamsDrawn;
+    g_port_map_hidden = sPortMapHidden;
 #endif
     if (gRaceHud->mSubScreenEnabled != FALSE) {
         switch (gRaceHud->mSubScreenState) {
@@ -405,6 +420,9 @@ void InitRaceHud(void) {
     }
     gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_MAP_TURNING;
     gRaceHud->mSubScreenEnabled = FALSE;
+#ifdef PLATFORM_PORT
+    sPortMapHidden = FALSE; // RG Rotate fork
+#endif
     gRaceHud->mSubScreenGoalTeamsLoadPending = FALSE;
     gRaceHud->mRaceGoalSShown = FALSE;
     gRaceHud->mGoalMStarted = FALSE;
@@ -925,6 +943,9 @@ void UpdateRaceHudSubScreen(void) {
                     gRaceHud->mSubScreenEnabled = TRUE;
                     switch (gRaceHud->mSubScreenState) {
                         case RACE_HUD_SUB_SCREEN_KART_ICONS:
+#ifdef PLATFORM_PORT
+                            if (PortMapSwitchHides()) break; // RG Rotate fork
+#endif
                             gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_MAP_TURNING;
                             NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x18);
                             break;
@@ -981,6 +1002,9 @@ void UpdateRaceHudSubScreen(void) {
                     if (gRaceSetup->mRaceKind != RACE_KIND_REPLAY) {
                         switch (gRaceHud->mSubScreenState) {
                             case RACE_HUD_SUB_SCREEN_KART_ICONS:
+#ifdef PLATFORM_PORT
+                                if (PortMapSwitchHides()) break; // RG Rotate fork
+#endif
                                 gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_MAP_TURNING;
                                 NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x18);
                                 break;
@@ -1056,6 +1080,9 @@ void UpdateRaceHudSubScreen(void) {
                     gRaceHud->mSubScreenEnabled = TRUE;
                     switch (gRaceHud->mSubScreenState) {
                         case RACE_HUD_SUB_SCREEN_KART_ICONS:
+#ifdef PLATFORM_PORT
+                            if (PortMapSwitchHides()) break; // RG Rotate fork
+#endif
                             gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_MAP_TURNING;
                             NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x18);
                             break;
@@ -1087,6 +1114,9 @@ void UpdateRaceHudSubScreen(void) {
             } else if (IsKartEnded(GetFollowedKartOrEntryIndex()) != 0 && gRaceSetup->mRaceKind == RACE_KIND_NORMAL) {
                 if (gRaceHud->mGoalMStarted == FALSE) {
                     gRaceHud->mSubScreenEnabled = TRUE;
+#ifdef PLATFORM_PORT
+                    sPortMapHidden = FALSE; // RG Rotate fork
+#endif
                     gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_KART_ICONS;
                     gRaceHud->mGoalMStarted = TRUE;
                     gRaceHud->mGoalMUploadPending = TRUE;
@@ -1173,6 +1203,9 @@ void UpdateRaceHudSubScreen(void) {
                     gRaceHud->mSubScreenEnabled = TRUE;
                     switch (gRaceHud->mSubScreenState) {
                         case RACE_HUD_SUB_SCREEN_KART_ICONS:
+#ifdef PLATFORM_PORT
+                            if (PortMapSwitchHides()) break; // RG Rotate fork
+#endif
                             gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_MAP_TURNING;
                             NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x18);
                             break;
@@ -1211,6 +1244,13 @@ void UpdateRaceHudSubScreen(void) {
                 }
             }
             if ((u16) (gInputSlots[GetPadInputSlot()].mClearedBits & PAD_KEY_Y) != 0) {
+#ifdef PLATFORM_PORT
+                // RG Rotate fork: no other page here, but the map can be hidden.
+                if (port_map_hides() && gRaceSetup->mRaceKind != RACE_KIND_DEMO &&
+                    gRaceSetup->mRaceKind != RACE_KIND_START_BATTLE && IsChoisesSPickLocked() == 0) {
+                    if (!PortMapSwitchHides()) NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x18);
+                } else
+#endif
                 NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x19);
             }
             gRaceHud->mSubScreenEnabled = FALSE;

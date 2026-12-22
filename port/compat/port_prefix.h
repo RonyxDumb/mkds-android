@@ -16,6 +16,8 @@ extern int port_option(int option);
 // RG Rotate fork: races fill a square display (one screen, race layout 2): the race camera's view is 1:1, the DS's
 // width and 4/3 of its height (platform/os.c).
 extern int port_race_fill(void);
+// RG Rotate fork: a square display with the map over the race: Y goes round map, whole map, no map (platform/os.c).
+extern int port_map_hides(void);
 
 
 /* mwcc intrinsics */

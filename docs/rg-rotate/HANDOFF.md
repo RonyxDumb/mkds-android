@@ -36,6 +36,7 @@ the game run well on its T618 / Mali-G52 MP2. Read `UI_REQUIREMENTS.md` first (R
 | `port/platform/android/render.c` | Auto 3D scale from `min(h, w·¾)` |
 | `app/.../LanguageScreen.java` | Square: layout unit width/12 (was /16), so the language bars fill the screen |
 | `port/platform/gl/present.c` `draw_square_map`, `gpu2d.h` `GPU2D_KEEP_OBJ_TEXT/_ICONS`, `frame.h` `hud_text_oams`, `decomp/src/Main/Race/race_hud_draw.c` | Fill: the time under the lap counter, the map under it (R18). The game notes how many touch-screen sprites are text; the rest are the map's icons, clipped to the circle. The count is published with the sprites (at `GXS_LoadOAM`), not when they are drawn: one frame off, a piece of the hidden ranking showed as a green or blue box over the race each time an item icon blinked in it (whole map, Y), or a map icon was missing |
+| `race_hud_draw.c` `PortMapSwitchHides`, `os.c port_map_hides`, `frame.h` `map_hidden` | Y's third step: no map (R20). The game's page stays the whole map's; only the renderer leaves it out. Published with the sprites, as `hud_text_oams` |
 | `port/platform/android/render.c` `pace_game` | Square 60 Hz displays: the game's VBlank locked to the display (see Performance) |
 | `port/platform/android/render.c` `prof_wanted` | `setprop debug.mkds.prof 1`: frame times in logcat each second |
 | `port/host/render.c` | `MKDS_RACE_LAYOUT=0/1/2` for the headless test build (as `MKDS_MENUS`) |
