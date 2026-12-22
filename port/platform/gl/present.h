@@ -28,3 +28,4 @@ void present_set_hud(int size_percent, int corner, int menu_mode);
 void present_set_race_layout(int layout); // RG Rotate fork: 0 map over the race, 1 stacked
 // The screens drawn as the layout says (no one-screen composition).
 void present_draw_screens(const int layout[8], int w, int h, float t);
+extern int g_present_prof; // log the time present_update takes (RG Rotate fork: set by android/render.c)

@@ -1258,6 +1258,10 @@ void UpdateRaceHudSubScreen(void) {
     gRaceHud->mUnfilledNotEliminatedSet = TRUE;
 }
 
+#ifdef PLATFORM_PORT
+int g_port_hud_text_oams; // port/platform/frame.c
+#endif
+
 void DrawRaceHud(void) {
     u32 raceKindOrMode;
     s32 subScreenState;
@@ -1311,6 +1315,10 @@ void DrawRaceHud(void) {
         DrawRaceTimeDigits(&gRaceHud->mSubOam);
     }
     DrawRaceRankList(&gRaceHud->mSubOam);
+#ifdef PLATFORM_PORT
+    // RG Rotate fork: the touch screen's sprites so far are its text (the time, the ranking); the map's icons follow.
+    g_port_hud_text_oams = gRaceHud->mSubOam.mOamCount;
+#endif
     DC_FlushRange(&gRaceHud->mSubOam, 0x400);
     MI_DmaFill32(3, &gRaceHud->mSubOam.mOams[gRaceHud->mSubOam.mOamCount], 0xc0,
                  (0x80 - gRaceHud->mSubOam.mOamCount) << 3);

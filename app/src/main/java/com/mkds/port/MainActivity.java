@@ -347,7 +347,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         mFps.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
         mFps.setPadding(16, 8, 16, 8);
         root.addView(mFps, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP | android.view.Gravity.END));
+                FrameLayout.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP
+                // RG Rotate fork: a square race view has the lap counter in that corner and the item in the other.
+                | (Handheld.isSquare(this) ? android.view.Gravity.CENTER_HORIZONTAL : android.view.Gravity.END)));
         mFps.post(mFpsTick);
         mFps.post(mSettingsTick);
         mGamepad = false;

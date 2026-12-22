@@ -162,7 +162,11 @@ final class OptionsScreen {
     static int hudSize(android.content.Context c) { return prefs(c).getInt("hud_size", 100); }
 
     /** Races: the map's corner: 0 lower right, 1 lower left, 2 upper right, 3 upper left. */
-    static int hudCorner(android.content.Context c) { return prefs(c).getInt("hud_corner", 0); }
+    static int hudCorner(android.content.Context c) {
+        // RG Rotate fork: upper right on a square display, under the lap counter and the time: the lower right corner
+        // is where the road and the player's kart are.
+        return prefs(c).getInt("hud_corner", Handheld.isSquare(c) ? 2 : 0);
+    }
 
     // ---------------------------------------------------------------------------------------- look
     // A clean settings look in the manner of a tablet's system settings: a light grouped background, white rounded

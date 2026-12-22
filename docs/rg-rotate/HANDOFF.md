@@ -4,16 +4,14 @@ For the agent with the **Anbernic RG Rotate** in hand. Your goals: finish the UI
 the game run well on its T618 / Mali-G52 MP2. Read `UI_REQUIREMENTS.md` first (R1–R17, with status).
 
 ## Where things are
-- Repo: `~/mods/mkds-android`, branch **`rg-rotate`**. Remote **`upstream`** = `github.com/RonyxDumb/mkds-android`
-  (`main`). There's no personal GitHub fork yet; `origin` is unset. When the owner creates one, run
-  `git remote add origin <their fork>` and push `rg-rotate`. Upstream's GitHub Actions workflow then builds APKs
-  on every push.
-- Build environment (no Android SDK on the workstation): `~/mods/build-env/`. It's a Docker image `mkds-build`
-  (JDK 17, SDK 35, NDK 28.2.13676358, CMake 3.22.1, GCC 13 aarch64 for the ILP32 guest) that matches upstream's CI.
-  ```sh
-  bash ~/mods/build-env/build.sh ~/mods/mkds-android assemblePhoneRelease   # → app/build/outputs/apk/phone/release/
-  ```
-  The first build downloads Gradle dependencies into `~/mods/build-env/gradle-cache`. Later builds are incremental.
+- Repo: `~/repos/ports-monorepo/mkds/mkds-android` on the workstation with the device, branch **`rg-rotate`**. Remote
+  **`upstream`** = `github.com/RonyxDumb/mkds-android` (`main`). There's no personal GitHub fork yet; `origin` is unset.
+  When the owner creates one, run `git remote add origin <their fork>` and push `rg-rotate`. Upstream's GitHub Actions
+  workflow then builds APKs on every push.
+- One folder up, `mkds/README.md` lists the build and test tools: `build-env/build-local.sh` (the build without Docker:
+  the same image's files under bubblewrap, JDK 17, SDK 35, NDK 28.2.13676358, CMake 3.22.1, GCC 13 aarch64),
+  `deploy.sh` (build, install, start), `pad.py` (a virtual gamepad on the device), `race.sh`, `watch.sh`, and
+  `autopilot-test.patch` (the game's AI drives; never commit it).
 - The APK keeps upstream's `applicationId` (`com.mkds.port`) and its signing key (`app/keystore`). It **installs
   over** an upstream install and keeps the save. If you want both installed side by side, add
   `applicationIdSuffix '.rg'` to the `phone` flavor (the save won't follow).
@@ -37,6 +35,9 @@ the game run well on its T618 / Mali-G52 MP2. Read `UI_REQUIREMENTS.md` first (R
 | `port/compat/port_prefix.h`, `port/platform/os.c` | `port_race_fill()`: one screen and setting byte 29 = 2 |
 | `port/platform/android/render.c` | Auto 3D scale from `min(h, w·¾)` |
 | `app/.../LanguageScreen.java` | Square: layout unit width/12 (was /16), so the language bars fill the screen |
+| `port/platform/gl/present.c` `draw_square_map`, `gpu2d.h` `GPU2D_KEEP_OBJ_TEXT/_ICONS`, `frame.h` `hud_text_oams`, `decomp/src/Main/Race/race_hud_draw.c` | Fill: the time under the lap counter, the map under it (R18). The game notes how many touch-screen sprites are text; the rest are the map's icons, clipped to the circle |
+| `port/platform/android/render.c` `pace_game` | Square 60 Hz displays: the game's VBlank locked to the display (see Performance) |
+| `port/platform/android/render.c` `prof_wanted` | `setprop debug.mkds.prof 1`: frame times in logcat each second |
 | `port/host/render.c` | `MKDS_RACE_LAYOUT=0/1/2` for the headless test build (as `MKDS_MENUS`) |
 | `decomp/include/01/Menu/option_port_settings_impl.h` | In-game Settings: MENUS gets a 4th choice (STACKED, 5 languages). New row RACE LAYOUT (byte 29): MAP OVER RACE / MAP BELOW / FILL |
 
@@ -78,14 +79,15 @@ the aspect directly; for a square check use the same clamp as jni.c.
 
 ## Remaining UI work
 - **R10**: a square-specific touch-button layout (only if the touch buttons are ever needed with the pad).
-- **R11, Fill mode: written, not yet seen running.** How it works:
+- **R11, Fill mode: works on the device (2026-12-22).** How it works:
   1. **Camera** (`RefreshCameraProjection`): `port_race_fill()` (one screen and setting byte 29 = 2) scales the
      frustum's top/bottom by 4/3, after the left/right are taken from the DS's own. The culling frustum uses the
-     same values. Only cameras with `CAMERA_FRUSTUM_SHIFT_NONE`, so the dual-screen intro pairs keep the DS view.
+     same values. The pairs of cameras of the Grand Prix intros and the award ceremony (`CAMERA_FRUSTUM_SHIFT_UP` and
+     `_DOWN`, one view over both DS screens) show that view's whole height, and 3/2 of the width, so it is 1:1 too.
      The chase camera recomputes only when its FOV changes, so the setting is read at the start (the app restarts
      the game when Fill is switched on or off).
-  2. **gl3d**: `tall = 256/192`. The target is `256·s × 256·s`. Whole-screen polygons projected for 4:3 (the award
-     ceremony in `trophy.c`, the name tags' and the ink's screen space) are squashed into the middle, so they keep
+  2. **gl3d**: `tall = 256/192`. The target is `256·s × 256·s`. Whole-screen polygons projected for 4:3 (the name
+     tags' and the ink's screen space) are squashed into the middle, so they keep
      their shape.
   3. **2D**: `gpu2d_set_tall(32)` around `gpu2d_render_split` in `present_update_impl`. Engine A's picture is
      256 × 256 (DS rows at 32–223). `plan_hud_shift_y` groups sprites that touch in a row **or** in a column (so the
@@ -96,7 +98,12 @@ the aspect directly; for a square check use the same clamp as jni.c.
      uses the **snapshot's** byte 29 (the game's own setting, what its camera used), not the app's live
      `s_race_layout`.
 
-  What to check on the device:
+  5. **Dual-screen 3D** (`s_alt`, `draw_alt`): `Held.tall_rows`, the same tall picture for each screen's own frames.
+  6. **Results**: the list goes between the lap times (`g_gpu2d_tall_right`, where the top right sprites end) and the
+     driver's portrait, 0.6 to 0.8 of a DS screen in size. In its usual place it hid the times from the third lap on.
+
+  What to check on the device (seen working so far: the 3D, the HUD, the countdown, goal, results, pause menu, ink, the
+  intros and the ceremony; not yet: name tags in multiplayer, missions, Battle mode, the other corners and sizes):
   - The 3D fills the square, nothing stretched (round wheels, round coins). No black bands. If there are bands at
     the top/bottom with a squashed 4:3 picture, the camera didn't get the setting (`port_race_fill`).
   - HUD: the item box in the top-left corner of the square, the rank in the bottom-right, the lap banners and
@@ -105,9 +112,7 @@ the aspect directly; for a square check use the same clamp as jni.c.
   - The countdown, Lakitu, the goal, and the results list after the goal (it should not be split). The pause menu.
   - Multiplayer/CPU name tags over the karts (Y × 4/3). Tags in the top or bottom 32 rows can still be dropped by
     the 4:3 clip planes in `gx3d.c emit_polygon`.
-  - Blooper ink covering the whole square. The Grand Prix intros (dual-screen, `draw_alt`): still 4:3, letterboxed.
-  - The award ceremony (`trophy.c`, 4:3 projection, squashed into the middle: letterboxed). It could get the
-    same frustum change if it looks bad.
+  - Blooper ink covering the whole square. The Grand Prix intros and the award ceremony (`draw_alt`): full square.
   - Missions and Battle mode. The map corner and size options (S/M/L, the four corners).
   - Cost: 768 × 768 3D at scale 3 (vs 768 × 576), plus 64 more 2D rows (CPU, `gpu2d`). Compare FPS with Map below.
 - **R12**: look at the dialogs at 360 dp and fix anything clipped.
@@ -115,18 +120,30 @@ the aspect directly; for a square check use the same clamp as jni.c.
   touch buttons. Low priority.
 
 ## Performance (T618 / Mali-G52 MP2, Android 12)
+**Measured on the device, 2026-12-22** (Fill, 3D scale 3, original textures, 8 karts): 60 fps shown, no late frames,
+present_update 5-10 ms (the CPU clocks down when it can), about 1.4 CPU cores in all. No tuning was needed for speed.
+
+**Frame pacing was the real problem, fixed:** the game runs on its own 59.83 Hz clock and the panel at 60 Hz, so
+their frames slid against each other, and up to 5 game frames a second were never shown (another was shown twice).
+`pace_game` steers the game's clock (`guest_set_vblank_rate`, within 1 %) so that each frame is ready 5 ms before it is
+drawn: 60 of 60 shown. The game runs 0.3 % fast. Off online (`net`), where the players' clocks steer each other.
+
+`adb shell setprop debug.mkds.prof 1`, then `adb logcat -s mkds | grep prof:` →
+`shown 60, game 60 of 60 (frames taken, of those the game made), late 0 (> 25 ms), longest 18.1 ms; update, draw, swap`.
+`draw` includes the wait for the display, so it is not the GPU's time.
+
 What the port does each frame (see README, "How it works"):
 - **CPU, game**: on arm64 the game runs as an ILP32 image in a **separate process** (`port/guest`, `hostside/`),
   with frame snapshots in shared memory. The T618 has 2 big A75 cores: check that the game thread and the render
   thread get them (`top -H`, `simpleperf`). Thread affinity or priority are candidates to try.
 - **CPU, 2D**: the DS 2D engines are drawn **in software** every frame (`gpu2d.c`), and one-screen modes draw extra
-  passes (`present.c one_update*`). With `g_present_prof = 1` (set it in `jni.c` or with an env var hook),
+  passes (`present.c one_update*`). With `g_present_prof = 1` (set by `debug.mkds.prof`, above),
   `prof: present_update …` is logged every 300 frames. The stacked menu mode (3) skips all of `one_update_menus`'s
   keying (it returns early unless mode 2), so it should cost less than "One screen".
 - **GPU**: 3D at scale 3 after R6: 768 × 768 in Fill races, 768 × 576 otherwise. Candidates: scale 2 as the default on this SoC, texture filter
   "original" (no HD upscale), and the draw-distance option at "As on DS".
-- **Frame pacing**: "Display max" interpolates above 60 Hz. The RG Rotate panel is probably 60 Hz, so check
-  `swap_interval` in `render.c` and that no interpolation runs (`t = 1`).
+- **Frame pacing**: "Display max" interpolates above 60 Hz. The RG Rotate's panel is 60 Hz only, so
+  no interpolation runs (`t = 1`).
 - Measure with the built-in FPS counter (Settings → Display → Show FPS: shown / game frames), plus
   `adb shell dumpsys gfxinfo com.mkds.port` and `simpleperf record -p <pid>` for both processes. Look for frame
   drops in 8-player races (Grand Prix 150cc, Figure-8 Circuit and Waluigi Pinball are heavy), item-heavy moments,

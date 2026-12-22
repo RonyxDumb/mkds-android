@@ -396,6 +396,8 @@ static void plan_hud_shift(Engine *e) {
     }
 }
 
+int g_gpu2d_tall_right; // RG Rotate fork (gpu2d.h)
+
 // RG Rotate fork: the same for a taller race view (Engine.margin_y). Groups here join sprites that touch in a row (a
 // word, a counter) or in a column (a list, the results), so a list is never split; a group lying by the top or the
 // bottom edge moves out to it, one across the middle stays.
@@ -452,6 +454,10 @@ static void plan_hud_shift_y(Engine *e) {
         else if (cy < 56) e->obj_shift_y[i] = -1;
         else if (cy > 136) e->obj_shift_y[i] = 1;
     }
+    g_gpu2d_tall_right = 0;
+    for (int i = 0; i < 128; i++) {
+        if (on[i] && e->obj_shift_y[i] < 0 && x0[i] >= 128 && y1[i] > g_gpu2d_tall_right) g_gpu2d_tall_right = y1[i];
+    }
 }
 
 static void draw_objs(const Engine *e, int y, Line *line) {
@@ -466,6 +472,7 @@ static void draw_objs(const Engine *e, int y, Line *line) {
         if (!affine && (a0 & 0x200)) continue; // disabled
         uint32_t shape = (a0 >> 14) & 3, size = (a1 >> 14) & 3;
         if (shape == 3) continue;
+        if (e->keep & (i < e->f->hud_text_oams ? GPU2D_KEEP_OBJ_ICONS : GPU2D_KEEP_OBJ_TEXT)) continue; // RG Rotate fork
         int w = s_obj_w[shape][size], h = s_obj_h[shape][size];
         int bw = w, bh = h; // bounding box
         if (affine && (a0 & 0x200)) {
