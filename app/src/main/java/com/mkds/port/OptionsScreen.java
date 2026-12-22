@@ -145,12 +145,14 @@ final class OptionsScreen {
 
     /**
      * RG Rotate fork. Races on one screen: 0 the race view with the map over it in a corner (upstream), 1 stacked: the
-     * race view at the top and the touch screen's map whole in the band below it (displays narrower than 4:3 * 1.15,
-     * square ones; elsewhere as 0). Stacked is the default on a square display.
+     * race view at the top and the touch screen's map whole in the band below it (displays narrower than the race view,
+     * square ones; elsewhere as 0), 2 fill: the game draws a taller, 1:1 race view that fills a square display, its
+     * HUD at the square's edges, the map over it in a corner (the game takes it at the start, as its camera is made
+     * for it). Fill is the default on a square display.
      */
-    static final int RACE_OVERLAY = 0, RACE_STACKED = 1;
+    static final int RACE_OVERLAY = 0, RACE_STACKED = 1, RACE_FILL = 2;
     static int raceLayout(android.content.Context c) {
-        return prefs(c).getInt("race_layout", Handheld.isSquare(c) ? RACE_STACKED : RACE_OVERLAY);
+        return prefs(c).getInt("race_layout", Handheld.isSquare(c) ? RACE_FILL : RACE_OVERLAY);
     }
 
     /** RG Rotate fork: a square handheld's built-in controls count as a gamepad (the touch buttons hide). */
@@ -442,8 +444,12 @@ final class OptionsScreen {
                 i -> putInt("texture_filter", i));
         segmented(g, "Menus", new String[] {"Side by side", "Touch", "One screen", "Stacked"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
-        segmented(g, "Races", new String[] {"Map over race", "Map below"}, raceLayout(mActivity),
-                i -> putInt("race_layout", i));
+        segmented(g, "Races", new String[] {"Map over race", "Map below", "Fill"}, raceLayout(mActivity), i -> {
+            // Fill changes the game's own camera, which it takes at the start: a restart, as for "Objects drawn".
+            boolean refill = (raceLayout(mActivity) == RACE_FILL) != (i == RACE_FILL);
+            putInt("race_layout", i);
+            if (refill) mHost.restartGame();
+        });
         segmented(g, "Objects drawn", new String[] {"As on DS", "Farther", "Always"}, drawDistance(mActivity), i -> {
             putInt("draw_distance", i);
             mHost.restartGame();

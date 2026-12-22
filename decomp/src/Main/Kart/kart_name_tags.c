@@ -368,7 +368,13 @@ void DrawKartNameTags(MtxFx43 *viewMatrix) {
             screenX = FX_Div(screenX, depth);
             screenY = FX_Div(screenY, depth);
             screenX = (s32) (((((s64) screenX << 19) + 0x800) >> 12) * g_port_aspect / 0x1555);
+#ifdef PLATFORM_PORT
+            // RG Rotate fork: a square race view (port_race_fill): the 4:3 screen space is squashed into its middle
+            // (gl3d), the view 4/3 as tall: as much farther from the middle, as screenX is for widescreen.
+            screenY = MUL_FIXED12_ROUNDED(screenY, port_race_fill() ? 0x80000 : 0x60000);
+#else
             screenY = MUL_FIXED12_ROUNDED(screenY, 0x60000);
+#endif
             isProjected = TRUE;
         }
         if (isProjected == FALSE) {

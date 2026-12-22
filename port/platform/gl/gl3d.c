@@ -739,14 +739,18 @@ static bool interp_visible(const Gx3dFrame *f, const GxPolygon *p, const Gx3dFra
 }
 
 static float s_target_aspect = 4.0f / 3.0f; // of the render target
+static float s_tall = 1.0f; // RG Rotate fork: the target's height / (192 * scale): above 1 for a view taller than 4:3
 
 static void push_polygon(const Gx3dFrame *f, const GxPolygon *p, Vertex **out, GLuint tex, const Gx3dFrame *prev,
                          const GxPolygon *pp, float t) {
     // A polygon keeps the shape its projection gives it: one projected for 4:3 drawn over the whole wide screen is
     // narrowed about the centre (it may lie beyond the 4:3 part: name tags over karts). Partial viewports: below.
-    float xs = 1.0f;
+    float xs = 1.0f, ys = 1.0f;
     if (p->viewport[0] == 0 && p->viewport[2] == 255) {
         xs = (p->aspect > 0 ? p->aspect / 4096.0f : 4.0f / 3.0f) / s_target_aspect;
+        // RG Rotate fork: on a taller target (a square race view), one projected wider than the target (for 4:3:
+        // the award ceremony, a camera that kept the DS's view) is squashed about the middle instead of stretched.
+        if (xs > 1.0f && s_tall > 1.0f && p->viewport[1] == 0 && p->viewport[3] == 191) ys = 1.0f / xs;
         if (xs > 1.0f) xs = 1.0f;
     }
 
@@ -771,7 +775,7 @@ static void push_polygon(const Gx3dFrame *f, const GxPolygon *p, Vertex **out, G
             z = o->z + (z - o->z) * t;
             w = o->w + (w - o->w) * t;
         }
-        v[k] = (Vertex) {x * xs / 4096.0f, y / 4096.0f, z / 4096.0f, w / 4096.0f,
+        v[k] = (Vertex) {x * xs / 4096.0f, y * ys / 4096.0f, z / 4096.0f, w / 4096.0f,
                          g->r / 31.0f, g->g / 31.0f, g->b / 31.0f, alpha / 31.0f,
                          g->s, g->t, m};
     }
@@ -784,10 +788,12 @@ static void push_polygon(const Gx3dFrame *f, const GxPolygon *p, Vertex **out, G
 }
 
 uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const FrameSnapshot *snap, int scale,
-                     float wide) {
-    int w = (int) (256 * scale * wide + 0.5f), h = 192 * scale;
+                     float wide, float tall) {
+    if (tall < 1.0f) tall = 1.0f;
+    int w = (int) (256 * scale * wide + 0.5f), h = (int) (192 * scale * tall + 0.5f);
     float sx = w / 256.0f; // horizontal pixels per DS pixel
-    s_target_aspect = 4.0f / 3.0f * wide;
+    s_target_aspect = 4.0f / 3.0f * wide / tall;
+    s_tall = tall;
     if (prev && (t >= 1.0f || prev->vertex_count == 0)) prev = NULL;
     if (prev) match_lists(prev, f);
     ensure_target(w, h);
@@ -917,7 +923,18 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
             if (xs > 1.0f) xs = 1.0f;
         }
         float left = (w - w * xs) / 2;
-        glViewport((GLint) (left + vx * sx * xs + 0.5f), vy * scale, (GLsizei) (vw * sx * xs + 0.5f), vh * scale);
+        // RG Rotate fork: a taller target: the whole screen's viewport covers it all (the polygons keep their shape,
+        // above), a partial one goes to its place in the 4:3 band across the middle.
+        int vy0 = vy * scale, vhs = vh * scale;
+        if (tall > 1.0f) {
+            if (b->viewport[0] == 0 && b->viewport[2] == 255 && b->viewport[1] == 0 && b->viewport[3] == 191) {
+                vy0 = 0;
+                vhs = h;
+            } else {
+                vy0 += (h - 192 * scale) / 2;
+            }
+        }
+        glViewport((GLint) (left + vx * sx * xs + 0.5f), vy0, (GLsizei) (vw * sx * xs + 0.5f), vhs);
         // Depth "equal" (decals such as the karts' emblems): the DS accepts depths within a small margin; a
         // polygon offset towards the viewer with less-or-equal does the same.
         bool equal = b->attr & (1u << 14);

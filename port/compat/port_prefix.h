@@ -13,6 +13,9 @@ extern void *port_player_name(void *saved); // the player's name for races and o
 #define PORT_OPTION_LOOK_BACK 8 // X looks back in races instead of using the item (issues #55, #58)
 #define PORT_OPTION_MOD 4 // a mod is active: its files may differ from the original game's (no Shy Guy, issue #41)
 extern int port_option(int option);
+// RG Rotate fork: races fill a square display (one screen, race layout 2): the race camera's view is 1:1, the DS's
+// width and 4/3 of its height (platform/os.c).
+extern int port_race_fill(void);
 
 
 /* mwcc intrinsics */

@@ -115,7 +115,7 @@ final class GameSettings {
         e.putBoolean("cpu_shy_guy", b[CPU_SHY_GUY] != 0);
         e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
-        e.putInt("race_layout", Math.min(OptionsScreen.RACE_STACKED, b[RACE_LAYOUT]));
+        e.putInt("race_layout", Math.min(OptionsScreen.RACE_FILL, b[RACE_LAYOUT]));
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;
         if (volume != volume(c)) {

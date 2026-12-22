@@ -205,6 +205,7 @@ typedef struct Presented {
     bool a_on_top;
     bool race;       // a race frame
     int width_top, width_bottom; // of the 2D pictures of the top and bottom screens (top: widescreen)
+    int tall_rows; // RG Rotate fork: rows added above and below the top screen's race picture (fill), 0 none
     uint16_t bright; // engine A MASTER_BRIGHT
     float backdrop[3];
     int scale;
@@ -230,8 +231,10 @@ static Held s_held[2];
 static Gx3dFrame s_alt3d[2][2];
 static GLint s_u_bright_mode, s_u_bright, s_u_k2, s_u_k3, s_u_backdrop, s_u_keyed;
 static GLint s_u_alpha_mode, s_u_circle, s_u_opacity, s_u_fade, s_u_fg, s_u_layers, s_u_off3, s_u_s3y;
-static Presented s_shown = {true, true, false, 256, 256, 0, {0, 0, 0}, 1, NULL};
+static Presented s_shown = {true, true, false, 256, 256, 0, 0, {0, 0, 0}, 1, NULL};
 static float s_wide = 1.0f; // the display's aspect ratio / (4/3)
+// RG Rotate fork: race layout 2 (fill): rows added above and below the DS screen's 192, for a 256 x 256 (1:1) race.
+#define RACE_FILL_ROWS 32
 // The 3D lists of the last two frames (interpolation), only the used parts copied.
 static Gx3dFrame s_frames3d[2];
 static int s_cur3d;
@@ -860,7 +863,14 @@ static bool s_driving, s_net, s_race_paused;
 // The port's settings and the Options menu's requests, from the newest snapshot (jni.c hands them to the app).
 static uint8_t s_settings[PORT_SETTINGS];
 static uint32_t s_settings_seq, s_action_seq, s_action;
+static volatile int s_race_layout; // RG Rotate fork (present_set_race_layout)
 static void note_settings(const FrameSnapshot *f) {
+    // RG Rotate fork: a change of RACE LAYOUT in the game's own Settings applies at once (as the app's does).
+    static int last_layout = -1;
+    if (f->settings[29] != last_layout) {
+        if (last_layout >= 0) s_race_layout = f->settings[29];
+        last_layout = f->settings[29];
+    }
     memcpy(s_settings, f->settings, sizeof(s_settings));
     s_settings_seq = f->settings_seq;
     s_action = f->action;
@@ -1010,6 +1020,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         h->number = f->number;
         h->valid = true;
         s_shown.software = false;
+        s_shown.tall_rows = 0;
         upload(s_tex_plain[1], buf_b, width_b); // engine B: shown until the other screen has a frame of its own
         // A capture that is not one of the swapping screens' (no 3D drawn: the race map, made at the end of the
         // intros from a 2D picture) is still made, in software: the game shows it later. gpu2d_capture tells the game
@@ -1041,6 +1052,7 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
     }
     if (!has_3d) {
         s_shown.software = true;
+        s_shown.tall_rows = 0;
         if (!capture) gpu2d_render(f, NULL, buf_a, buf_b, margin); // buf_a: top screen, buf_b: bottom
         s_upload_h = s_canvas_on ? f->canvas_h : 192;
         upload(s_tex_plain[0], buf_a, top_w);
@@ -1051,9 +1063,17 @@ static void present_update_impl(const FrameSnapshot *f, int scale) {
         // One screen in a race: engine B (the touch screen) is not shown as a screen, one_update draws what it needs
         // of it.
         bool skip_b = s_one && f->scene == 2;
+        // RG Rotate fork: races filling a square display (race layout 2): the top screen's picture 256 rows tall,
+        // as the game's 1:1 view (decomp kart_model_menu.c RefreshCameraProjection), its HUD at the square's edges.
+        // The game's own setting decides, as it does for its camera (the app's settings reach it at the start).
+        int tall = s_one && f->scene == 2 && s_shown.a_on_top && f->settings[29] == 2 ? RACE_FILL_ROWS : 0;
+        gpu2d_set_tall(tall);
         gpu2d_render_split(f, buf_a, buf_below, skip_b ? NULL : buf_b, s_shown.a_on_top ? margin : 0,
                            s_shown.a_on_top ? 0 : margin);
+        gpu2d_set_tall(0);
+        s_shown.tall_rows = tall;
         s_upload_h = s_canvas_on && s_shown.a_on_top ? f->canvas_h : 192;
+        if (tall) s_upload_h = 192 + 2 * tall;
         upload(s_tex_above, buf_a, width_a);
         upload(s_tex_below, buf_below, width_a);
         s_upload_h = 192;
@@ -1134,7 +1154,7 @@ static void draw_alt(const int layout[8], int w, int h, float t) {
             ts = t;
         }
         gl3d_use_target(screen);
-        GLuint tex3d = gl3d_render(cur, prev, prev ? ts : 1.0f, s_shown.snap, s_shown.scale, wide);
+        GLuint tex3d = gl3d_render(cur, prev, prev ? ts : 1.0f, s_shown.snap, s_shown.scale, wide, 1.0f);
         gl3d_use_target(0);
         glBindFramebuffer(GL_FRAMEBUFFER, s_target);
         glViewport(0, 0, w, h);
@@ -1183,7 +1203,6 @@ void present_set_hud(int size_percent, int corner, int menu_mode) {
 // 1: stacked, for displays narrower than the race view (square ones): the race view at the top, as wide as the
 // display, and the touch screen's picture (the map, the ranking, the time) whole in the band left below it, so
 // nothing covers the race. On a 720 x 720 display: the race 720 x 540, the map 240 x 180 in the 720 x 180 band.
-static volatile int s_race_layout;
 void present_set_race_layout(int layout) { s_race_layout = layout; }
 
 // The race view's rectangle in `layout` (its proportions, centred) and, stacked, the band below it. False: not
@@ -1236,7 +1255,8 @@ static void draw_one_race_hud(const int *r, const int *band, int w, int h) {
         s_one_touch[0] = x, s_one_touch[1] = y, s_one_touch[2] = pw, s_one_touch[3] = ph;
         return;
     }
-    float k = r[3] / 192.0f;
+    // RG Rotate fork: the DS screen's height in the view (a square race view: its width's 4:3 height).
+    float k = (r[3] < r[2] * 0.75f ? r[3] : r[2] * 0.75f) / 192.0f;
     float scale = corner_panel ? 0.62f * s_hud_size / 100.0f : 0.8f, pw = 256 * scale * k, ph = 192 * scale * k;
     int corner = corner_panel ? s_hud_corner : 0;
     float x = (corner & 1) ? r[0] : r[0] + r[2] - pw, y = (corner & 2) ? r[1] : r[1] + r[3] - ph;
@@ -1332,7 +1352,7 @@ static void draw_menus_unified(const int *layout, const int *sides, int w, int h
     GLuint tex3d = 0;
     if (s_one_top_kind != 1 && s_shown.snap) {
         tex3d = gl3d_render(&s_frames3d[s_cur3d], s_have_prev ? &s_frames3d[s_cur3d ^ 1] : NULL, t, s_shown.snap,
-                            s_shown.scale, 1.0f);
+                            s_shown.scale, 1.0f, 1.0f);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, s_target);
     glViewport(0, 0, w, h);
@@ -1516,6 +1536,15 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
             s_one_touch[3] = (float) sides[7];
             return;
         }
+        // RG Rotate fork: a race filling a square display (race layout 2): the 1:1 view over the whole display, the
+        // map over it in a corner, sized as for a 4:3 view as wide.
+        if (s_shown.tall_rows && !s_alt) {
+            int race[4];
+            fit(layout, 256.0f * s_wide / (192.0f + 2 * s_shown.tall_rows), race);
+            present_draw_screens(only_top, w, h, t);
+            draw_one_race_hud(race, NULL, w, h);
+            return;
+        }
         // RG Rotate fork: the race view stacked above a band for the map (square displays), else as upstream.
         int race[4], band[4];
         bool stacked = race_rects(layout, race, band);
@@ -1537,9 +1566,11 @@ void present_draw_screens(const int layout[8], int w, int h, float t) {
     // The 3D layer is as wide as the 2D of its screen (widescreen on the top screen).
     // (Each polygon keeps the proportions of its own projection: gl3d narrows those projected for 4:3.)
     float wide = (float) (s_shown.a_on_top ? s_shown.width_top : 256) / 256.0f;
+    // RG Rotate fork: and as tall as it (a race filling a square display).
+    float tall = s_shown.a_on_top && s_shown.tall_rows ? (192.0f + 2 * s_shown.tall_rows) / 192.0f : 1.0f;
     if (!s_shown.software && s_shown.snap) {
         tex3d = gl3d_render(&s_frames3d[s_cur3d], s_have_prev ? &s_frames3d[s_cur3d ^ 1] : NULL, t, s_shown.snap,
-                            s_shown.scale, wide);
+                            s_shown.scale, wide, tall);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, s_target);
     glViewport(0, 0, w, h);
@@ -1551,7 +1582,7 @@ void present_draw_screens(const int layout[8], int w, int h, float t) {
         if (layout[screen * 4 + 2] <= 0 || layout[screen * 4 + 3] <= 0) continue; // hidden
         float w2 = (float) (screen == 0 ? s_shown.width_top : s_shown.width_bottom), w3 = 256.0f * wide;
         float wq = engine_a && !s_shown.software && w3 > w2 ? w3 : w2; // the screen's width in DS pixels
-        fit(&layout[screen * 4], wq / 192.0f, r);
+        fit(&layout[screen * 4], wq / (192.0f * (engine_a && !s_shown.software ? tall : 1.0f)), r);
         if (s_stretch) memcpy(r, &layout[screen * 4], sizeof(r));
         if (s_shown.software) {
             glUseProgram(s_prog_plain);

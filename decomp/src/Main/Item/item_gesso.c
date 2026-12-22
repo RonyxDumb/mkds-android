@@ -331,6 +331,8 @@ void AdvanceItemGesso(ItemGesso *gesso) {
         // Widescreen (issue #80): the ink spreads over the whole width, as it covers the 4:3 screen on a DS.
         extern int g_port_aspect;
         if (g_port_aspect > 0x1555) viewOffset.x = (s32) ((s64) viewOffset.x * g_port_aspect / 0x1555);
+        // RG Rotate fork: a square race view (port_race_fill), 4/3 as tall: the ink spreads over its height too.
+        if (port_race_fill()) viewOffset.y = (s32) ((s64) viewOffset.y * 4 / 3);
     }
 #endif
     gesso->mItemObject.mPos.x = MUL_FIXED12_NO_ROUND(camera->mSide.x, -viewOffset.x);
@@ -373,6 +375,7 @@ void DrawItemGesso(ItemGesso *gesso, s32 unusedSecond, NsbmdModel *model) {
     {
         extern int g_port_aspect; // widescreen: the blots as much wider (issue #80)
         if (g_port_aspect > 0x1555) scale.x = (s32) ((s64) scale.x * g_port_aspect / 0x1555);
+        if (port_race_fill()) scale.y = (s32) ((s64) scale.y * 4 / 3); // RG Rotate fork: and as much taller
     }
 #endif
     value = gesso->mItemObject.mAlpha;

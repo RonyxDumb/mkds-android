@@ -26,14 +26,19 @@ the game run well on its T618 / Mali-G52 MP2. Read `UI_REQUIREMENTS.md` first (R
 | `app/.../Handheld.java` (new) | `isSquare()` (display within 8 % of 1:1), `compactSettings()` (< 560 dp wide), `isBuiltInGamepad()`, `logInputDevices()` (logcat tag `mkds`, lines `rg: …`) |
 | `app/.../MainActivity.java` | Square display → `SCREEN_ORIENTATION_NOSENSOR`. Built-in pad accepted as a gamepad and passed to `ControlsView`. `Native.setRaceLayout()` called from `applyGraphics()`. Input devices logged at start |
 | `app/.../ControlsView.java` | Aspect sent to the game ≥ 4:3. Square: screen buttons down the sides. Built-in pad: touching the race view doesn't bring back the touch buttons |
-| `app/.../OptionsScreen.java` | New prefs `race_layout` (default 1 on square) and `builtin_gamepad` (default on). `menu_screens` defaults to 3 (stacked) on square. One-column compact layout. Segmented labels shrink to fit. New rows: Menus "Stacked", Races "Map over race / Map below", Gamepad "Built-in controls are a gamepad" |
+| `app/.../OptionsScreen.java` | New prefs `race_layout` (default 2 = Fill on square; switching to or from Fill restarts the game) and `builtin_gamepad` (default on). `menu_screens` defaults to 3 (stacked) on square. One-column compact layout. Segmented labels shrink to fit. New rows: Menus "Stacked", Races "Map over race / Map below / Fill", Gamepad "Built-in controls are a gamepad" |
 | `app/.../GameSettings.java` | Setting byte **29** = race layout. `menu_screens` allows 3 |
 | `app/.../Native.java`, `port/platform/android/jni.c` | `setRaceLayout(int)`. `setWideAspect` clamps to ≥ 4:3 |
-| `port/platform/gl/present.c/.h` | Menu mode 3 (stacked). Race layout 1 (`race_rects`, band). Race HUD sized from the race view |
+| `port/platform/gl/present.c/.h` | Menu mode 3 (stacked). Race layout 1 (`race_rects`, band). Race layout 2 (fill: `tall_rows`, 256-row top picture, 1:1 fit). Race HUD sized from the view's 4:3 height |
+| `port/platform/gl/gl3d.c/.h` | `gl3d_render(…, wide, tall)`: a target `192·scale·tall` high. Full-screen polygons projected wider than the target are squashed vertically (`ys`), partial viewports go to the 4:3 band in the middle |
+| `port/platform/gpu2d.c/.h` | `gpu2d_set_tall(rows)`: engine A's race picture (split mode) gets `rows` more rows above and below. No BG layers there, only 3D and the sprites that `plan_hud_shift_y` moves to the top or bottom edge |
+| `decomp/src/Main/Kart/kart_model_menu.c` | `RefreshCameraProjection`: with `port_race_fill()`, frustum top/bottom × 4/3 (cameras with no frustum shift only) |
+| `decomp/src/Main/Kart/kart_name_tags.c`, `decomp/src/Main/Item/item_gesso.c` | Fill: name-tag Y × 4/3, Blooper ink offset and size × 4/3 in Y (as upstream does in X for widescreen) |
+| `port/compat/port_prefix.h`, `port/platform/os.c` | `port_race_fill()`: one screen and setting byte 29 = 2 |
 | `port/platform/android/render.c` | Auto 3D scale from `min(h, w·¾)` |
 | `app/.../LanguageScreen.java` | Square: layout unit width/12 (was /16), so the language bars fill the screen |
-| `port/host/render.c` | `MKDS_RACE_LAYOUT=0/1` for the headless test build (as `MKDS_MENUS`) |
-| `decomp/include/01/Menu/option_port_settings_impl.h` | In-game Settings: MENUS gets a 4th choice (STACKED, 5 languages). New row RACE LAYOUT (byte 29) |
+| `port/host/render.c` | `MKDS_RACE_LAYOUT=0/1/2` for the headless test build (as `MKDS_MENUS`) |
+| `decomp/include/01/Menu/option_port_settings_impl.h` | In-game Settings: MENUS gets a 4th choice (STACKED, 5 languages). New row RACE LAYOUT (byte 29): MAP OVER RACE / MAP BELOW / FILL |
 
 Everything keys off the **display shape**, not the device model, so phones behave as upstream. The checks:
 `Handheld.isSquare`, `race_rects` (it only stacks when the band would be at least ⅛ of the height), and the 4:3
@@ -55,32 +60,58 @@ Install with `adb install -r app/build/outputs/apk/phone/release/app-phone-relea
 4. **Menus** (R3): the default must be stacked: two 480 × 360 screens, 120 px black margins. Touches on the lower
    screen must land where they're drawn (`s_one_touch` = the lower rect). Check the menus with 3D on the top screen
    (character and kart models) and the Grand Prix intros (`s_alt`, dual-screen 3D: they go through `draw_alt`).
-5. **Races** (R4/R5/R13): race view 720 × 540 at the top, the whole touch screen at 240 × 180 centred in the band.
-   Check the course map on Y, the pause menu (START), the results after the goal, Battle mode (no map at first:
-   `last_lit`), and the missions. Try the "Map over race" option too: the race centred, the round map in a corner
-   of the race view (now sized from 540 rows).
-6. **Settings screen** (R8): Options → Settings → Mods → app settings (or L + R + X). Tabs at the top, nothing
+5. **Races, Fill** (R11, the default): the race fills 720 × 720. See "Fill mode" below for what to look at. If it
+   is broken in a way that can't be fixed quickly, make "Map below" the square default again
+   (`OptionsScreen.raceLayout`) and say so in the docs.
+6. **Races, Map below** (R4/R5/R13): race view 720 × 540 at the top, the whole touch screen at 240 × 180 centred in
+   the band. Check the course map on Y, the pause menu (START), the results after the goal, Battle mode (no map at
+   first: `last_lit`), and the missions. Try "Map over race" too: the race centred, the round map in a corner of the
+   race view (sized from 540 rows).
+7. **Settings screen** (R8): Options → Settings → Mods → app settings (or L + R + X). Tabs at the top, nothing
    clipped. Check the Shy Guy colour row (8 choices) and Menus (4 choices).
-7. **3D resolution** (R6): with FPS on, auto should be scale 3. Compare 2× vs 3× for look and frame rate.
+8. **3D resolution** (R6): with FPS on, auto should be scale 3. Compare 2× vs 3× for look and frame rate.
 
 The headless host build (README, "Linux test build") can make PNGs of a layout without the device, given a ROM:
-`MKDS_MENUS=3` and `MKDS_RACE_LAYOUT=1` with `--wide`. Note: that build's `present_set_wide(g_host_aspect)` takes
+`MKDS_MENUS=3` and `MKDS_RACE_LAYOUT=1` with `--wide`. For Fill the game itself must see the setting too:
+`MKDS_SETTINGS=29:2` (and a one-screen layout). Note: that build's `present_set_wide(g_host_aspect)` takes
 the aspect directly; for a square check use the same clamp as jni.c.
 
 ## Remaining UI work
 - **R10**: a square-specific touch-button layout (only if the touch buttons are ever needed with the pad).
-- **R11, Fill mode (optional)**: a race view that fills 720 × 720 by showing more above and below. Pieces:
-  1. Camera: in `RefreshCameraProjection` (`decomp/src/Main/Kart/kart_model_menu.c`), when the display is
-     narrower than 4:3, keep `mFrustumLeft` at the 4:3 value and scale `mFrustumTop/Bottom` by `(4/3)/aspect`.
-     That means a separate "tall" value: `g_port_aspect` must stay ≥ 4:3 for everything else.
-  2. gl3d: `gl3d_render(…, wide)` renders `256·scale·wide × 192·scale`. It needs a height factor too (and
-     `push_polygon`'s `xs` narrowing must not apply).
-  3. 2D: the race HUD (top screen) is 256 × 192; it would sit at the top or centre of a 256 × 256 picture.
-     `present.c` already supports taller 2D uploads (`s_upload_h`, `GPU2D_MAX_H`) for the menu canvas.
-  4. Where the map goes then: overlay (as upstream) or nowhere.
-  Check the effect on the item roulette and the top-screen sprites first. Stacked is the safe default.
+- **R11, Fill mode: written, not yet seen running.** How it works:
+  1. **Camera** (`RefreshCameraProjection`): `port_race_fill()` (one screen and setting byte 29 = 2) scales the
+     frustum's top/bottom by 4/3, after the left/right are taken from the DS's own. The culling frustum uses the
+     same values. Only cameras with `CAMERA_FRUSTUM_SHIFT_NONE`, so the dual-screen intro pairs keep the DS view.
+     The chase camera recomputes only when its FOV changes, so the setting is read at the start (the app restarts
+     the game when Fill is switched on or off).
+  2. **gl3d**: `tall = 256/192`. The target is `256·s × 256·s`. Whole-screen polygons projected for 4:3 (the award
+     ceremony in `trophy.c`, the name tags' and the ink's screen space) are squashed into the middle, so they keep
+     their shape.
+  3. **2D**: `gpu2d_set_tall(32)` around `gpu2d_render_split` in `present_update_impl`. Engine A's picture is
+     256 × 256 (DS rows at 32–223). `plan_hud_shift_y` groups sprites that touch in a row **or** in a column (so the
+     results list stays together). A group by the top edge goes up 32, one by the bottom edge goes down 32, and the
+     middle stays. Sprites only show the DS rows they showed (the game parks hidden ones at y ≥ 192).
+  4. **present**: `s_shown.tall_rows`. `present_draw_one` fits the 1:1 picture to the display, then
+     `draw_one_race_hud` draws the round map over it in a corner, with `k` from the view's 4:3 height. The decision
+     uses the **snapshot's** byte 29 (the game's own setting, what its camera used), not the app's live
+     `s_race_layout`.
+
+  What to check on the device:
+  - The 3D fills the square, nothing stretched (round wheels, round coins). No black bands. If there are bands at
+    the top/bottom with a squashed 4:3 picture, the camera didn't get the setting (`port_race_fill`).
+  - HUD: the item box in the top-left corner of the square, the rank in the bottom-right, the lap banners and
+    "FINAL LAP" in the middle. Look for a group that got split or moved the wrong way: tune the thresholds in
+    `plan_hud_shift_y` (24/120, 168/72, 96, 56/136).
+  - The countdown, Lakitu, the goal, and the results list after the goal (it should not be split). The pause menu.
+  - Multiplayer/CPU name tags over the karts (Y × 4/3). Tags in the top or bottom 32 rows can still be dropped by
+    the 4:3 clip planes in `gx3d.c emit_polygon`.
+  - Blooper ink covering the whole square. The Grand Prix intros (dual-screen, `draw_alt`): still 4:3, letterboxed.
+  - The award ceremony (`trophy.c`, 4:3 projection, squashed into the middle: letterboxed). It could get the
+    same frustum change if it looks bad.
+  - Missions and Battle mode. The map corner and size options (S/M/L, the four corners).
+  - Cost: 768 × 768 3D at scale 3 (vs 768 × 576), plus 64 more 2D rows (CPU, `gpu2d`). Compare FPS with Map below.
 - **R12**: look at the dialogs at 360 dp and fix anything clipped.
-- The band's sides (2 × 240 × 180) are empty in stacked races. They could hold a larger ranking, the time, or the
+- "Map below" only: the band's sides (2 × 240 × 180) are empty. They could hold a larger ranking, the time, or the
   touch buttons. Low priority.
 
 ## Performance (T618 / Mali-G52 MP2, Android 12)
@@ -92,7 +123,7 @@ What the port does each frame (see README, "How it works"):
   passes (`present.c one_update*`). With `g_present_prof = 1` (set it in `jni.c` or with an env var hook),
   `prof: present_update …` is logged every 300 frames. The stacked menu mode (3) skips all of `one_update_menus`'s
   keying (it returns early unless mode 2), so it should cost less than "One screen".
-- **GPU**: 3D at scale 3 (768 × 576) after R6. Candidates: scale 2 as the default on this SoC, texture filter
+- **GPU**: 3D at scale 3 after R6: 768 × 768 in Fill races, 768 × 576 otherwise. Candidates: scale 2 as the default on this SoC, texture filter
   "original" (no HD upscale), and the draw-distance option at "As on DS".
 - **Frame pacing**: "Display max" interpolates above 60 Hz. The RG Rotate panel is probably 60 Hz, so check
   `swap_interval` in `render.c` and that no interpolation runs (`t = 1`).

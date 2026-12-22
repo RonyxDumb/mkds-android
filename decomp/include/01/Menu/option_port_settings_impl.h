@@ -57,7 +57,7 @@ enum {
     S_CPU_SHY_GUY,
     S_MUSIC_VOLUME,
     S_SOUND_VOLUME,
-    S_RACE_LAYOUT,  // RG Rotate fork: 0 the map over the race, 1 stacked (the map below the race view)
+    S_RACE_LAYOUT,  // RG Rotate fork: 0 the map over the race, 1 stacked (the map below the race view), 2 fill (1:1)
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
 };
@@ -253,16 +253,16 @@ static const PortSettingRow sRows[] = {
       "Nebeneinander, nur der Touchscreen, ein\nBild aus beiden, oder übereinander.",
       "Affiancati, solo lo schermo touch, uno\nfatto dei due, o uno sopra l'altro.",
       "Juntas, solo la táctil, una hecha de las\ndos, o una encima de la otra."}},
-    // RG Rotate fork: where the race map goes on one screen.
-    {ROW_VALUE, S_RACE_LAYOUT, 2, 0,
+    // RG Rotate fork: where the race map goes on one screen, or a square race view (taller, from the next race).
+    {ROW_VALUE, S_RACE_LAYOUT, 3, 0,
      {"RACE LAYOUT", "DISPOSITION", "RENNANSICHT", "VISTA GARA", "VISTA CARRERA"},
-     {"MAP OVER RACE|MAP BELOW", "CARTE DESSUS|CARTE DESSOUS", "KARTE DARÜBER|KARTE DARUNTER",
-      "MAPPA SOPRA|MAPPA SOTTO", "MAPA ENCIMA|MAPA DEBAJO"},
-     {"Map below: on square displays, the race\nat the top and the map in the band under it.",
-      "Carte dessous : sur écran carré, la course\nen haut et la carte dans la bande en dessous.",
-      "Karte darunter: bei quadratischem Display\noben das Rennen, darunter die Karte.",
-      "Mappa sotto: su schermi quadrati, la gara\nin alto e la mappa nella fascia sotto.",
-      "Mapa debajo: en pantallas cuadradas, la\ncarrera arriba y el mapa en la franja."}},
+     {"MAP OVER RACE|MAP BELOW|FILL", "CARTE DESSUS|CARTE DESSOUS|PLEIN ÉCRAN", "KARTE DARÜBER|KARTE DARUNTER|VOLLBILD",
+      "MAPPA SOPRA|MAPPA SOTTO|SCHERMO PIENO", "MAPA ENCIMA|MAPA DEBAJO|PANTALLA LLENA"},
+     {"Map below: the map under the race.\nFill: the race fills a square display.",
+      "Carte dessous : la carte sous la course.\nPlein écran : la course remplit l'écran.",
+      "Karte darunter: die Karte unter dem Rennen.\nVollbild: das Rennen füllt das Display.",
+      "Mappa sotto: la mappa sotto la gara.\nSchermo pieno: la gara riempie lo schermo.",
+      "Mapa debajo: el mapa bajo la carrera.\nPantalla llena: la carrera llena todo."}},
     {ROW_VALUE, S_MAP_SIZE, 4, 0,
      {"RACE MAP", "CARTE", "KARTE", "MAPPA IN GARA", "MAPA"},
      {"HIDDEN|S|M|L", "CACHÉE|S|M|L", "AUS|S|M|L", "NASCOSTA|S|M|L", "OCULTO|S|M|L"},

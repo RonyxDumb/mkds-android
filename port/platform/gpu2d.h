@@ -54,6 +54,9 @@ bool gpu2d_engine_a_on_top(const FrameSnapshot *f);
 // One-screen menus on one canvas: renders with the margin (f->canvas_w - 256) / 2 move each sprite and layer as the
 // snapshot's canvas_* say (while on).
 void gpu2d_set_canvas(bool on);
+// RG Rotate fork: a race view taller than the DS screen (square displays): engine A's race picture in split mode gets
+// `rows` more rows above and below (192 + 2 * rows tall; 0 = off). The sprites by its top and bottom edges move out.
+void gpu2d_set_tall(int rows);
 #define GPU2D_KEEP_BG(n) (1u << (n))
 #define GPU2D_KEEP_OBJ 0x10u
 #define GPU2D_KEEP_BD 0x20u

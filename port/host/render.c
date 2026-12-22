@@ -150,7 +150,7 @@ static bool gl_frame(const FrameSnapshot *f, const char *path) {
         extern void present_set_hud(int size_percent, int corner, int menu_mode);
         present_set_hud(100, 0, atoi(getenv("MKDS_MENUS")));
     }
-    if (getenv("MKDS_RACE_LAYOUT")) { // tests (RG Rotate fork): 0 the map over the race, 1 stacked
+    if (getenv("MKDS_RACE_LAYOUT")) { // tests (RG Rotate fork): 0 the map over the race, 1 stacked, 2 fill
         extern void present_set_race_layout(int layout);
         present_set_race_layout(atoi(getenv("MKDS_RACE_LAYOUT")));
     }
