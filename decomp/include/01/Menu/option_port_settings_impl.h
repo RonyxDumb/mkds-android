@@ -23,7 +23,7 @@
 void port_log(const char *fmt, ...);
 void port_settings_saved(const u8 *settings);
 void port_request_action(int action);
-extern u8 g_port_settings[32];
+extern u8 g_port_settings[48];
 extern int g_port_language;
 
 // The settings' bytes (the app's MainActivity.settingsBytes uses the same numbers).
@@ -59,6 +59,7 @@ enum {
     S_SOUND_VOLUME,
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
+    S_QUALITY = 32, // 0 DS, 1 high, 2 ultra (port/platform/gl/post.c)
 };
 
 // What the app does for a row (port_request_action).
@@ -241,6 +242,14 @@ static const PortSettingRow sRows[] = {
      {"The textures as on the DS, filtered, or\nscaled up (HD).", "Les textures comme sur DS, filtrées, ou\nagrandies (HD).",
       "Texturen wie auf dem DS, gefiltert oder\nhochskaliert (HD).", "Le texture come sul DS, filtrate o\ningrandite (HD).",
       "Las texturas como en DS, filtradas o\nampliadas (HD)."}},
+    {ROW_VALUE, S_QUALITY, 3, 0,
+     {"QUALITY", "QUALITÉ", "QUALITÄT", "QUALITÀ", "CALIDAD"},
+     {"DS|HIGH|ULTRA", "DS|HAUTE|ULTRA", "DS|HOCH|ULTRA", "DS|ALTA|ULTRA", "DS|ALTA|ULTRA"},
+     {"Ray-traced sun shadows, ambient\nocclusion, glow and smooth edges in\nraces. Ultra needs a fast phone.",
+      "Ombres du soleil en ray tracing,\nocclusion ambiante, halo et bords lisses\nen course. Ultra : téléphone rapide.",
+      "Raytracing-Sonnenschatten, Umgebungs-\nverdeckung, Glühen und glatte Kanten\nim Rennen. Ultra: schnelles Handy.",
+      "Ombre del sole in ray tracing,\nocclusione ambientale, bagliore e bordi\nlisci in gara. Ultra: telefono veloce.",
+      "Sombras del sol con ray tracing,\noclusión ambiental, brillo y bordes\nsuaves en carrera. Ultra: móvil rápido."}},
     {ROW_VALUE, S_MENU_SCREENS, 3, 0,
      {"MENUS", "MENUS", "MENÜS", "MENU", "MENÚS"},
      {"BOTH SCREENS|TOUCH SCREEN|ONE SCREEN", "DEUX ÉCRANS|ÉCRAN TACTILE|UN ÉCRAN", "BEIDE|TOUCHSCREEN|EIN BILD",
@@ -381,7 +390,7 @@ enum { LABEL_VALUE0 = 3, LABEL_VALUE1, LABEL_PAGE, LABEL_ADDED = 3 };
 #define PAGE_Y 164
 
 static s32 sPage;
-static u8 sWork[32], sSaved[32];
+static u8 sWork[48], sSaved[48];
 static BOOL sRestart;
 static s32 sShownPage, sShownIndex, sShownValues[2];
 static u8 sLabels[8 + 12 * 16];

@@ -492,7 +492,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     // The game's Options menu: its saved settings go to the preferences, its rows' requests are carried out.
     private static int sSettingsSeq, sActionSeq;
-    private final byte[] mSettings = new byte[32];
+    private final byte[] mSettings = new byte[48];
     private final Runnable mSettingsTick = new Runnable() {
         @Override
         public void run() {

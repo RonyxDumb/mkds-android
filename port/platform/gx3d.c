@@ -736,6 +736,16 @@ void gx3d_discard(void) {
     update_gxstat();
 }
 
+void gx3d_set_view(const int32_t *view43, const int32_t *proj44, int lx, int ly, int lz) {
+    Gx3dFrame *f = building();
+    for (int i = 0; i < 12; i++) f->view[i] = view43[i] / 4096.0f;
+    for (int i = 0; i < 16; i++) f->proj[i] = proj44[i] / 4096.0f;
+    f->light[0] = lx / 4096.0f;
+    f->light[1] = ly / 4096.0f;
+    f->light[2] = lz / 4096.0f;
+    f->view_ok = 1;
+}
+
 // VBlank: a list ended by SWAP_BUFFERS becomes the displayed one and a new list starts.
 void gx3d_vblank(void) {
     if (!G.swap_pending) {
@@ -752,6 +762,7 @@ void gx3d_vblank(void) {
     Gx3dFrame *next = building();
     next->polygon_count = 0;
     next->proj_aspect = 0;
+    next->view_ok = 0;
     next->vertex_count = 0;
     G.draw_tag = 0;
     update_gxstat();

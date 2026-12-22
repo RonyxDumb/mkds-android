@@ -713,12 +713,12 @@ int port_show_ranking(void) { return (g_port_language >> 18) & 1; }
 // start from its preferences; the game's Options menu changes them (decomp 01/Menu/option_port_settings.c) and the
 // app reads them back from the frame snapshots (settings_seq counts the changes) and saves them. An entry of the
 // Options menu that needs the app (an editor, a file picker, a restart) is a request: action_seq counts them.
-u8 g_port_settings[32];
+u8 g_port_settings[48];
 // A picture for the player's emblem from the app: a count of its changes, then 32 x 32 RGBA (guest_set_emblem).
 __attribute__((aligned(4))) u8 g_port_emblem[4 + 4096];
 u32 g_port_settings_seq, g_port_action_seq, g_port_action;
 
-int port_setting(int id) { return id >= 0 && id < 32 ? g_port_settings[id] : 0; }
+int port_setting(int id) { return id >= 0 && id < 48 ? g_port_settings[id] : 0; }
 
 void port_settings_saved(const u8 *settings) {
     memcpy(g_port_settings, settings, sizeof(g_port_settings));
