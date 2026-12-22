@@ -488,6 +488,8 @@ final class OptionsScreen {
                 i -> put("stick_fixed", i == 0));
         segmented(g, "Drift button (R)", new String[] {"Above A", "Large, apart"}, bigDrift(mActivity) ? 1 : 0,
                 i -> put("big_drift", i == 1));
+        toggle(g, "Drift button by the stick", "A second R beside the stick, for the steering thumb (move it with "
+                + "Edit layout)", prefs(mActivity).getBoolean("stick_drift", false), v -> put("stick_drift", v));
         LinearLayout look = group("Buttons");
         action(look, "Edit layout", "Move and resize the on-screen buttons", mHost::editLayout);
         int[] sizes = {80, 100, 120, 140};
@@ -595,6 +597,8 @@ final class OptionsScreen {
                         .show();
             }
         });
+        toggleByte(g, "Random seed from the clock", "The random course and the CPU picks change on each start "
+                + "(read at the start; off: as on the DS)", 46);
         LinearLayout look = group("App icon");
         segmented(look, "Icon", new String[] {"Original", "Fan art"}, appIcon(mActivity), i -> setAppIcon(mActivity, i));
         LinearLayout lang = group("Language");

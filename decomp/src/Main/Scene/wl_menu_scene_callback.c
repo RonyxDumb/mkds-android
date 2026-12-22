@@ -124,6 +124,15 @@ void FillStartupWork(void) {
     startupWork = gStartupWork;
     random = &startupWork->mRandom;
     random->mValue = (u32) ((firstTick << 16) + secondTick);
+#ifdef PLATFORM_PORT
+    {
+        // Settings → Game → Random seed from the clock (issue #103, byte 46): the menus' random picks (the VS random
+        // course, the CPU characters) differ on each start.
+        extern int port_setting(int id);
+        extern u32 port_clock_seed(void);
+        if (port_setting(46)) random->mValue ^= (u64) port_clock_seed() << 8 ^ 0x12345678;
+    }
+#endif
     random->mMultiplier = RANDOM_STATE64_MULTIPLIER;
     random->mIncrement = RANDOM_STATE64_INCREMENT;
     if (PM_GetBackLight(&startupWork->mFirstBackLightOn, &startupWork->mSecondBackLightOn) == 0) {

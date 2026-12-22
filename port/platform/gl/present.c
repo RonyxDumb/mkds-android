@@ -1430,9 +1430,10 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
                     qw = (int) (tw / 192.0f * (float) qh + 0.5f);
                 }
             } else {
-                float k = (float) W / (tw + bw) < (float) H / 192.0f ? (float) W / (tw + bw) : (float) H / 192.0f;
-                qw = (int) (tw * k + 0.5f), qh = (int) (192.0f * k + 0.5f);
-                pw = (int) (bw * k + 0.5f), ph = qh;
+                // The whole display, without black bars: both screens stretched to its height, its width shared
+                // between them in their proportions.
+                qw = (int) ((float) W * tw / (tw + bw) + 0.5f), qh = H;
+                pw = W - qw, ph = H;
             }
             // The pair in the middle of the display.
             int x0 = layout[0] + (W - qw - gap - pw) / 2;
