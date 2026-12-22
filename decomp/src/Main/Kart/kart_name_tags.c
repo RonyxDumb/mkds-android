@@ -143,6 +143,23 @@ void UpdateKartViewDistancesAndOutOfView(void) {
                     kart->mEffectFlags &= ~KART_EFFECT_OUT_OF_VIEW;
                     modelsEntry->mKartModelHidden = modelsEntry->mCharacterHidden = modelsEntry->mFarFromCamera = FALSE;
                     modelsEntry->mShadowModel->mFlags |= 1;
+#ifdef PLATFORM_PORT
+                    // The full 3D racers (with their steering animation) up to twice as far as on the DS before the
+                    // flat far model: a phone or PC draws them without effort.
+                    {
+                        s32 limitY = gKartDistanceLimitsSquared->y * 4, limitX = gKartDistanceLimitsSquared->x * 4;
+                        if (limitY > gKartDistanceLimitsSquared->z) limitY = gKartDistanceLimitsSquared->z;
+                        if (limitX > limitY) limitX = limitY;
+                        if (distanceSquared <= gKartDistanceLimitsSquared->z && distanceSquared > limitY) {
+                            modelsEntry->mKartModelHidden = modelsEntry->mFarFromCamera = TRUE;
+                            modelsEntry->mShadowModel->mFlags &= ~1;
+                        } else if (distanceSquared <= limitY && distanceSquared > limitX) {
+                            modelsEntry->mFarFromCamera = TRUE;
+                            modelsEntry->mShadowModel->mFlags &= ~1;
+                        }
+                        if (distanceSquared <= gKartDistanceLimitsSquared->z) goto port_distance_done;
+                    }
+#endif
                     if (distanceSquared > gKartDistanceLimitsSquared->z) {
                         kart->mEffectFlags |= KART_EFFECT_OUT_OF_VIEW;
                         modelsEntry->mKartModelHidden = modelsEntry->mCharacterHidden = modelsEntry->mFarFromCamera =
@@ -155,6 +172,9 @@ void UpdateKartViewDistancesAndOutOfView(void) {
                         modelsEntry->mFarFromCamera = TRUE;
                         modelsEntry->mShadowModel->mFlags &= ~1;
                     }
+#ifdef PLATFORM_PORT
+                port_distance_done:;
+#endif
                 }
             }
         }

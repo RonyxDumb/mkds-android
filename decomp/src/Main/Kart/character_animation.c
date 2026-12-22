@@ -178,6 +178,20 @@ void AdvanceKartCharacterAnimation(Kart *kart) {
             }
         }
     }
+#ifdef PLATFORM_PORT
+    // Steering animation: the drivers turn their hands and the steering wheel smoothly, easing towards the pose (the
+    // DS steps it linearly); every racer, players and CPUs. Only a few additions per kart, no cost.
+    {
+        static s32 sShown[8];
+        s32 slot = kart->mIndex & 7, target = animationState->mTurnFrameOffset;
+        sShown[slot] += (target - sShown[slot]) / 3;
+        if (characterAnimation->mCurrentIndex == 0) {
+            characterAnimation->mHead.mFrameIndex = sShown[slot] + animationState->mMiddleFrame;
+            AdvanceModelAnimationBlend(characterAnimation);
+            return;
+        }
+    }
+#endif
     if (characterAnimation->mCurrentIndex != 0) {
         AdvanceModelAnimation(characterAnimation);
         if (animationState->mNextAnimationPending == FALSE) {
