@@ -118,7 +118,9 @@ final class LanguageScreen {
         @Override
         protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
-            float u = Math.min(w / 16f, h / 9f);
+            // RG Rotate fork: laid out for 16:9; a square display was sized by its width alone (the bars in the
+            // top half only): there the unit is a twelfth of the width.
+            float u = Math.min(w / (Handheld.isSquare(w, h) ? 12f : 16f), h / 9f);
 
             // Background: light blue fading down, checker bands at the top and bottom, a faint one in between.
             mPaint.setShader(new LinearGradient(0, 0, 0, h, 0xffeaf6ff, 0xff6fb4ef, Shader.TileMode.CLAMP));

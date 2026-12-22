@@ -40,7 +40,7 @@ enum {
     S_FRAME_RATE,   // 0 60 fps, 1 the display's
     S_RESOLUTION,   // 0 auto, 1..4
     S_TEXTURES,     // 0..2
-    S_MENU_SCREENS, // 0 both side by side, 1 the touch screen, 2 one screen made of both
+    S_MENU_SCREENS, // 0 both side by side, 1 the touch screen, 2 one screen made of both, 3 stacked (RG Rotate fork)
     S_MAP_SIZE,     // 0 hidden, 1..3
     S_MAP_CORNER,   // 0..3
     S_RANKING,
@@ -57,6 +57,7 @@ enum {
     S_CPU_SHY_GUY,
     S_MUSIC_VOLUME,
     S_SOUND_VOLUME,
+    S_RACE_LAYOUT,  // RG Rotate fork: 0 the map over the race, 1 stacked (the map below the race view)
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
 };
@@ -241,15 +242,27 @@ static const PortSettingRow sRows[] = {
      {"The textures as on the DS, filtered, or\nscaled up (HD).", "Les textures comme sur DS, filtrées, ou\nagrandies (HD).",
       "Texturen wie auf dem DS, gefiltert oder\nhochskaliert (HD).", "Le texture come sul DS, filtrate o\ningrandite (HD).",
       "Las texturas como en DS, filtradas o\nampliadas (HD)."}},
-    {ROW_VALUE, S_MENU_SCREENS, 3, 0,
+    // RG Rotate fork: a fourth choice, the two screens one above the other (the default on square displays).
+    {ROW_VALUE, S_MENU_SCREENS, 4, 0,
      {"MENUS", "MENUS", "MENÜS", "MENU", "MENÚS"},
-     {"BOTH SCREENS|TOUCH SCREEN|ONE SCREEN", "DEUX ÉCRANS|ÉCRAN TACTILE|UN ÉCRAN", "BEIDE|TOUCHSCREEN|EIN BILD",
-      "DUE SCHERMI|SCHERMO TOUCH|UNICO", "DOS PANTALLAS|TÁCTIL|UNA"},
-     {"Both DS screens side by side, the touch\nscreen alone, or one screen made of both.",
-      "Les deux écrans côte à côte, l'écran\ntactile seul, ou un écran fait des deux.",
-      "Beide Bildschirme nebeneinander, nur der\nTouchscreen, oder ein Bild aus beiden.",
-      "I due schermi affiancati, solo lo schermo\ntouch, o un unico schermo fatto dei due.",
-      "Las dos pantallas juntas, solo la\ntáctil, o una pantalla hecha de las dos."}},
+     {"BOTH SCREENS|TOUCH SCREEN|ONE SCREEN|STACKED", "DEUX ÉCRANS|ÉCRAN TACTILE|UN ÉCRAN|SUPERPOSÉS",
+      "BEIDE|TOUCHSCREEN|EIN BILD|ÜBEREINANDER", "DUE SCHERMI|SCHERMO TOUCH|UNICO|IMPILATI",
+      "DOS PANTALLAS|TÁCTIL|UNA|APILADAS"},
+     {"Side by side, the touch screen alone, one\nscreen made of both, or one above the other.",
+      "Côte à côte, l'écran tactile seul, un écran\nfait des deux, ou l'un au-dessus de l'autre.",
+      "Nebeneinander, nur der Touchscreen, ein\nBild aus beiden, oder übereinander.",
+      "Affiancati, solo lo schermo touch, uno\nfatto dei due, o uno sopra l'altro.",
+      "Juntas, solo la táctil, una hecha de las\ndos, o una encima de la otra."}},
+    // RG Rotate fork: where the race map goes on one screen.
+    {ROW_VALUE, S_RACE_LAYOUT, 2, 0,
+     {"RACE LAYOUT", "DISPOSITION", "RENNANSICHT", "VISTA GARA", "VISTA CARRERA"},
+     {"MAP OVER RACE|MAP BELOW", "CARTE DESSUS|CARTE DESSOUS", "KARTE DARÜBER|KARTE DARUNTER",
+      "MAPPA SOPRA|MAPPA SOTTO", "MAPA ENCIMA|MAPA DEBAJO"},
+     {"Map below: on square displays, the race\nat the top and the map in the band under it.",
+      "Carte dessous : sur écran carré, la course\nen haut et la carte dans la bande en dessous.",
+      "Karte darunter: bei quadratischem Display\noben das Rennen, darunter die Karte.",
+      "Mappa sotto: su schermi quadrati, la gara\nin alto e la mappa nella fascia sotto.",
+      "Mapa debajo: en pantallas cuadradas, la\ncarrera arriba y el mapa en la franja."}},
     {ROW_VALUE, S_MAP_SIZE, 4, 0,
      {"RACE MAP", "CARTE", "KARTE", "MAPPA IN GARA", "MAPA"},
      {"HIDDEN|S|M|L", "CACHÉE|S|M|L", "AUS|S|M|L", "NASCOSTA|S|M|L", "OCULTO|S|M|L"},

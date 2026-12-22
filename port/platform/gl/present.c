@@ -1179,11 +1179,63 @@ void present_set_hud(int size_percent, int corner, int menu_mode) {
     s_menu_mode = menu_mode;
 }
 
-static void draw_one_race_hud(const int *r, int w, int h) {
+// RG Rotate fork: races on one screen. 0: the race view fills the display, the map over it in a corner (upstream).
+// 1: stacked, for displays narrower than the race view (square ones): the race view at the top, as wide as the
+// display, and the touch screen's picture (the map, the ranking, the time) whole in the band left below it, so
+// nothing covers the race. On a 720 x 720 display: the race 720 x 540, the map 240 x 180 in the 720 x 180 band.
+static volatile int s_race_layout;
+void present_set_race_layout(int layout) { s_race_layout = layout; }
+
+// The race view's rectangle in `layout` (its proportions, centred) and, stacked, the band below it. False: not
+// stacked (the option is off, or the display is not narrow enough to leave a band worth using).
+static bool race_rects(const int *layout, int *race, int *band) {
+    float aspect = 4.0f / 3.0f * s_wide;
+    fit(layout, aspect, race);
+    if (s_race_layout != 1) return false;
+    int rh = (int) ((float) layout[2] / aspect + 0.5f);
+    int bh = layout[3] - rh;
+    if (rh <= 0 || bh < layout[3] / 8) return false; // under an eighth of the display: as an overlay
+    race[0] = layout[0], race[1] = layout[1], race[2] = layout[2], race[3] = rh;
+    band[0] = layout[0], band[1] = layout[1] + rh, band[2] = layout[2], band[3] = bh;
+    return true;
+}
+
+// r: the race view's rectangle (RG Rotate fork: upstream passed the whole display, the same on phones, where the race
+// view fills it; on a square display the panels were sized for 720 rows instead of the view's 540). band: stacked
+// (present_set_race_layout), the band below the race view where the map goes whole; NULL: the map over the race.
+static void draw_one_race_hud(const int *r, const int *band, int w, int h) {
     s_one_touch[2] = s_one_touch[3] = 0; // nothing to touch in races
     if (!s_one_hud) return;
     bool corner_panel = s_one_hud_map || s_one_course; // the map, round, or the whole course's map
     if (corner_panel && s_hud_size == 0) return;
+    if (corner_panel && band) {
+        // Stacked: the touch screen whole (the map with its karts, the ranking and the time), as large as the band
+        // allows in its proportions, centred in it. The map size option scales it down from there (S, M; L = M).
+        int m[4];
+        fit(band, 256.0f / 192.0f, m);
+        float sc = s_hud_size >= 100 ? 1.0f : s_hud_size / 100.0f;
+        float pw = m[2] * sc, ph = m[3] * sc, x = m[0] + (m[2] - pw) / 2, y = m[1] + (m[3] - ph) / 2;
+        glBindFramebuffer(GL_FRAMEBUFFER, s_target);
+        glViewport(0, 0, w, h);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glActiveTexture(GL_TEXTURE0);
+        if (s_one_hud_map) {
+            set_plain(0, 1); // the map's picture is opaque (its backdrop)
+            glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_MAP]);
+            draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+        }
+        set_plain(1, 1);
+        glBindTexture(GL_TEXTURE_2D, s_one_tex[ONE_HUD]);
+        draw_quad_uv(x, y, pw, ph, w, h, 0, 1);
+        glDisable(GL_BLEND);
+        if (s_one_course) return; // nothing to touch on it
+        s_one_touch[0] = x, s_one_touch[1] = y, s_one_touch[2] = pw, s_one_touch[3] = ph;
+        return;
+    }
     float k = r[3] / 192.0f;
     float scale = corner_panel ? 0.62f * s_hud_size / 100.0f : 0.8f, pw = 256 * scale * k, ph = 192 * scale * k;
     int corner = corner_panel ? s_hud_corner : 0;
@@ -1405,6 +1457,25 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
             for (int i = 0; i < 4; i++) s_one_touch[i] = (float) bottom[4 + i];
             return;
         }
+        if (s_one_kind == 1 && !s_alt && s_menu_mode == 3) {
+            // RG Rotate fork. Menus stacked: the top screen above the touch screen, as on a DS (without its gap),
+            // both whole, the same size, as large as the display allows, centred. On a square display this is the
+            // largest the two screens can be shown together: 480 x 360 each on 720 x 720 (side by side: 360 x 270).
+            float bw = s_shown.width_bottom > 0 ? (float) s_shown.width_bottom : 256.0f;
+            float tw = s_shown.width_top > 0 ? (float) s_shown.width_top : 256.0f;
+            float wmax = tw > bw ? tw : bw;
+            float k = (float) layout[2] / wmax < (float) layout[3] / 384.0f ? (float) layout[2] / wmax
+                                                                             : (float) layout[3] / 384.0f;
+            int qw = (int) (tw * k + 0.5f), qh = (int) (192.0f * k + 0.5f), pw = (int) (bw * k + 0.5f), ph = qh;
+            int y0 = layout[1] + (layout[3] - qh - ph) / 2;
+            int sides[8] = {layout[0] + (layout[2] - qw) / 2, y0, qw, qh, layout[0] + (layout[2] - pw) / 2, y0 + qh,
+                            pw, ph};
+            s_stretch = true;
+            present_draw_screens(sides, w, h, t);
+            s_stretch = false;
+            for (int i = 0; i < 4; i++) s_one_touch[i] = (float) sides[4 + i];
+            return;
+        }
         if (s_one_kind == 1 && !s_alt) {
             // Menus: the two screens side by side, whole, as large as the display allows (in their proportions,
             // the same size, touching, centred). With one screen made of both (menu mode 2): as they were, the touch
@@ -1445,9 +1516,13 @@ static void present_draw_one(const int layout[8], int w, int h, float t) {
             s_one_touch[3] = (float) sides[7];
             return;
         }
+        // RG Rotate fork: the race view stacked above a band for the map (square displays), else as upstream.
+        int race[4], band[4];
+        bool stacked = race_rects(layout, race, band);
+        if (stacked) memcpy(only_top, race, sizeof(race));
         if (s_alt && s_shown.snap) draw_alt(only_top, w, h, t);
         else present_draw_screens(only_top, w, h, t);
-        draw_one_race_hud(layout, w, h);
+        draw_one_race_hud(race, stacked ? band : NULL, w, h);
         return;
     }
     if (s_alt && s_shown.snap) {

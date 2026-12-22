@@ -15,6 +15,7 @@ final class GameSettings {
             MENU_BUTTONS = 6, LOOK_BACK = 7, DPAD_A = 8, FRAME_RATE = 9, RESOLUTION = 10, TEXTURES = 11,
             MENU_SCREENS = 12, MAP_SIZE = 13, MAP_CORNER = 14, RANKING = 15, DRAW = 16, FPS = 17, SHY_GUY = 18,
             UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26, MUSIC_VOLUME = 27, SOUND_VOLUME = 28,
+            RACE_LAYOUT = 29, // RG Rotate fork
             VERSION_MAJOR = 30,
             VERSION_MINOR = 31;
 
@@ -64,6 +65,7 @@ final class GameSettings {
         // 0 for 100% ... 4 for silence.
         b[MUSIC_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("music_volume", 0));
         b[SOUND_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("sound_volume", 0));
+        b[RACE_LAYOUT] = (byte) OptionsScreen.raceLayout(c);
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
@@ -98,7 +100,7 @@ final class GameSettings {
         e.putBoolean("high_fps", b[FRAME_RATE] != 0);
         e.putInt("max_scale", Math.min(4, b[RESOLUTION]));
         e.putInt("texture_filter", Math.min(2, b[TEXTURES]));
-        e.putInt("menu_screens", Math.min(2, b[MENU_SCREENS]));
+        e.putInt("menu_screens", Math.min(OptionsScreen.MENUS_STACKED, b[MENU_SCREENS]));
         e.putInt("hud_size", MAP_SIZES[Math.min(3, b[MAP_SIZE])]);
         e.putInt("hud_corner", Math.min(3, b[MAP_CORNER]));
         e.putBoolean("show_ranking", b[RANKING] != 0);
@@ -113,6 +115,7 @@ final class GameSettings {
         e.putBoolean("cpu_shy_guy", b[CPU_SHY_GUY] != 0);
         e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
+        e.putInt("race_layout", Math.min(OptionsScreen.RACE_STACKED, b[RACE_LAYOUT]));
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;
         if (volume != volume(c)) {

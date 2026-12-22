@@ -70,6 +70,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             getWindow().getAttributes().layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        // RG Rotate fork: a square display has no landscape shape, and Android may turn the picture a quarter turn
+        // for the manifest's sensorLandscape (DisplayRotation picks landscape = 90 degrees when width > height is
+        // false): the natural orientation is kept instead, the way the handheld's controls are laid out.
+        if (Handheld.isSquare(this)) {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_NOSENSOR);
+        }
+        Handheld.logInputDevices(this);
         bindIdentityToDevice();
         Native.init(getFilesDir().getAbsolutePath());
         File crash = new File(getFilesDir(), "crash.txt");
@@ -594,6 +601,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         Native.setGraphics(OptionsScreen.maxScale(this), OptionsScreen.highFrameRate(this));
         Native.setTextureFilter(OptionsScreen.textureFilter(this));
         Native.setHud(OptionsScreen.hudSize(this), OptionsScreen.hudCorner(this), OptionsScreen.menuScreens(this));
+        Native.setRaceLayout(OptionsScreen.raceLayout(this));
     }
 
     // The save file as the game last wrote it (the game is paused while the options are open, which writes it).
@@ -907,7 +915,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     // A real gamepad: some phones list built-in devices (sensors, fingerprint readers, a "virtual joystick") with
     // gamepad or joystick sources, so the device must also be external (Android 10+) and have gamepad buttons.
-    private static boolean isGamepad(InputDevice d) {
+    private boolean isGamepad(InputDevice d) {
+        if (Handheld.isBuiltInGamepad(this, d)) return true; // RG Rotate fork: the handheld's own controls
         if (d == null || d.isVirtual()) return false;
         int s = d.getSources();
         boolean source = (s & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
@@ -924,10 +933,13 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     private void updateGamepads(boolean removed) {
-        boolean any = false;
+        boolean any = false, builtIn = false;
         for (int id : InputDevice.getDeviceIds()) {
-            if (isGamepad(InputDevice.getDevice(id))) any = true;
+            InputDevice d = InputDevice.getDevice(id);
+            if (isGamepad(d)) any = true;
+            if (Handheld.isBuiltInGamepad(this, d)) builtIn = true;
         }
+        if (mControls != null) mControls.setBuiltInPad(builtIn);
         if (any == mGamepad) return;
         mGamepad = any;
         if (mControls == null) return;

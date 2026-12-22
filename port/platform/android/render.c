@@ -118,6 +118,10 @@ static void *render_thread(void *arg) {
         if (f) {
             // Internal 3D resolution: enough for the larger on-screen rectangle.
             int rect_h = layout[3] > layout[7] ? layout[3] : layout[7];
+            // RG Rotate fork: the 3D is never taller than a 4:3 picture as wide as the rectangle (a square display
+            // shows a 720 x 540 race view: scale 3, 768 x 576, not 4 for its 720 rows; half the pixels to shade).
+            int rect_w = layout[3] > layout[7] ? layout[2] : layout[6];
+            if (rect_w > 0 && rect_w * 3 / 4 < rect_h) rect_h = rect_w * 3 / 4;
             int scale = (rect_h + 191) / 192;
             if (scale < 1) scale = 1;
             if (scale > 6) scale = 6;

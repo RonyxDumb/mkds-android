@@ -37,6 +37,9 @@ final class Native {
      * right, 1 lower left, 2 upper right, 3 upper left. Menus: 0 both screens side by side, 1 the touch screen alone. */
     static native void setHud(int sizePercent, int corner, int menuScreens);
 
+    /** RG Rotate fork: races on one screen, 0 the map over the race, 1 stacked (the map in the band below). */
+    static native void setRaceLayout(int layout);
+
     /** Frames shown (high 16 bits) and game frames drawn (low 16 bits) in the last second. */
     static native int fps();
 

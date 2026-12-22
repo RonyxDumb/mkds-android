@@ -134,8 +134,27 @@ final class OptionsScreen {
     /** Dual-screen devices: the touch screen on the second display (read at the game's start). */
     static boolean secondDisplay(android.content.Context c) { return prefs(c).getBoolean("second_display", true); }
 
-    /** Menus: 0 both screens side by side, 1 the touch screen alone. */
-    static int menuScreens(android.content.Context c) { return prefs(c).getInt("menu_screens", 0); }
+    /**
+     * Menus: 0 both screens side by side, 1 the touch screen alone, 2 one screen made of both, 3 stacked (the top
+     * screen above the touch screen, as on a DS: the largest layout on a square display, so its default there).
+     */
+    static final int MENUS_STACKED = 3;
+    static int menuScreens(android.content.Context c) {
+        return prefs(c).getInt("menu_screens", Handheld.isSquare(c) ? MENUS_STACKED : 0);
+    }
+
+    /**
+     * RG Rotate fork. Races on one screen: 0 the race view with the map over it in a corner (upstream), 1 stacked: the
+     * race view at the top and the touch screen's map whole in the band below it (displays narrower than 4:3 * 1.15,
+     * square ones; elsewhere as 0). Stacked is the default on a square display.
+     */
+    static final int RACE_OVERLAY = 0, RACE_STACKED = 1;
+    static int raceLayout(android.content.Context c) {
+        return prefs(c).getInt("race_layout", Handheld.isSquare(c) ? RACE_STACKED : RACE_OVERLAY);
+    }
+
+    /** RG Rotate fork: a square handheld's built-in controls count as a gamepad (the touch buttons hide). */
+    static boolean builtInGamepad(android.content.Context c) { return prefs(c).getBoolean("builtin_gamepad", true); }
 
     /** Races: the map's size in percent of the usual one (0 hidden). */
     static int hudSize(android.content.Context c) { return prefs(c).getInt("hud_size", 100); }
@@ -163,6 +182,7 @@ final class OptionsScreen {
     private final ScrollView mScroll;
     private final TextView[] mTabs = new TextView[SECTIONS.length];
     private int mSection;
+    private final boolean mCompact; // one column: tabs above the settings, choices under their labels
 
     OptionsScreen(Activity activity, Host host) {
         mActivity = activity;
@@ -181,64 +201,88 @@ final class OptionsScreen {
         mRoot.addView(backdrop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // RG Rotate fork: on a narrow display (a 720 x 720 handheld is about 360 dp wide) the sidebar becomes a row
+        // of tabs above the settings, and the settings take the whole width (see mCompact below).
+        mCompact = Handheld.compactSettings(activity);
         LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(mCompact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         mRoot.addView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Sidebar: the title, the sections, and Close at the bottom.
         mSidebar = new LinearLayout(activity);
-        mSidebar.setOrientation(LinearLayout.VERTICAL);
-        mSidebar.setPadding(dp(14), dp(18), dp(10), dp(12));
-        TextView title = new TextView(activity);
-        title.setText("Settings");
-        title.setTextColor(INK);
-        title.setTextSize(30);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        title.setPadding(dp(6), 0, 0, dp(10));
-        mSidebar.addView(title);
+        mSidebar.setOrientation(mCompact ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        if (mCompact) mSidebar.setPadding(dp(6), dp(6), dp(6), dp(2));
+        else mSidebar.setPadding(dp(14), dp(18), dp(10), dp(12));
+        if (!mCompact) {
+            TextView title = new TextView(activity);
+            title.setText("Settings");
+            title.setTextColor(INK);
+            title.setTextSize(30);
+            title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            title.setPadding(dp(6), 0, 0, dp(10));
+            mSidebar.addView(title);
+        }
         for (int i = 0; i < SECTIONS.length; i++) {
             final int index = i;
             TextView tab = new TextView(activity);
             tab.setText(SECTIONS[i]);
-            tab.setTextSize(16);
+            tab.setTextSize(mCompact ? 13 : 16);
             tab.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
-            tab.setGravity(Gravity.CENTER_VERTICAL);
-            tab.setPadding(dp(10), 0, dp(12), 0);
-            tab.setCompoundDrawablePadding(dp(12));
-            tab.setCompoundDrawablesRelative(new IconTile(SECTION_ICONS[i], SECTION_TINTS[i]), null, null, null);
+            tab.setSingleLine(true);
+            if (mCompact) {
+                tab.setGravity(Gravity.CENTER);
+                tab.setPadding(dp(2), 0, dp(2), 0);
+            } else {
+                tab.setGravity(Gravity.CENTER_VERTICAL);
+                tab.setPadding(dp(10), 0, dp(12), 0);
+                tab.setCompoundDrawablePadding(dp(12));
+                tab.setCompoundDrawablesRelative(new IconTile(SECTION_ICONS[i], SECTION_TINTS[i]), null, null, null);
+            }
             tab.setFocusable(true);
             tab.setClickable(true);
             tab.setOnClickListener(v -> showSection(index));
             mTabs[i] = tab;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-            lp.bottomMargin = dp(2);
+            LinearLayout.LayoutParams lp = mCompact ? new LinearLayout.LayoutParams(0, dp(36), 1)
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            if (mCompact) lp.rightMargin = dp(2);
+            else lp.bottomMargin = dp(2);
             mSidebar.addView(tab, lp);
         }
-        View spring = new View(activity);
-        mSidebar.addView(spring, new LinearLayout.LayoutParams(1, 0, 1));
         TextView close = pill("Done", true);
         close.setOnClickListener(v -> close());
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
-        closeLp.topMargin = dp(8);
-        mSidebar.addView(close, closeLp);
-        // On short displays the sidebar scrolls rather than squeezing its rows.
-        ScrollView sideScroll = new ScrollView(activity);
-        sideScroll.setFillViewport(true);
-        sideScroll.setVerticalScrollBarEnabled(false);
-        sideScroll.addView(mSidebar, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        row.addView(sideScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.28f));
+        if (mCompact) {
+            close.setTextSize(13);
+            mSidebar.addView(close, new LinearLayout.LayoutParams(0, dp(36), 0.9f));
+            row.addView(mSidebar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            View spring = new View(activity);
+            mSidebar.addView(spring, new LinearLayout.LayoutParams(1, 0, 1));
+            LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(40));
+            closeLp.topMargin = dp(8);
+            mSidebar.addView(close, closeLp);
+            // On short displays the sidebar scrolls rather than squeezing its rows.
+            ScrollView sideScroll = new ScrollView(activity);
+            sideScroll.setFillViewport(true);
+            sideScroll.setVerticalScrollBarEnabled(false);
+            sideScroll.addView(mSidebar, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            row.addView(sideScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.28f));
+        }
 
         // Content.
         mScroll = new ScrollView(activity);
         mScroll.setVerticalScrollBarEnabled(false);
         mScroll.setClipToPadding(false);
-        mScroll.setPadding(dp(16), dp(18), dp(28), dp(24));
+        if (mCompact) mScroll.setPadding(dp(8), dp(6), dp(8), dp(16));
+        else mScroll.setPadding(dp(16), dp(18), dp(28), dp(24));
         mContent = new LinearLayout(activity);
         mContent.setOrientation(LinearLayout.VERTICAL);
         mScroll.addView(mContent);
-        row.addView(mScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.72f));
+        row.addView(mScroll, mCompact ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1)
+                : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.72f));
 
         showSection(mSection);
         // Opening: the sheet fades in and settles from slightly smaller.
@@ -362,13 +406,15 @@ final class OptionsScreen {
         prefs(mActivity).edit().putInt("options_section", index).apply();
         for (int i = 0; i < mTabs.length; i++) styleTab(mTabs[i], i == index);
         mContent.removeAllViews();
-        TextView large = new TextView(mActivity);
-        large.setText(SECTIONS[index]);
-        large.setTextSize(30);
-        large.setTextColor(INK);
-        large.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        large.setPadding(dp(4), 0, 0, dp(6));
-        mContent.addView(large);
+        if (!mCompact) { // compact: the selected tab names the section
+            TextView large = new TextView(mActivity);
+            large.setText(SECTIONS[index]);
+            large.setTextSize(30);
+            large.setTextColor(INK);
+            large.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            large.setPadding(dp(4), 0, 0, dp(6));
+            mContent.addView(large);
+        }
         switch (index) {
             case 0: buildGraphics(); break;
             case 1: buildControls(); break;
@@ -394,8 +440,10 @@ final class OptionsScreen {
                 indexOf(scales, maxScale(mActivity)), i -> putInt("max_scale", scales[i]));
         segmented(g, "Textures", new String[] {"Original", "Smooth", "HD"}, textureFilter(mActivity),
                 i -> putInt("texture_filter", i));
-        segmented(g, "Menus", new String[] {"Both screens", "Touch screen", "One screen"}, menuScreens(mActivity),
+        segmented(g, "Menus", new String[] {"Side by side", "Touch", "One screen", "Stacked"}, menuScreens(mActivity),
                 i -> putInt("menu_screens", i));
+        segmented(g, "Races", new String[] {"Map over race", "Map below"}, raceLayout(mActivity),
+                i -> putInt("race_layout", i));
         segmented(g, "Objects drawn", new String[] {"As on DS", "Farther", "Always"}, drawDistance(mActivity), i -> {
             putInt("draw_distance", i);
             mHost.restartGame();
@@ -448,6 +496,10 @@ final class OptionsScreen {
         segmented(look, "Buttons in menus", new String[] {"None", "L / R", "All"}, menuButtons(mActivity),
                 i -> putInt("menu_buttons", i));
         LinearLayout pad = group("Gamepad");
+        if (Handheld.isSquare(mActivity)) {
+            toggle(pad, "Built-in controls are a gamepad", "Hides the touch buttons on handhelds like the RG Rotate",
+                    builtInGamepad(mActivity), v -> put("builtin_gamepad", v));
+        }
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
         toggle(pad, "X looks back", "In races X turns the camera round (L still uses the item); restarts the game",
                 lookBack(mActivity), v -> {
@@ -703,6 +755,17 @@ final class OptionsScreen {
         LinearLayout row = rowIn(card);
         labels(row, title, null);
         Segmented seg = new Segmented(options, selected, pick);
+        if (mCompact) {
+            // The choices on their own line, the row's whole width (several choices do not fit beside a label).
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setGravity(Gravity.NO_GRAVITY);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+            lp.topMargin = dp(4);
+            row.addView(seg, lp);
+            ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).width = ViewGroup.LayoutParams.MATCH_PARENT;
+            ((LinearLayout.LayoutParams) row.getChildAt(0).getLayoutParams()).weight = 0;
+            return;
+        }
         row.addView(seg, new LinearLayout.LayoutParams(dp(Math.max(160, options.length * 64)), dp(36)));
     }
 
@@ -849,9 +912,14 @@ final class OptionsScreen {
                 boolean on = i == mSelected;
                 mText.setColor(on ? INK : 0xff3c3c43);
                 mText.setTypeface(Typeface.create(Typeface.DEFAULT, on ? Typeface.BOLD : Typeface.NORMAL));
+                // A label wider than its segment (narrow displays, many choices) is drawn smaller to fit.
+                mText.setTextSize(dp(13));
+                float room = seg - dp(6), wide = mText.measureText(mOptions[i]);
+                if (wide > room && wide > 0) mText.setTextSize(Math.max(dp(8), dp(13) * room / wide));
                 float y = h / 2 - (mText.descent() + mText.ascent()) / 2;
                 c.drawText(mOptions[i], (i + 0.5f) * seg, y, mText);
             }
+            mText.setTextSize(dp(13));
         }
     }
 
