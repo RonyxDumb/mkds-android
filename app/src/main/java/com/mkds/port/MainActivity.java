@@ -594,12 +594,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 break;
             }
             case GameSettings.UPDATES:
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW,
-                            android.net.Uri.parse("https://github.com/RonyxDumb/mkds-android/releases")));
-                } catch (Exception e) {
-                    toast("No browser");
-                }
+                // The title menu's "Look for updates" button and the Options row.
+                UpdateCheck.checkNow(this, (mSettings[GameSettings.LANGUAGE] & 0xff) - 1);
                 break;
         }
     }

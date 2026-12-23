@@ -289,7 +289,7 @@ typedef struct MenuPiece {
 #define MENU_BACK {1, 0, 156, 56, 36, 2, 202, 100}
 static const MenuPiece MENU_TITLE[] = {
     {0, 0, 0, 256, 192, 10, 44, 76},
-    {1, 8, 0, 248, 184, 210, 36, 88},
+    {1, 8, 0, 248, 192, 210, 36, 88}, // to the bottom: the rows are lower with "Look for updates"
 };
 // The start: the Nintendo logo (top screen) over the copyright notice (touch screen).
 static const MenuPiece MENU_BOOT[] = {{1, 0, 72, 256, 70, 88, 122, 100}, {0, 0, 70, 256, 52, 88, 52, 100}};

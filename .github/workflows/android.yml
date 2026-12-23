@@ -50,13 +50,16 @@ jobs:
           tag="v$version"
           [ -f "docs/releases/$tag.md" ] || { echo "no notes for $tag"; exit 0; }
           cp app/build/outputs/apk/phone/release/app-phone-release.apk "mkds-android-$version.apk"
+          # What the app's "Look for updates" compares with its own version and build (UpdateCheck.java).
+          build=$(sed -n "s/.*versionCode \([0-9]*\).*/\1/p" app/build.gradle)
+          printf '{"version": "%s", "build": %s, "commit": "%s"}\n' "$version" "$build" "${GITHUB_SHA:0:7}" > version.json
           if gh release view "$tag" > /dev/null 2>&1; then
             # Already released: the APK and the notes are brought up to date (a build of the same version).
-            gh release upload "$tag" "mkds-android-$version.apk" --clobber
+            gh release upload "$tag" "mkds-android-$version.apk" version.json --clobber
             gh release edit "$tag" --notes-file "docs/releases/$tag.md"
             exit 0
           fi
-          gh release create "$tag" "mkds-android-$version.apk" --target "$GITHUB_SHA" \
+          gh release create "$tag" "mkds-android-$version.apk" version.json --target "$GITHUB_SHA" \
             --title "Mario Kart DS Android $tag" --notes-file "docs/releases/$tag.md" --latest
         env:
           GH_TOKEN: ${{ github.token }}
