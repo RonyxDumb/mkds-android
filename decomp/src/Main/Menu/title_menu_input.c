@@ -42,6 +42,11 @@ void UpdateTitleMenuInput(SceneNumbers *sceneNumbers) {
 
     if (sceneNumbers != NULL) {
         slotIndex = GetTitleInputSlot();
+#ifdef PLATFORM_PORT
+        if (TitleGetNewBits(slotIndex, PAD_KEY_A) != 0 && gTitleScene->mSelectedIndex == PORT_TITLE_ENTRY_UPDATES) {
+            PortTitleUpdatesPress();
+        } else
+#endif
         if (TitleGetNewBits(slotIndex, PAD_KEY_A) != 0) {
             SetTitleState(TITLE_STATE_SELECT_PRESS, 8);
             StartTitleSelectedSound();
@@ -78,6 +83,12 @@ void UpdateTitleMenuInput(SceneNumbers *sceneNumbers) {
                 case TITLE_ENTRY_OPTION:
                 case TITLE_ENTRY_RECORD:
                     gTitleScene->mSelectedIndex = TITLE_ENTRY_WIFI_MENU;
+#ifdef PLATFORM_PORT
+                    if (gPortTitleUpdates) gTitleScene->mSelectedIndex = PORT_TITLE_ENTRY_UPDATES;
+                    break;
+                case PORT_TITLE_ENTRY_UPDATES:
+                    gTitleScene->mSelectedIndex = TITLE_ENTRY_WIFI_MENU;
+#endif
                     break;
             }
             StartSoundOncePerFrame(0);
@@ -91,6 +102,13 @@ void UpdateTitleMenuInput(SceneNumbers *sceneNumbers) {
                     gTitleScene->mSelectedIndex = TITLE_ENTRY_WIFI_MENU;
                     break;
                 case TITLE_ENTRY_WIFI_MENU:
+#ifdef PLATFORM_PORT
+                    if (gPortTitleUpdates) {
+                        gTitleScene->mSelectedIndex = PORT_TITLE_ENTRY_UPDATES;
+                        break;
+                    }
+                case PORT_TITLE_ENTRY_UPDATES:
+#endif
                     if (gTitleScene->mPreferRecordEntry != FALSE) {
                         gTitleScene->mSelectedIndex = TITLE_ENTRY_RECORD;
                     } else {
@@ -109,6 +127,12 @@ void UpdateTitleMenuInput(SceneNumbers *sceneNumbers) {
             u32 pointY = TitleGetSlotPairY(slotIndex);
             previousIndex = gTitleScene->mSelectedIndex;
             rectIndex = FindRectContainingPoint(pointX, pointY, gTitleScene->mTitleSBnbl);
+#ifdef PLATFORM_PORT
+            if (rectIndex == PORT_TITLE_ENTRY_UPDATES) {
+                gTitleScene->mSelectedIndex = rectIndex;
+                PortTitleUpdatesPress();
+            } else
+#endif
             if (rectIndex != -1) {
                 if (previousIndex == rectIndex) {
                     gTitleScene->mStartedOnSelected = TRUE;

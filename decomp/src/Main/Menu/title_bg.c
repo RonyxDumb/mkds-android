@@ -1,3 +1,4 @@
+#include "Main/Menu/title_table_draw.h"
 #include "Main/Menu/title_bg.h"
 #include "registers.h"
 #include "Main/System/heap_call.h"
@@ -168,6 +169,9 @@ void CreateTitleScene(void) {
     TitleSetMainBg3RecordParams(displaySettings, 3, 0, 0, 1, 15, 4);
     TitleSetSubBg3RecordParams(displaySettings, 3, 0, 0, 0, 1, 6);
     InitDisplayFromSettings(displaySettings);
+#ifdef PLATFORM_PORT
+    PortTitleUpdatesInit(TitleGetCurrentHeap());
+#endif
     InitLayoutTable(TitleGetCurrentHeap(), gTitleScene->mTitleSBncl, gTitleScene->mTitleSBnll,
                     &gTitleScene->mTitleTable);
     SetCellOamModeXlu(0, 1, gTitleScene->mTitleSNceNcer, gTitleScene->mTitleSBncl);
@@ -179,6 +183,9 @@ void CreateTitleScene(void) {
     objSizeLeft -=
         InitLabelCanvas(TitleGetCurrentHeap(), 0, gTitleScene->mTitleSBnll, 0x55, 0xd, 0xd, gTitleScene->mTitleSNceNcer,
                         gTitleScene->mTitleSBncl, gTitleScene->mTitleTable, objSizeLeft);
+#ifdef PLATFORM_PORT
+    objSizeLeft -=
+#endif
     InitLabelCanvas(TitleGetCurrentHeap(), 1, gTitleScene->mTitleSBnll, 0x55, 0xd, 0xe, gTitleScene->mTitleSNceNcer,
                     gTitleScene->mTitleSBncl, gTitleScene->mTitleTable, objSizeLeft);
     PrintLabelLayoutTextNoFixedAdvance(1, 0, gTitleScene->mTitleSBnll,
@@ -199,6 +206,9 @@ void CreateTitleScene(void) {
     GXS_LoadBG3Scr(gTitleScene->mTitleSBgNscr->mData, 0, 0x800);
     GXS_LoadOBJPltt(gTitleScene->mTitleSONclr->mData, 0, gTitleScene->mTitleSONclr->mDataSize);
     GXS_LoadOBJ(gTitleScene->mTitleSNceNcgr->mData, 0, gTitleScene->mTitleSNceNcgr->mDataSize);
+#ifdef PLATFORM_PORT
+    PortTitleUpdatesLoad(TitleGetCurrentHeap(), objSizeLeft);
+#endif
     TitleGX_SetOBJVRamModeChar(0x10);
     TitleGXS_SetOBJVRamModeChar(0x10);
     TitleWriteMainBlendAlpha(4, 8, 0, 0x10);

@@ -389,10 +389,10 @@ static const PortSettingRow sRows[] = {
       "Mario Kart DS para Android, un port del\njuego descompilado."}},
     {ROW_ACTION, A_UPDATES, 1, 0,
      {"UPDATES", "MISES À JOUR", "UPDATES", "AGGIORNAMENTI", "ACTUALIZAR"},
-     {"GITHUB", "GITHUB", "GITHUB", "GITHUB", "GITHUB"},
-     {"The releases page: new versions and their\nchanges.", "La page des versions et leurs\nnouveautés.",
-      "Die Release-Seite: neue Versionen.", "La pagina delle release: nuove versioni\ne novità.",
-      "La página de versiones y sus novedades."}},
+     {"CHECK", "VÉRIFIER", "SUCHEN", "CERCA", "BUSCAR"},
+     {"Looks for a new version or build and\ndownloads it.", "Cherche une nouvelle version ou build\net la télécharge.",
+      "Sucht eine neue Version oder Build\nund lädt sie herunter.", "Cerca una nuova versione o build\ne la scarica.",
+      "Busca una nueva versión o build\ny la descarga."}},
 };
 
 #define ROW_COUNT ((s32) (sizeof(sRows) / sizeof(sRows[0])))

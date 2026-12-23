@@ -496,6 +496,7 @@ enum {
 
 // x offset of the title cells while they are off screen, and the TitleScene.mNextState that names no state.
 #define TITLE_OFFSCREEN_X 0xf8
+#define PORT_TITLE_ENTRY_UPDATES 5 // the port's "Look for updates" button (Main/Menu/title_table_draw.c)
 #define TITLE_NEXT_STATE_NONE 8
 
 // TitleScene.mState, in the order of gTitleStateHandlers.

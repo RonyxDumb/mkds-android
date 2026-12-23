@@ -91,6 +91,13 @@ void UpdateWater(Water *water) {
         if (gRaceSetup->mCourseId != COURSE_ID_BEACH) {
             volume = 0x7f000;
         } else {
+#ifdef PLATFORM_PORT
+            // a CTGP course raced as this one (port_ctgp.h) may not have the object whose distance
+            // sets the volume (kind 10; file 5D: a crash).
+            MapObjectList *sources = FindMapObjectKindUpdateList(10);
+            if (sources == NULL || sources->mMapObjects == NULL || sources->mMapObjects[0] == NULL) volume = 0x7f000;
+            else
+#endif
             volume = GetDistanceSoundInverseVolume();
         }
         if (volume >= 0) {

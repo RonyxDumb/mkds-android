@@ -2,6 +2,16 @@ plugins {
     id 'com.android.application'
 }
 
+static String gitCommit() {
+    try {
+        def p = ['git', 'rev-parse', '--short=7', 'HEAD'].execute()
+        p.waitFor()
+        return p.exitValue() == 0 ? p.text.trim() : ''
+    } catch (Exception e) {
+        return ''
+    }
+}
+
 android {
     namespace 'com.mkds.port'
     compileSdk 35
@@ -11,8 +21,10 @@ android {
         applicationId 'com.mkds.port'
         minSdk 26
         targetSdk 35
-        versionCode 93
+        versionCode 94
         versionName '0.54'
+        // The commit built: "Look for updates" names it (UpdateCheck).
+        buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit()}\""
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=none'
