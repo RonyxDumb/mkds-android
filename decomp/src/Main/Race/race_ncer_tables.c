@@ -634,6 +634,7 @@ s32 LookupRaceSNcerIndex(s32 kartIndex, s32 shownItem) {
     return kartIndex;
 }
 
+#include "Main/Race/port_beta_hud.h"
 void RenderKartEntryNames(void) {
     void *font;
     void *charBuffer;
@@ -661,6 +662,24 @@ void RenderKartEntryNames(void) {
         textX = (kartIndex % 4) << 6;
         textY = (((u32) kartIndex >> 2) << 4) + 8;
         CopyKartEntryName(kartIndex, kartName, flag);
+#ifdef PLATFORM_PORT
+        if (PortBetaLook()) {
+            // BETA LOOK: every racer's character name, in capitals, in the Mario font.
+            static const char *const sBetaNames[13] = {"MARIO", "DONKEY", "TOAD",    "BOWSER", "PEACH",
+                                                       "WARIO", "YOSHI",  "LUIGI",   "DRY BONES", "DAISY",
+                                                       "WALUIGI", "R.O.B.", "SHY GUY"};
+            u32 character = gRaceSetup->mCurrentEntries[kartIndex].mCharacterIndex;
+            const char *from = sBetaNames[character < 13 ? character : 0];
+            s32 n = 0;
+            while (from[n] && n < 21) {
+                kartName[n] = (u8) from[n];
+                n++;
+            }
+            kartName[n] = 0;
+            textCanvas.mFont = GetFontByIndex(2);
+            textCanvas.mCharSpacing = n > 7 ? -1 : 0;
+        }
+#endif
         if (kartIndex == GetFollowedKartOrEntryIndex()) {
             if (gRaceSetup->mUseTeams != 0) {
                 if (gRaceSetup->mCurrentEntries[kartIndex].mPlayer.mTeamIndex == 0) {

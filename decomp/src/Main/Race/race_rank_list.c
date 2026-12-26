@@ -59,6 +59,12 @@
 
 RaceLapNumber *gRaceLapNumber;
 RaceRankList *gRaceRankList;
+#ifdef PLATFORM_PORT
+#include "Main/Race/port_beta_hud.h"
+#define PORT_BETA_PLAYER_MARKER (PortBetaLook() ? 1 : 0)
+#else
+#define PORT_BETA_PLAYER_MARKER 0
+#endif
 
 void StopRaceRankListItemInUse(int kartIndex) {
     gRaceRankList->mItemsInUse[kartIndex].mInUseFrames = 0;
@@ -294,7 +300,7 @@ void DrawRaceRankListRankCells(RaceHudOamBuffer *oamBuffer) {
         if (markerIndex != 0) {
             markerIndex = 3;
         } else if (kartIndex == GetFollowedKartOrEntryIndex()) {
-            markerIndex = 0;
+            markerIndex = PORT_BETA_PLAYER_MARKER; // BETA LOOK: a blue bar like the others
         } else if (gRaceSetup->mUseTeams != 0 && gRaceSetup->mCurrentEntries[kartIndex].mPlayer.mTeamIndex == 1) {
             markerIndex = 2;
         } else {
@@ -376,7 +382,7 @@ void DrawRaceRankListKartIconsRows(RaceHudOamBuffer *oamBuffer) {
         if (markerIndex != 0) {
             markerIndex = 3;
         } else if ((u16) kartIndex == GetFollowedKartOrEntryIndex()) {
-            markerIndex = 0;
+            markerIndex = PORT_BETA_PLAYER_MARKER; // BETA LOOK: a blue bar like the others
         } else if (gRaceSetup->mUseTeams != 0 && GetCurrentEntry(kartIndex)->mPlayer.mTeamIndex == 1) {
             markerIndex = 2;
         } else {
@@ -815,6 +821,11 @@ void DrawRaceLapAndTimeDifference(RaceHudOamBuffer *oamBuffer) {
     if (gRaceSetup->mMode == MODE_BATTLE) {
         return;
     }
+#ifdef PLATFORM_PORT
+    if (PortBetaLook()) {
+        goto port_beta_no_lap; // BETA LOOK: the lap is on the touch screen
+    }
+#endif
     cell = GetRaceMNcerEntry(0x20);
     lapLabelDrawPosition[0] = TO_FIXED12(lapPosition[0]);
     lapLabelDrawPosition[1] = TO_FIXED12(lapPosition[1]);
@@ -846,6 +857,9 @@ void DrawRaceLapAndTimeDifference(RaceHudOamBuffer *oamBuffer) {
                                       lastLapIndexFourDrawPosition, 0, 1);
             break;
     }
+#ifdef PLATFORM_PORT
+port_beta_no_lap:
+#endif
     if (GetUseTimeDifference() == 0) {
         return;
     }
