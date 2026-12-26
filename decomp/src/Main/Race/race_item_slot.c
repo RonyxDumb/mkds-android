@@ -262,6 +262,12 @@ void UpdateRaceItemSlot(void) {
     gRaceItemSlot->mUpperItem = upperItem;
 }
 
+#ifdef PLATFORM_PORT
+#include "Main/Race/port_beta_hud.h"
+#define PORT_ITEM_SLOT_X (PortBetaLook() ? 0x80 : 0x18) // BETA LOOK: the item box at the top in the middle
+#else
+#define PORT_ITEM_SLOT_X 0x18
+#endif
 void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
     s32 firstPos[2];
     s32 secondPos[2];
@@ -294,12 +300,12 @@ void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
         return;
     }
     cell = GetRaceMNcerEntry(RACE_M_CELL_SLOT_FRAME);
-    firstPos[0] = TO_FIXED12(0x18);
+    firstPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
     firstPos[1] = TO_FIXED12(0x18);
     oamBuffer->mOamCount += NNS_G2dMakeCellToOams(
         &oamBuffer->mOams[oamBuffer->mOamCount], RACE_HUD_OAM_COUNT - oamBuffer->mOamCount, cell, NULL, firstPos, 0, 1);
     oamIndex = oamBuffer->mOamCount;
-    secondPos[0] = TO_FIXED12(0x18);
+    secondPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
     secondPos[1] = TO_FIXED12(0x18);
     oam = &oamBuffer->mOams[oamIndex];
     oamBuffer->mOamCount += NNS_G2dMakeCellToOams(oam, RACE_HUD_OAM_COUNT - oamIndex, teamCell, NULL, secondPos, 0, 1);
@@ -308,7 +314,7 @@ void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
         ((u32 *) oam)[1] = (((u32 *) oam)[1] & ~RACE_HUD_OAM_PRIORITY_MASK) | RACE_HUD_OAM_PRIORITY_1;
     }
     oamIndex = oamBuffer->mOamCount;
-    thirdPos[0] = TO_FIXED12(0x18);
+    thirdPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
     thirdPos[1] = TO_FIXED12(0x18);
     oam = &oamBuffer->mOams[oamIndex];
     oamBuffer->mOamCount += NNS_G2dMakeCellToOams(oam, RACE_HUD_OAM_COUNT - oamIndex, teamCell, NULL, thirdPos, 0, 1);
@@ -317,13 +323,13 @@ void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
     }
     if (gRaceItemSlot->mScale.mScaleFrames == 0) {
         cell = GetRaceMNcerEntry(LookupRaceMNcerIndex(upperItem));
-        upperItemPos[0] = TO_FIXED12(0x18);
+        upperItemPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
         upperItemPos[1] = TO_FIXED12(scrollY - 8);
         oamBuffer->mOamCount +=
             NNS_G2dMakeCellToOams(&oamBuffer->mOams[oamBuffer->mOamCount], RACE_HUD_OAM_COUNT - oamBuffer->mOamCount,
                                   cell, NULL, upperItemPos, 0, 1);
         cell = GetRaceMNcerEntry(LookupRaceMNcerIndex(gRaceItemSlot->mLowerItem));
-        lowerItemPos[0] = TO_FIXED12(0x18);
+        lowerItemPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
         lowerItemPos[1] = TO_FIXED12(scrollY + 0x18);
         oamBuffer->mOamCount +=
             NNS_G2dMakeCellToOams(&oamBuffer->mOams[oamBuffer->mOamCount], RACE_HUD_OAM_COUNT - oamBuffer->mOamCount,
@@ -336,7 +342,7 @@ void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
         matrix.mElements[3] = FX_Div(TO_FIXED12(1), gRaceItemSlot->mScale.mScaleY);
         cell = GetRaceMNcerEntry(LookupRaceMNcerIndex(upperItem));
         oamIndex = oamBuffer->mOamCount;
-        scaledUpperItemPos[0] = TO_FIXED12(0x18);
+        scaledUpperItemPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
         scaledUpperItemPos[1] = TO_FIXED12(scrollY - 8);
         oam = &oamBuffer->mOams[oamIndex];
         oamBuffer->mOamCount += NNS_G2dMakeCellToOams(oam, RACE_HUD_OAM_COUNT - oamIndex, cell, &matrix,
@@ -346,7 +352,7 @@ void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
         }
         cell = GetRaceMNcerEntry(LookupRaceMNcerIndex(gRaceItemSlot->mLowerItem));
         oamIndex = oamBuffer->mOamCount;
-        scaledLowerItemPos[0] = TO_FIXED12(0x18);
+        scaledLowerItemPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
         scaledLowerItemPos[1] = TO_FIXED12(scrollY + 0x18);
         oam = &oamBuffer->mOams[oamIndex];
         oamBuffer->mOamCount += NNS_G2dMakeCellToOams(oam, RACE_HUD_OAM_COUNT - oamIndex, cell, &matrix,
@@ -361,7 +367,7 @@ void DrawRaceItemSlot(RaceHudOamBuffer *oamBuffer) {
         matrixOams[3].mAttrs[3] = matrix.mElements[3] >> 4;
     }
     cell = GetRaceMNcerEntry(RACE_M_CELL_ITEM_EMPTY);
-    lastPos[0] = TO_FIXED12(0x18);
+    lastPos[0] = TO_FIXED12(PORT_ITEM_SLOT_X);
     lastPos[1] = TO_FIXED12(0x18);
     oamBuffer->mOamCount += NNS_G2dMakeCellToOams(&oamBuffer->mOams[oamBuffer->mOamCount],
                                                   RACE_HUD_OAM_COUNT - oamBuffer->mOamCount, cell, NULL, lastPos, 0, 1);
@@ -655,3 +661,85 @@ void DrawRaceMissionRunCount(RaceHudOamBuffer *oamBuffer) {
                                   cell, NULL, oneDigitLimitPos, 0, 1);
     }
 }
+
+#ifdef PLATFORM_PORT
+// ---------------------------------------------------------------- the port's BETA LOOK: the speedometer arc
+#include "Main/Kart/karts.h"
+#include "Main/Race/race_ncer_entry_getters.h"
+#include "Main/Race/race_ncer_tables.h"
+
+// Free tiles of race_m_o.NCGR (2D mapping): one bar segment each, 5 pixels wide with a black edge (index 15, black in
+// the palette rows 2 and 9) and a gap under it. Green and yellow and the unlit grey use row 9, orange and red row 2.
+enum { BETA_TILE_GREEN = 339, BETA_TILE_YELLOW = 364, BETA_TILE_ORANGE = 365, BETA_TILE_RED = 366, BETA_TILE_OFF = 371 };
+#define BETA_BARS 10
+
+void PortBetaWriteSpeedTiles(void *chars) {
+    static const u8 tiles[5][2] = {{0, 9}, {0, 13}, {0, 4}, {0, 2}, {0, 11}}; // the fill color index
+    static const s32 numbers[5] = {BETA_TILE_GREEN, BETA_TILE_YELLOW, BETA_TILE_ORANGE, BETA_TILE_RED, BETA_TILE_OFF};
+    s32 k, x, y;
+    for (k = 0; k < 5; k++) {
+        u8 *t = (u8 *) chars + numbers[k] * 32;
+        u8 fill = tiles[k][1];
+        for (y = 0; y < 8; y++) {
+            for (x = 0; x < 8; x += 2) {
+                u8 px[2];
+                s32 i;
+                for (i = 0; i < 2; i++) {
+                    s32 c = x + i;
+                    px[i] = 0;
+                    if (y == 7 || c > 5) continue;                              // the gap
+                    px[i] = (y == 0 || y == 6 || c == 0 || c == 5) ? 15 : fill; // the edge, the fill
+                }
+                t[y * 4 + x / 2] = (u8) (px[0] | (px[1] << 4));
+            }
+        }
+    }
+}
+
+// The player's speed as a rising arc of segment bars in the top screen's lower right corner: green, yellow, orange,
+// then red, the last one taller; lit up to the share of the kart's speed limit it drives at.
+void PortBetaDrawSpeed(RaceHudOamBuffer *oamBuffer) {
+    static const s32 heights[BETA_BARS] = {1, 1, 1, 2, 2, 2, 3, 3, 4, 5};
+    static const s32 rise[BETA_BARS] = {0, 2, 4, 6, 9, 12, 15, 19, 23, 27};
+    static NNSG2dCellDataWithBR cell;
+    static NNSG2dCellOAMAttrData attrs[24];
+    Kart *kart;
+    s32 speed, limit, lit, bar, seg, n = 0;
+
+    if (gRaceSetup->mRaceKind == RACE_KIND_START_BATTLE || gRaceSetup->mRaceKind == RACE_KIND_DEMO) return;
+    kart = GetKart(GetFollowedKartOrEntryIndex());
+    if (kart == NULL) return;
+    speed = kart->mForwardSpeed < 0 ? -kart->mForwardSpeed : kart->mForwardSpeed;
+    limit = kart->mSpeedLimit > 0x1000 ? kart->mSpeedLimit : 0x1000;
+    lit = (s32) ((s64) speed * BETA_BARS / limit);
+    if (lit > BETA_BARS) lit = BETA_BARS;
+    for (bar = 0; bar < BETA_BARS; bar++) {
+        s32 tile = bar >= lit ? BETA_TILE_OFF
+                   : bar < 4  ? BETA_TILE_GREEN
+                   : bar < 6  ? BETA_TILE_YELLOW
+                   : bar < 8  ? BETA_TILE_ORANGE
+                              : BETA_TILE_RED;
+        s32 row = (tile == BETA_TILE_ORANGE || tile == BETA_TILE_RED) ? 2 : 9;
+        for (seg = 0; seg < heights[bar] && n < 24; seg++) {
+            s32 x = 182 + bar * 7;
+            s32 y = 182 - rise[bar] - seg * 8;
+            attrs[n].mAttr0 = (u16) (y & 0xff);              // 8x8, square
+            attrs[n].mAttr1 = (u16) (x & 0x1ff);
+            attrs[n].mAttr2 = (u16) (tile | (row << 12));
+            n++;
+        }
+    }
+    cell.mNumOAMAttrs = (u16) n;
+    cell.mCellAttr = 0;
+    cell.mPOamAttrArray = attrs;
+    cell.mMinX = 0;
+    cell.mMinY = 0;
+    cell.mMaxX = 256;
+    cell.mMaxY = 192;
+    {
+        s32 pos[2] = {0, 0};
+        oamBuffer->mOamCount += NNS_G2dMakeCellToOams(&oamBuffer->mOams[oamBuffer->mOamCount],
+                                                      RACE_HUD_OAM_COUNT - oamBuffer->mOamCount, &cell, NULL, pos, 0, 1);
+    }
+}
+#endif

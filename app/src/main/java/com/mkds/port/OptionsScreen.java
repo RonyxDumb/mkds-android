@@ -525,6 +525,7 @@ final class OptionsScreen {
         segmented(hud, "FPS counter position", new String[] {"Top right", "Top left", "Bottom right", "Bottom left"},
                 prefs(mActivity).getInt("fps_corner", 0), i -> putInt("fps_corner", i));
         toggleBit(hud, "Speedometer", "Your speed while driving", 45, 2);
+        toggleBit(hud, "Beta look", "The race HUD of the game's early version (from the next race)", 45, 4);
         LinearLayout pad = group("Gamepad");
         action(pad, "Map gamepad buttons", "Choose which gamepad button is each DS button", mHost::remapGamepad);
         toggle(pad, "X looks back", "In races X turns the camera round (L still uses the item); restarts the game",

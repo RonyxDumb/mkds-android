@@ -1,4 +1,5 @@
 #include "Main/Race/race_time_digits.h"
+#include "Main/Race/port_beta_hud.h"
 #include "Main/Graphics/stem_sets.h"
 
 #include "Main/Race/race_setup_block.h"
@@ -223,6 +224,12 @@ void DrawRaceTimeDigits(RaceHudOamBuffer *oamBuffer) {
             }
         }
     }
+#ifdef PLATFORM_PORT
+    if (PortBetaLook()) {
+        PortBetaDrawTimeLap(oamBuffer, cellOffset);
+        return;
+    }
+#endif
     if (hasLapTime != 0) {
         NNSG2dCellDataWithBR *cell = GetRaceSNcerEntry(cellOffset + 0x27);
         lapTimeFirstCellPos[0] = TO_FIXED12(cellXs[0]);
@@ -303,3 +310,116 @@ void DrawRaceTimeDigits(RaceHudOamBuffer *oamBuffer) {
             &oamBuffer->mOams[oamBuffer->mOamCount], 0x80 - oamBuffer->mOamCount, cell, NULL, millisecondOnesPos, 0, 1);
     }
 }
+
+// ---------------------------------------------------------------- the port's BETA LOOK
+#ifdef PLATFORM_PORT
+#include "Main/Race/port_beta_hud.h"
+#include "Main/Race/race_time_digits.h"
+#include "Main/Race/race_rank_list.h"
+#include "Main/Race/race_setup_block.h"
+#include "Main/Race/race_hud_keyboard_map_object_work.h"
+#include "Main/Race/race_ncer_entry_getters.h"
+#include "Main/Race/race_goal_m.h"
+#include "sprite_animation_control.h"
+
+// 8x16: rows 3..15, like the digits.
+static const char *const sSlash[16] = {
+    "........", "........", "........", ".....111", "....1771", "....1771", "...1771.", "...1771.",
+    "..1771..", "..1771..", ".1771...", ".1771...", "1771....", "1771....", "1111....", "........",
+};
+static const char *const sApos[8] = {"........", "........", "........", "..1111..",
+                                     "..1771..", "..1771..", "..1771..", "..1111.."};
+static const char *const sQuote[8] = {"........", "........", "........", "111.111.",
+                                      "171.171.", "171.171.", "171.171.", "111.111."};
+
+static void WriteTile(u8 *chars, s32 tile, const char *const *rows) {
+    s32 x, y;
+    u8 *t = chars + tile * 32;
+    for (y = 0; y < 8; y++) {
+        for (x = 0; x < 8; x += 2) {
+            u8 lo = rows[y][x] == '.' ? 0 : (u8) (rows[y][x] - '0');
+            u8 hi = rows[y][x + 1] == '.' ? 0 : (u8) (rows[y][x + 1] - '0');
+            t[y * 4 + x / 2] = (u8) (lo | (hi << 4));
+        }
+    }
+}
+
+void PortBetaWriteGlyphs(void *chars) {
+    WriteTile(chars, PORT_BETA_TILE_SLASH, sSlash);
+    WriteTile(chars, PORT_BETA_TILE_SLASH + 32, sSlash + 8);
+    WriteTile(chars, PORT_BETA_TILE_APOS, sApos);
+    WriteTile(chars, PORT_BETA_TILE_QUOTE, sQuote);
+}
+
+static void Put(RaceHudOamBuffer *oamBuffer, NNSG2dCellDataWithBR *cell, s32 x, s32 y) {
+    s32 pos[2];
+    pos[0] = x << 12;
+    pos[1] = y << 12;
+    oamBuffer->mOamCount +=
+        NNS_G2dMakeCellToOams(&oamBuffer->mOams[oamBuffer->mOamCount], 0x80 - oamBuffer->mOamCount, cell, NULL, pos, 0, 1);
+}
+
+// A glyph of the free tiles, in the palette of the cell 'like' (a digit): 8x8 at its top, or 8x16 like the digits.
+static void PutGlyph(RaceHudOamBuffer *oamBuffer, s32 like, s32 tile, BOOL tall, s32 x, s32 y) {
+    static NNSG2dCellDataWithBR cell;
+    static NNSG2dCellOAMAttrData attr;
+    NNSG2dCellDataWithBR *from = GetRaceSNcerEntry(like);
+    cell = *from;
+    attr = from->mPOamAttrArray[0];
+    attr.mAttr0 = (u16) ((attr.mAttr0 & 0x3f00) | (tall ? 0x8000 : 0) | (0xf8 & 0xff)); // y -8
+    attr.mAttr1 = (u16) ((attr.mAttr1 & 0x3e00) | 0); // x 0, 8x8 or 8x16
+    attr.mAttr2 = (u16) ((attr.mAttr2 & 0xfc00) | tile);
+    cell.mNumOAMAttrs = 1;
+    cell.mPOamAttrArray = &attr;
+    Put(oamBuffer, &cell, x, y);
+}
+
+static BOOL LapShown(void) {
+    if (gRaceSetup->mRaceKind == RACE_KIND_START_BATTLE || gRaceSetup->mRaceKind == RACE_KIND_DEMO) return FALSE;
+    if (gRaceSetup->mMode == MODE_BATTLE) return FALSE;
+    if (gRaceSetup->mMode == MODE_MISSION_RUN) {
+        switch (gRaceSetup->mMissionKind) {
+            case MISSION_KIND_LAPS:
+            case MISSION_KIND_LAPS_MINI_TURBO_COUNT:
+            case MISSION_KIND_LAPS_FIRST_PLACE:
+            case MISSION_KIND_LAPS_NO_LAP_PROGRESS:
+                return gRaceLapNumber->mLastLapIndex >= 2;
+            default:
+                return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+// TIME over the time as m'ss"mmm, and LAP over the lap as n/N, in the touch screen's upper right corner.
+void PortBetaDrawTimeLap(RaceHudOamBuffer *oamBuffer, s32 cellOffset) {
+    const s32 *d = gRaceTimeDigits->mTime.mDigits;
+    s32 digit = cellOffset + 0x28;
+    s32 x = 124;
+    s32 i;
+
+    Put(oamBuffer, GetRaceSNcerEntry(0x26), 160, 10);
+    if (d[0] != 0) {
+        Put(oamBuffer, GetRaceSNcerEntry(digit + d[0]), x + 4, 28);
+        x += 8;
+    }
+    Put(oamBuffer, GetRaceSNcerEntry(digit + d[1]), x + 4, 28);
+    PutGlyph(oamBuffer, digit, PORT_BETA_TILE_APOS, FALSE, x + 6, 28);
+    x += 13;
+    Put(oamBuffer, GetRaceSNcerEntry(digit + d[2]), x + 4, 28);
+    Put(oamBuffer, GetRaceSNcerEntry(digit + d[3]), x + 12, 28);
+    PutGlyph(oamBuffer, digit, PORT_BETA_TILE_QUOTE, FALSE, x + 16, 28);
+    x += 24;
+    for (i = 4; i < 7; i++) {
+        Put(oamBuffer, GetRaceSNcerEntry(digit + d[i]), x + 4, 28);
+        x += 8;
+    }
+    if (!LapShown()) return;
+    Put(oamBuffer, GetRaceSNcerEntry(0x33), 228, 10);
+    if (gRaceLapNumber->mBlinkShown != 0) {
+        Put(oamBuffer, GetRaceSNcerEntry(0x34 + gRaceLapNumber->mLapIndex + 1), 204, 28);
+    }
+    PutGlyph(oamBuffer, 0x34, PORT_BETA_TILE_SLASH, TRUE, 208, 28);
+    Put(oamBuffer, GetRaceSNcerEntry(0x34 + gRaceLapNumber->mLastLapIndex + 1), 220, 28);
+}
+#endif

@@ -22,6 +22,10 @@
 #include "Main/Race/race_item_slot_sound.h"
 #include "Main/Race/race_time_digits.h"
 #include "Main/Race/race_rank_list.h"
+#include "Main/Race/port_beta_hud.h"
+#ifdef PLATFORM_PORT
+static BOOL sPortBetaAutoSwitch;
+#endif
 #include "Main/Race/race_hud_sub_screen_cells.h"
 #include "Main/Race/race_goal_s.h"
 #include "Main/Race/race_goal_s_sb.h"
@@ -394,6 +398,9 @@ void InitRaceHud(void) {
         gRaceHud->mNcgrs[index] = NULL;
     }
     gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_MAP_TURNING;
+#ifdef PLATFORM_PORT
+    sPortBetaAutoSwitch = PortBetaLook() && gRaceSetup->mMode != MODE_BATTLE;
+#endif
     gRaceHud->mSubScreenEnabled = FALSE;
     gRaceHud->mSubScreenGoalTeamsLoadPending = FALSE;
     gRaceHud->mRaceGoalSShown = FALSE;
@@ -625,6 +632,11 @@ void InitMap2D(void) {
             nscrs[1]->mData[index] =
                 (u16) (nscrs[1]->mData[index] & 0xfc00) | (entryLowBits + ((shineBattleFlag + 6) << 5));
         }
+#ifdef PLATFORM_PORT
+        if (PortBetaLook()) {
+            for (index = 0; index < 16; index++) nclrs[0]->mData[index + 16] = gPortBetaStarColors[index];
+        }
+#endif
         DC_StoreAll();
         GXS_SetGraphicsMode(GX_BGMODE_5);
         reg_GXS_DB_DISPCNT = (reg_GXS_DB_DISPCNT & ~REG_GXS_DB_DISPCNT_DISPLAY_MASK) | 0x1c00;
@@ -641,6 +653,12 @@ void InitMap2D(void) {
         GXS_LoadBGPltt(nclrs[0]->mData, 0, nclrs[0]->mDataSize);
         GXS_LoadBG2Char(ncgrs[0]->mData, 0, ncgrs[0]->mDataSize);
         GXS_LoadBG2Char(ncgrs[1]->mData, 0x1800, ncgrs[1]->mDataSize);
+#ifdef PLATFORM_PORT
+        if (PortBetaLook()) { // the starry background, for the normal and the Shine Runners pattern
+            GXS_LoadBG2Char(gPortBetaStarTiles, 0x1800, sizeof(gPortBetaStarTiles));
+            GXS_LoadBG2Char(gPortBetaStarTiles, 0x1a00, sizeof(gPortBetaStarTiles));
+        }
+#endif
         GXS_LoadBG2Scr(nscrs[0]->mData, 0, nscrs[0]->mDataSize);
         GXS_LoadBG3Scr(nscrs[1]->mData, 0, nscrs[1]->mDataSize);
     }
@@ -689,6 +707,9 @@ void SetupRaceHudScreens(void) {
     GX_LoadBG2Scr(gRaceHud->mNscrs[0]->mData, 0, gRaceHud->mNscrs[0]->mDataSize);
     GX_LoadOBJPltt(GetRaceNclrNcgr(RACE_NCER_PAIR_RACE_M)->mNclr->mData, 0,
                    GetRaceNclrNcgr(RACE_NCER_PAIR_RACE_M)->mNclr->mDataSize);
+#ifdef PLATFORM_PORT
+    if (PortBetaLook()) PortBetaWriteSpeedTiles(GetRaceNclrNcgr(RACE_NCER_PAIR_RACE_M)->mNcgr->mData);
+#endif
     GX_LoadOBJ(GetRaceNclrNcgr(RACE_NCER_PAIR_RACE_M)->mNcgr->mData, 0, 0x4000);
     reg_GX_DISPCNT = (reg_GX_DISPCNT & ~(REG_GX_DISPCNT_OW_MASK | REG_GX_DISPCNT_W1_MASK | REG_GX_DISPCNT_W0_MASK)) |
                      (REG_GX_DISPCNT_OW_MASK | REG_GX_DISPCNT_W1_MASK | REG_GX_DISPCNT_W0_MASK);
@@ -862,6 +883,17 @@ void UpdateRaceHudSubScreen(void) {
     if (gRaceHud->mEnabled == FALSE) {
         return;
     }
+#ifdef PLATFORM_PORT
+    // BETA LOOK: the touch screen switches to the whole course once it can, as Y does (without its sound).
+    if (sPortBetaAutoSwitch && gRaceHud->mSubScreenState == RACE_HUD_SUB_SCREEN_MAP_TURNING &&
+        gRaceSetup->mRaceKind != RACE_KIND_DEMO && gRaceSetup->mRaceKind != RACE_KIND_START_BATTLE &&
+        IsChoisesSPickLocked() == 0 && IsKartEnded(GetFollowedKartOrEntryIndex()) == 0) {
+        sPortBetaAutoSwitch = FALSE;
+        gRaceHud->mSubScreenState = RACE_HUD_SUB_SCREEN_KART_ICONS;
+        gRaceHud->mSubScreenEnabled = TRUE;
+        return;
+    }
+#endif
     switch (gRaceSetup->mMode) {
         case MODE_GRAND_PRIX:
             if (IsKartEnded(GetFollowedKartOrEntryIndex()) != 0 && gRaceHud->mShowLapTime == 0) {
@@ -1290,6 +1322,9 @@ void DrawRaceHud(void) {
              ? IsFramesSinceFinishPastWait()
              : (IsKartEnded(GetFollowedKartOrEntryIndex()) != 0 && gRaceHud->mShowLapTime == 0)) == 0) {
         DrawRaceItemSlot(&gRaceHud->mMainOam);
+#ifdef PLATFORM_PORT
+        if (PortBetaLook()) PortBetaDrawSpeed(&gRaceHud->mMainOam);
+#endif
         DrawRaceLapAndTimeDifference(&gRaceHud->mMainOam);
         DrawRaceMNumberPair(&gRaceHud->mMainOam);
         DrawRaceGoalTimes(&gRaceHud->mMainOam);
