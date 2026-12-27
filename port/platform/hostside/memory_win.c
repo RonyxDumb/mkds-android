@@ -7,6 +7,7 @@
 #include "port.h"
 
 #if defined(_WIN32) || defined(PORT_VRAM_COPY) // PORT_VRAM_COPY: the same on Linux, to test it
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
@@ -40,6 +41,18 @@ static uint8_t *bank_ptr(int bank, uint32_t off) {
     return g_vram_banks + (bank == VRAM_BANK_COUNT ? VRAM_PORT_EXTRA_OFFSET : g_vram_bank_offset[bank]) + off;
 }
 
+char g_port_mem_error[2048]; // why the reservation failed
+
+#ifdef _WIN32
+// The module (DLL or program) whose image starts at a base, if any.
+static void GetMappedFileNameW_ptr(void *base, wchar_t *name) {
+    HMODULE m = NULL;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR) base, &m) && m == (HMODULE) base)
+        GetModuleFileNameW(m, name, MAX_PATH);
+}
+#endif
+
 // Reserves and commits [addr, addr + size), extended to the 64 KiB boundaries Windows works in.
 static bool reserve(uint32_t addr, uint32_t size) {
     uint32_t start = addr & ~0xffffu, end = (addr + size + 0xffffu) & ~0xffffu;
@@ -50,6 +63,22 @@ static bool reserve(uint32_t addr, uint32_t size) {
                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 #endif
     if (p != (void *) (uintptr_t) start) {
+#ifdef _WIN32
+        // What holds the place (the CI's --check shows it).
+        MEMORY_BASIC_INFORMATION mi;
+        size_t at = strlen(g_port_mem_error);
+        for (uint32_t q = start; q < end && at < sizeof(g_port_mem_error) - 120; q += (uint32_t) mi.RegionSize) {
+            if (!VirtualQuery((void *) (uintptr_t) q, &mi, sizeof(mi)) || !mi.RegionSize) break;
+            if (mi.State != MEM_FREE) {
+                wchar_t name[MAX_PATH] = L"";
+                GetMappedFileNameW_ptr(mi.AllocationBase, name);
+                at += (size_t) snprintf(g_port_mem_error + at, sizeof(g_port_mem_error) - at,
+                                        "%08x+%x taken (base %p, state %lx, type %lx) %ls\n", q, (unsigned) mi.RegionSize,
+                                        mi.AllocationBase, mi.State, mi.Type, name);
+            }
+        }
+        if (p) VirtualFree(p, 0, MEM_RELEASE);
+#endif
         port_log("memory: cannot reserve %08x+%x (error %lu)", start, end - start, (unsigned long) GetLastError());
         return false;
     }
@@ -67,14 +96,18 @@ bool port_mem_init_fd(int vram_fd) {
 }
 
 bool port_mem_init(void) {
-    static bool done;
-    if (done) return true;
+    static int state; // 1 reserved, -1 failed: tried once
+    if (state) return state > 0;
+    state = -1;
     // ITCM (0x01ff8000) and main RAM are one reservation (64 KiB boundaries).
-    if (!reserve(DS_ITCM_BASE, DS_MAIN_BASE + DS_MAIN_SIZE - DS_ITCM_BASE) || !reserve(DS_IO_BASE, DS_IO_SIZE) ||
-        !reserve(DS_IO2_BASE, 0x4000) || !reserve(DS_PLTT_BASE, 0x4000) || !reserve(DS_VRAM_BASE, DS_VRAM_SIZE) ||
-        !reserve(DS_OAM_BASE, 0x4000) || !reserve(DS_GBA_BASE, 0x4000)) {
-        return false;
-    }
+    bool ok = reserve(DS_ITCM_BASE, DS_MAIN_BASE + DS_MAIN_SIZE - DS_ITCM_BASE);
+    ok &= reserve(DS_IO_BASE, DS_IO_SIZE);
+    ok &= reserve(DS_IO2_BASE, 0x4000);
+    ok &= reserve(DS_PLTT_BASE, 0x4000);
+    ok &= reserve(DS_VRAM_BASE, DS_VRAM_SIZE);
+    ok &= reserve(DS_OAM_BASE, 0x4000);
+    ok &= reserve(DS_GBA_BASE, 0x4000);
+    if (!ok) return false;
 #ifdef _WIN32
     g_vram_banks = VirtualAlloc(NULL, VRAM_TOTAL_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 #else
@@ -85,7 +118,7 @@ bool port_mem_init(void) {
     memset(s_page_bank, -1, sizeof(s_page_bank));
     IO16(0x130) = 0x03ff; // KEYINPUT: nothing pressed
     for (int bank = 0; bank < VRAM_BANK_COUNT; bank++) port_vram_remap(bank);
-    done = true;
+    state = 1;
     return true;
 }
 

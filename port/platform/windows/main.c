@@ -783,7 +783,8 @@ static int self_check(bool memory_ok) {
         ok = seen == 0x12345678 && hapi_vram_banks()[0x10] == 0x78;
         if (f) fprintf(f, "memory reserved; VRAM bank A moved: %s (%08x)\n", ok ? "ok" : "WRONG", seen);
     } else if (f) {
-        fprintf(f, "memory NOT reserved\n");
+        extern char g_port_mem_error[];
+        fprintf(f, "memory NOT reserved\n%s", g_port_mem_error);
     }
     if (f) fclose(f);
     return ok ? 0 : 1;
