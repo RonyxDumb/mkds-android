@@ -141,7 +141,7 @@ function(port_target T)
         # The DS address space (0x01ff0000..0x09000000) is reserved at start: the program sits above it, at a fixed
         # address; 4 GiB of address space on 64-bit Windows.
         target_link_options(${T} PRIVATE -static -Wl,--image-base=0x20000000 -Wl,--disable-dynamicbase
-            -Wl,--large-address-aware -Wl,--stack,16777216)
+            -Wl,--large-address-aware)
     else()
         target_link_options(${T} PRIVATE -Wl,--no-undefined -Wl,-z,norelro)
     endif()
