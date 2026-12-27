@@ -111,9 +111,9 @@ function(port_target T)
         $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)
     # The game writes to some of its constant data (pointers patched into tables): no read-only relocations.
     if (WIN32)
-        # The DS address space (0x01ff0000..0x09000000) is reserved at start: the program sits above it, at a fixed
-        # address; 4 GiB of address space on 64-bit Windows.
-        target_link_options(${T} PRIVATE -static -Wl,--image-base=0x20000000 -Wl,--disable-dynamicbase
+        # The DS address space (0x01ff0000..0x09000000) is part of the program's image (hostside/memory_win.c), at
+        # a fixed address; 4 GiB of address space on 64-bit Windows.
+        target_link_options(${T} PRIVATE -static -Wl,--image-base=0x00400000 -Wl,--disable-dynamicbase
             -Wl,--large-address-aware)
     else()
         target_link_options(${T} PRIVATE -Wl,--no-undefined -Wl,-z,norelro)
@@ -164,7 +164,7 @@ elseif (ANDROID)
 elseif (WIN32)
     # Windows (i686): the PC front end (windows/, SDL2) and a headless test program (host/, software renderers).
     list(REMOVE_ITEM GAME_SIDE_SOURCES ${P}/hostside/memory.c)
-    set(SRC ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${HOST_SOURCES})
+    set(SRC ${P}/windows/dsmem.c ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${HOST_SOURCES})
     list(REMOVE_ITEM SRC ${P}/hostside/memory.c)
     list(REMOVE_DUPLICATES SRC)
     add_executable(mkds_test ${SRC})
@@ -173,7 +173,7 @@ elseif (WIN32)
     port_link_game(mkds_test)
     if (EXISTS ${P}/windows/main.c)
         file(GLOB WIN_SOURCES CONFIGURE_DEPENDS ${P}/windows/*.c)
-        set(SRC ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${GL_SOURCES} ${WIN_SOURCES})
+        set(SRC ${P}/windows/dsmem.c ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${GL_SOURCES} ${WIN_SOURCES})
         list(REMOVE_ITEM SRC ${P}/hostside/memory.c)
         list(REMOVE_DUPLICATES SRC)
         set(XZ ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/xz-embedded)
