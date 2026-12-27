@@ -79,6 +79,20 @@ void CreateItemKinds(void) {
             gItemKinds[ITEM_OBJECT_KIND_KINOKO].mLimit = ITEM_WIFI_KINOKO_LIMIT;
             break;
     }
+#ifdef PLATFORM_PORT
+    // Items on the track (Settings, byte 46 bits 1-2: 1x, 2x, 4x; issue #113): more shells, bananas and Bob-ombs may
+    // lie on the track or fly at once before the oldest go (fake item boxes keep their limit: each holds one of the
+    // course's pooled item box objects). Not online or in missions.
+    if (mode != MODE_WIFI && mode != MODE_MISSION_RUN) {
+        extern int port_setting(int id);
+        static const u8 kinds[4] = {ITEM_OBJECT_KIND_KOURA_G, ITEM_OBJECT_KIND_KOURA_R, ITEM_OBJECT_KIND_BANANA,
+                                    ITEM_OBJECT_KIND_BOMB};
+        s32 times = (port_setting(46) >> 1 & 3) == 2 ? 4 : (port_setting(46) >> 1 & 3) == 1 ? 2 : 1;
+        for (limitKindIndex = 0; limitKindIndex < 4 && times > 1; limitKindIndex++) {
+            gItemKinds[kinds[limitKindIndex]].mLimit *= times;
+        }
+    }
+#endif
 }
 
 void ComputeItemKindObjectCounts(void) {

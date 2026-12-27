@@ -467,6 +467,19 @@ s32 ApplyKartTurnInput(Kart *kart, s32 lowSpeedTurn) {
         turnSign = -1;
         turnRate = (s16) ((s16) turnRate * (s16) turnSign);
     }
+#ifdef PLATFORM_PORT
+    {
+        // Analog steering (issue #112): the player's kart turns as far as the stick is pushed, at least a fifth.
+        extern int g_port_steer;
+        if (g_port_steer != 0 && (kart->mEntryFlags & KART_ENTRY_SELECTED) &&
+            !(kart->mEntryFlags & (KART_ENTRY_CPU | KART_ENTRY_WIFI_LOCAL | KART_ENTRY_WIFI_PEER)) &&
+            gRaceSetup->mMode != MODE_TIME_ATTACK) { // online peers and ghosts know only the keys
+            s32 amount = g_port_steer < 0 ? -g_port_steer : g_port_steer;
+            if (amount < 26) amount = 26;
+            if (amount < 127) turnRate = turnRate * amount / 127;
+        }
+    }
+#endif
     entryIndex = kart->mEntryIndex;
     keyBits = gInputSlots[entryIndex].mBits;
     if ((u16) (keyBits & PAD_KEY_LEFT)) {

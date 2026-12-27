@@ -373,6 +373,12 @@ void RefreshCameraProjection(Camera *camera) {
 
     if (camera == gChaseCamera) {
         if (camera->mHalfFovAngle == camera->mHalfFovAngleGoal && gEntryCameraUpdateRan == 0) {
+#ifdef PLATFORM_PORT
+            // The Settings' wider view (byte 44, camera.c PortUpdateRaceView) changes the pair every frame: the
+            // projection follows from the start, not only while a boost widens the view (issue #111).
+            extern int port_setting(int id);
+            if (port_setting(44) <= 0 || port_setting(44) > 6)
+#endif
             return;
         }
         if (GetAbsoluteValue(camera->mHalfFovAngle - camera->mHalfFovAngleGoal) < 10) {
