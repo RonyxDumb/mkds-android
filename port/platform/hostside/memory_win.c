@@ -44,6 +44,15 @@ static uint8_t *bank_ptr(int bank, uint32_t off) {
 char g_port_mem_error[2048]; // why the reservation failed
 
 #ifdef _WIN32
+// Windows maps things of its own at low addresses before any of the program's code runs (seen at 0x01070000 -
+// 0x02470000 on Windows Server). So the DS's addresses are part of the program's image: an uninitialised section,
+// placed by the linker after the code and data, from below 0x01ff0000 (the image starts at 0x00400000) past
+// 0x09000000. Windows reserves it with the program, zeroed and writable.
+#define DS_WINDOW_SIZE 0x08c00000u
+extern uint8_t g_ds_window[]; // windows/dsmem.c (the first object linked, so the section follows .data)
+#endif
+
+#ifdef _WIN32
 // The module (DLL or program) whose image starts at a base, if any.
 static void GetMappedFileNameW_ptr(void *base, wchar_t *name) {
     HMODULE m = NULL;
@@ -57,6 +66,8 @@ static void GetMappedFileNameW_ptr(void *base, wchar_t *name) {
 static bool reserve(uint32_t addr, uint32_t size) {
     uint32_t start = addr & ~0xffffu, end = (addr + size + 0xffffu) & ~0xffffu;
 #ifdef _WIN32
+    uint32_t w = (uint32_t) (uintptr_t) g_ds_window;
+    if (addr >= w && addr + size <= w + DS_WINDOW_SIZE) return true; // in the image (above)
     void *p = VirtualAlloc((void *) (uintptr_t) start, end - start, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 #else
     void *p = mmap((void *) (uintptr_t) start, end - start, PROT_READ | PROT_WRITE,
