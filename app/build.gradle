@@ -21,7 +21,7 @@ android {
         applicationId 'com.mkds.port'
         minSdk 26
         targetSdk 35
-        versionCode 96
+        versionCode 97
         versionName '0.54'
         // The commit built: "Look for updates" names it (UpdateCheck).
         buildConfigField 'String', 'GIT_COMMIT', "\"${gitCommit()}\""

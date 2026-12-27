@@ -47,7 +47,12 @@ enum { VRAM_A, VRAM_B, VRAM_C, VRAM_D, VRAM_E, VRAM_F, VRAM_G, VRAM_H, VRAM_I, V
 extern uint8_t *g_vram_banks;
 extern const uint32_t g_vram_bank_offset[VRAM_BANK_COUNT];
 extern const uint32_t g_vram_bank_size[VRAM_BANK_COUNT];
-#define VRAM_TOTAL_SIZE 0xa4000u
+// The port's own 16 KiB after bank I: the touch screen's sprite characters 0x200..0x3ff (0x06604000), seen whenever
+// bank I holds that screen's first 16 KiB of sprites and nothing else is there (the console has nothing at that
+// address then). The port's own pictures in the menus go there (select_engine_port.h).
+#define VRAM_PORT_EXTRA_OFFSET 0xa4000u
+#define VRAM_PORT_EXTRA_SIZE 0x4000u
+#define VRAM_TOTAL_SIZE 0xa8000u
 // Re-applies the CPU mapping of bank `bank` after its VRAMCNT register changed.
 void port_vram_remap(int bank);
 

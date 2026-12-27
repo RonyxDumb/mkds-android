@@ -96,6 +96,10 @@ void vram_map_build(VramMap *m, const uint8_t vramcnt[10]) {
             break;
         }
     }
+    // The port's extra sprite characters after bank I's (port.h VRAM_PORT_EXTRA_OFFSET).
+    if (m->page[VR_OBJ_B][0] == (int32_t) g_vram_bank_offset[VRAM_I] && m->page[VR_OBJ_B][1] < 0) {
+        m->page[VR_OBJ_B][1] = (int32_t) VRAM_PORT_EXTRA_OFFSET;
+    }
 }
 
 const uint8_t *vram_ptr(const VramMap *m, const uint8_t *vram, int region, uint32_t offset) {

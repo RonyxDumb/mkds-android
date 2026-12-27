@@ -1,6 +1,6 @@
 // The port's faster classes (200cc, 300cc, 500cc) on the class screen: a second page of the class buttons, reached with
-// L / R or the page sign "< 1/2 >" under the buttons. Its three buttons are the 50cc, 100cc and 150cc ones with their
-// mushrooms golden and their own labels, drawn here (the game has no such pictures); the top
+// L / R or the "Extra cc" button left of the buttons ("^" on the faster page). Its three buttons are the 50cc, 100cc and
+// 150cc ones with their mushrooms golden and crowned and their own labels, drawn here (the game has no such pictures); the top
 // screen's label shows the class too. Included by select_engine.c only.
 #pragma once
 
@@ -18,11 +18,15 @@ extern int gPortSpeed; // 0: the game's classes, 1..3: 200cc, 300cc, 500cc (over
 // when leaving it), the page sign the 12 free ones; the top screen's label the 44 free ones (one label at a time).
 #define PORT_SUB_LABEL_TILE 0x18a   // 3 labels of 32x16 (8 tiles each), over the mirror button's label
 #define PORT_SUB_LABEL_TILES 24
-#define PORT_SUB_PAGE_TILE 0x1f4    // the page sign "<1/2>", 32x16
-#define PORT_SUB_HINT_TILE 0x1fc    // the other page's class "200cc" / "50cc" over the sign, 32x8
-#define PORT_PAGE_X 28              // in the free column left of the buttons (issue #107)
-#define PORT_PAGE_Y 134
-#define PORT_HINT_ROW 13            // the hint's colours: 1 outline, 2 gold, 3 light
+// The port's own characters after bank I's (port.h VRAM_PORT_EXTRA_OFFSET): the crown, then the "Extra cc" button of
+// each page (80x32: a 64x32 and a 16x32 sprite).
+#define PORT_SUB_CROWN_TILE 0x200   // 32x16
+#define PORT_SUB_BUTTON_TILE 0x208  // page 0: 0x208 (64x32), 0x228 (16x32); page 1: 0x230, 0x250
+#define PORT_BUTTON_X 4             // in the free column left of the buttons (issue #107)
+#define PORT_BUTTON_Y 130
+#define PORT_BUTTON_W 78
+#define PORT_BUTTON_H 22
+#define PORT_EXTRA_ROW 13           // the button's and the crowns' colours (PortMakeSpeedPictures)
 #define PORT_MAIN_LABEL_TILE 0x1d4  // the top label, 64x32
 #define PORT_SUB_SPEED_ROW 12       // row 12: the golden mushrooms (row 0's recoloured)
 #define PORT_MAIN_LABEL_ROW 13      // the top label's colours (row 1 of the screen's own, copied: rows 13 is free)
@@ -49,9 +53,20 @@ static const char *const sPortDigits[10][7] = {
     {".###.", "##.##", "##.##", ".####", "...##", "...##", ".###."},
 };
 static const char *const sPortC[4] = {".###", "##..", "##..", ".###"};
-static const char *const sPortLeft[7] = {"...##", "..##.", ".##..", "##...", ".##..", "..##.", "...##"};
-static const char *const sPortRight[7] = {"##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."};
-static const char *const sPortSlash[7] = {"....#", "...##", "..##.", ".##..", "##...", "#....", "....."};
+// The "Extra cc" button's letters (caps 9 high, small letters 6) and arrows.
+static const char *const sPortBigE[9] = {"######", "######", "##....", "##....", "#####.", "##....", "##....", "######", "######"};
+static const char *const sPortSmallX[6] = {"##..##", ".####.", "..##..", "..##..", ".####.", "##..##"};
+static const char *const sPortSmallT[8] = {".##..", ".##..", "#####", ".##..", ".##..", ".##..", ".##.#", "..##."};
+static const char *const sPortSmallR[6] = {"##.##", "####.", "##...", "##...", "##...", "##..."};
+static const char *const sPortSmallA[6] = {".####.", "....##", ".#####", "##..##", "##..##", ".#####"};
+static const char *const sPortSmallC[5] = {".###", "##..", "##..", "##..", ".###"};
+static const char *const sPortDown[4] = {"#######", ".#####.", "..###..", "...#..."};
+static const char *const sPortUp[8] = {".......#.......", "......###......", ".....#####.....", "....#######....",
+                                       "...#########...", "..###########..", ".#############.", "###############"};
+// The crown on the golden mushrooms (1 dark gold, 2 gold, 3 light, 4 red, 5 dark red), 14 x 10.
+static const char *const sPortCrown[10] = {".44...44...44.", ".45...45...45.", ".11...11...11.", ".121.1221.121.",
+                                           ".122122221221.", ".122222222221.", ".132224422231.", ".122224522221.",
+                                           "11222222222211", ".111111111111."};
 
 // A bitmap of palette indices, then written as 4bpp tiles in 1D order (w and h in tiles).
 #define PORT_BMP_W 128
@@ -154,14 +169,19 @@ static u16 PortRecolour(u16 c, s32 speed) {
     return (u16) (r | g << 5 | b << 10);
 }
 
+static void PortMakeExtraPictures(void);
 // The recoloured palettes, once the screen's own are in VRAM: golden mushrooms for every faster class (issue #107).
 static void PortMakeSpeedPictures(void) {
     for (s32 i = 0; i < 16; i++) {
         PORT_SUB_OBJ_PLTT[PORT_SUB_SPEED_ROW * 16 + i] = PortRecolour(PORT_SUB_OBJ_PLTT[i], 0);
     }
-    PORT_SUB_OBJ_PLTT[PORT_HINT_ROW * 16 + 1] = (u16) (6 | 3 << 5 | 0 << 10);
-    PORT_SUB_OBJ_PLTT[PORT_HINT_ROW * 16 + 2] = (u16) (31 | 26 << 5 | 4 << 10);
-    PORT_SUB_OBJ_PLTT[PORT_HINT_ROW * 16 + 3] = (u16) (31 | 31 << 5 | 24 << 10);
+    static const u8 rgb[13][3] = {{0, 0, 0},    {2, 2, 9},   {5, 9, 27},  {13, 19, 31}, {3, 5, 18},
+                                  {31, 31, 30}, {31, 29, 17}, {1, 1, 6},  {31, 25, 4},  {17, 10, 0},
+                                  {29, 4, 7},   {31, 31, 19}, {15, 0, 2}};
+    for (s32 i = 1; i < 13; i++) {
+        PORT_SUB_OBJ_PLTT[PORT_EXTRA_ROW * 16 + i] = (u16) (rgb[i][0] | rgb[i][1] << 5 | rgb[i][2] << 10);
+    }
+    PortMakeExtraPictures();
     sPortReady = TRUE;
     sPortShownPage = sPortShownLabel = -1;
 }
@@ -182,19 +202,6 @@ static void PortShowPagePictures(void) {
             MI_CpuCopy8(sPortSubChars + PORT_SUB_LABEL_TILE * 32, PORT_SUB_OBJ_TILES + PORT_SUB_LABEL_TILE * 32,
                         PORT_SUB_LABEL_TILES * 32);
         }
-        PortBmpClear();
-        PortBmpGlyph(sPortLeft, 7, 1, 1, 1, 1, 8, 0);
-        PortBmpGlyph(sPortDigits[1 + sPortPage], 7, 8, 1, 1, 1, 8, 0);
-        PortBmpGlyph(sPortSlash, 7, 13, 1, 1, 1, 8, 0);
-        PortBmpGlyph(sPortDigits[2], 7, 19, 1, 1, 1, 8, 0);
-        PortBmpGlyph(sPortRight, 7, 26, 1, 1, 1, 8, 0);
-        PortBmpOutline(7, 1);
-        PortBmpToTiles(PORT_SUB_OBJ_TILES + PORT_SUB_PAGE_TILE * 32, 0, 4, 2);
-        // What the other page holds, in gold: "200cc" from the game's classes, "50cc" back.
-        PortBmpClear();
-        PortBmpLabel(sPortPage ? "50" : "200", sPortPage ? 4 : 1, 0, 1, 1, 2, 3, 0);
-        PortBmpOutline(1, 1);
-        PortBmpToTiles(PORT_SUB_OBJ_TILES + PORT_SUB_HINT_TILE * 32, 0, 4, 1);
     }
     s32 label = sPortPage ? gSelectEngine->mIndex : -1;
     if (label >= PORT_SPEEDS) label = -1;
@@ -238,13 +245,17 @@ static void PortDrawSpeedButtons(RaceHudOamBuffer *list) {
         if (part == 0) continue; // the buttons' translucent shade
         // The label: the button's small sprites in palette 1 (2 when lit) on one line; one 32x16 in their place. The mushrooms
         // (palette 0) take the speed's colours.
-        s32 lx = 0x7fff, ly = 0, found = 0;
+        s32 lx = 0x7fff, ly = 0, found = 0, mx = 0x7fff, my = 0;
         u16 kept = first;
         u16 pal = 1, prio = 1;
         for (u16 o = first; o < list->mOamCount; o++) {
             GXOamAttr *oam = &list->mOams[o];
             // The label sprites are the button's first ones whose palette is not the frame's (0) nor the mushrooms'.
             if ((oam->mAttrs[2] >> 12) == 0) {
+                if (mx == 0x7fff && (oam->mAttrs[0] >> 14) == 0 && (oam->mAttrs[1] >> 14) == 3) { // the 64x64 picture
+                    mx = PortOamX(oam);
+                    my = PortOamY(oam);
+                }
                 oam->mAttrs[2] = (u16) ((oam->mAttrs[2] & 0x0fff) | PORT_SUB_SPEED_ROW << 12);
             }
             u16 shape = (u16) (oam->mAttrs[0] >> 14), size = (u16) (oam->mAttrs[1] >> 14);
@@ -267,18 +278,77 @@ static void PortDrawSpeedButtons(RaceHudOamBuffer *list) {
             list->mOamCount++;
             PortOamSet(&list->mOams[first], lx, ly - 4, 1, 2, (u16) (PORT_SUB_LABEL_TILE + slot * 8), pal, prio);
         }
+        if (mx != 0x7fff) {
+            // A crown on each mushroom's cap: where their tops are in the 64x64 picture (x of the middle, y of the top).
+            static const s8 tops[3][3][2] = {{{34, 9}}, {{25, 9}, {47, 8}}, {{24, 8}, {71, 8}, {47, 11}}};
+            for (s32 k = 0; k <= slot && list->mOamCount < 0x7f; k++) {
+                for (u16 o = list->mOamCount; o > first; o--) list->mOams[o] = list->mOams[o - 1];
+                list->mOamCount++;
+                PortOamSet(&list->mOams[first], mx + tops[slot][k][0] - 15, my + tops[slot][k][1] - 13, 1, 2,
+                           PORT_SUB_CROWN_TILE, PORT_EXTRA_ROW, 0); // over the stripes between the buttons too
+            }
+        }
     }
 }
 
-// The page sign, on both pages, with the other page's class over it; on the game's page it pulses (lit palette) so the
-// faster classes are found.
-static void PortDrawPageSign(RaceHudOamBuffer *list) {
-    static u32 frames;
+// The "Extra cc" button of both pages, made once (page 0: "Extra cc" and a down arrow; page 1: an up arrow), and the
+// crown: written after bank I's characters (VRAM_PORT_EXTRA_OFFSET), in row PORT_EXTRA_ROW's colours.
+static void PortMakeExtraPictures(void) {
+    static const u8 crownColour[6] = {0, 9, 8, 11, 10, 12};
+    for (s32 page = 0; page < 2; page++) {
+        PortBmpClear();
+        if (page == 0) {
+            s32 x = 11;
+            PortBmpGlyph(sPortBigE, 9, x, 6, 1, 1, 5, 0);
+            PortBmpGlyph(sPortSmallX, 6, x += 7, 9, 1, 1, 5, 0);
+            PortBmpGlyph(sPortSmallT, 8, x += 7, 7, 1, 1, 5, 0);
+            PortBmpGlyph(sPortSmallR, 6, x += 6, 9, 1, 1, 5, 0);
+            PortBmpGlyph(sPortSmallA, 6, x += 6, 9, 1, 1, 5, 0);
+            PortBmpGlyph(sPortSmallC, 5, x += 11, 10, 1, 1, 5, 0);
+            PortBmpGlyph(sPortSmallC, 5, x += 5, 10, 1, 1, 5, 0);
+            PortBmpGlyph(sPortDown, 4, x + 9, 9, 1, 1, 6, 0);
+        } else {
+            PortBmpGlyph(sPortUp, 8, (PORT_BUTTON_W - 15) / 2, 7, 1, 1, 6, 0);
+        }
+        PortBmpOutline(7, 1);
+        // The button under the text: outline, blue, light top-left edge, darker bottom.
+        for (s32 y = 0; y < PORT_BUTTON_H; y++) {
+            for (s32 x = 0; x < PORT_BUTTON_W; x++) {
+                if (sPortBmp[y][x]) continue;
+                BOOL edgeX = x == 0 || x == PORT_BUTTON_W - 1, edgeY = y == 0 || y == PORT_BUTTON_H - 1;
+                u8 c;
+                if (edgeX && edgeY) c = 0;
+                else if (edgeX || edgeY) c = 1;
+                else if (y == 1 || x == 1 || x + y < 7) c = 3;
+                else if (y >= PORT_BUTTON_H - 4 || x == PORT_BUTTON_W - 2) c = 4;
+                else c = 2;
+                sPortBmp[y][x] = c;
+            }
+        }
+        u16 tile = (u16) (PORT_SUB_BUTTON_TILE + page * 40);
+        PortBmpToTiles(PORT_SUB_OBJ_TILES + tile * 32, 0, 8, 4);
+        PortBmpToTiles(PORT_SUB_OBJ_TILES + (tile + 32) * 32, 64, 2, 4);
+    }
+    // One and a half times the drawing (21 x 15), in a 32x16 sprite, its middle at x 15.
+    PortBmpClear();
+    for (s32 y = 0; y < 15; y++) {
+        for (s32 x = 0; x < 21; x++) {
+            char ch = sPortCrown[y * 2 / 3][x * 2 / 3];
+            if (ch != '.') sPortBmp[y + 1][x + 5] = crownColour[ch - '0'];
+        }
+    }
+    PortBmpToTiles(PORT_SUB_OBJ_TILES + PORT_SUB_CROWN_TILE * 32, 0, 4, 2);
+}
+
+// The "Extra cc" button, on both pages; pressed, it is drawn lit for a moment.
+static s32 sPortButtonPressed;
+static void PortDrawExtraButton(RaceHudOamBuffer *list) {
     if (!sPortReady || list->mOamCount > 0x7d) return;
-    frames++;
-    u16 pal = (u16) (!sPortPage && (frames & 32) ? 2 : 1);
-    PortOamSet(&list->mOams[list->mOamCount++], PORT_PAGE_X, PORT_PAGE_Y - 9, 1, 1, PORT_SUB_HINT_TILE, PORT_HINT_ROW, 1);
-    PortOamSet(&list->mOams[list->mOamCount++], PORT_PAGE_X, PORT_PAGE_Y, 1, 2, PORT_SUB_PAGE_TILE, pal, 1);
+    u16 tile = (u16) (PORT_SUB_BUTTON_TILE + sPortPage * 40);
+    s32 y = PORT_BUTTON_Y + (sPortButtonPressed > 0 ? 1 : 0);
+    if (sPortButtonPressed > 0) sPortButtonPressed--;
+    PortOamSet(&list->mOams[list->mOamCount++], PORT_BUTTON_X, y, 1, 3, tile, PORT_EXTRA_ROW, 1);
+    PortOamSet(&list->mOams[list->mOamCount++], PORT_BUTTON_X + 64, y, 2, 2, (u16) (tile + 32), PORT_EXTRA_ROW, 1);
 }
 
 static const u8 sPortOamW[3][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}};
@@ -314,7 +384,10 @@ static void PortSpeedInput(void) {
     // A touch on the page sign.
     if (slot->mPair.mHasPair && !sPortTouching) {
         s32 x = slot->mPair.mPairX, y = slot->mPair.mPairY;
-        if (x >= PORT_PAGE_X - 20 && x < PORT_PAGE_X + 52 && y >= PORT_PAGE_Y - 24 && y < PORT_PAGE_Y + 28) turn = TRUE;
+        if (x >= PORT_BUTTON_X && x < PORT_BUTTON_X + PORT_BUTTON_W && y >= PORT_BUTTON_Y && y < PORT_BUTTON_Y + PORT_BUTTON_H) {
+            turn = TRUE;
+            sPortButtonPressed = 6;
+        }
     }
     sPortTouching = slot->mPair.mHasPair != 0;
     if (!turn || IsSelectEngineIndexChangeRunning()) return;

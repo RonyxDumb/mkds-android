@@ -15,7 +15,7 @@ typedef struct FrameSnapshot {
     uint8_t io[0x1070];          // 0x04000000..: both 2D engines' registers (engine B at 0x1000)
     uint8_t palette[0x800];      // 0x05000000
     uint8_t oam[0x800];          // 0x07000000
-    uint8_t vram[0xa4000];       // banks A..I (see g_vram_bank_offset)
+    uint8_t vram[0xa8000];       // banks A..I (see g_vram_bank_offset), then the port's extra (VRAM_PORT_EXTRA_OFFSET)
     uint8_t vramcnt[10];         // 0x04000240..0x04000249
     uint8_t scene;               // the game's scene number (2: race)
     uint8_t driving;             // the player drives a race (after the countdown, before the goal; not a demo)
