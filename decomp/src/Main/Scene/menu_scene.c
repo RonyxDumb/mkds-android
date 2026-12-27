@@ -219,8 +219,15 @@ void WriteMenuSceneRegistersCallback(void) {
     WriteMenuSceneRegisters();
 }
 
+#ifdef PLATFORM_PORT
+// The scene's update gets the scene numbers (RunScene) and hands them on to the menu screen's update (screen 29 writes
+// the next scene there): on the DS they stay in r0, here they are passed.
+void UpdateMenuScene(SceneNumbers *sceneNumbers) {
+    UpdateMenuScreen((u32) sceneNumbers);
+#else
 void UpdateMenuScene(void) {
     UpdateMenuScreen();
+#endif
     HideUnusedMenuOams();
 }
 
