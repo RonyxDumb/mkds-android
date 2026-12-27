@@ -15,6 +15,29 @@
 #include <io.h>
 #define fsync _commit
 #define localtime_r(t, tm) localtime_s((tm), (t))
+// Paths are UTF-8 (the PC front end's folders can have any name); rename replaces the file it renames onto, as on
+// POSIX.
+#include <winsock2.h> // before windows.h
+#include <windows.h>
+static wchar_t *utf8_wide(const char *s, wchar_t *out, int n) {
+    if (!MultiByteToWideChar(CP_UTF8, 0, s, -1, out, n)) out[0] = 0;
+    return out;
+}
+static FILE *u8_fopen(const char *path, const char *mode) {
+    wchar_t p[1024], m[16];
+    return _wfopen(utf8_wide(path, p, 1024), utf8_wide(mode, m, 16));
+}
+static int u8_open(const char *path, int flags) {
+    wchar_t p[1024];
+    return _wopen(utf8_wide(path, p, 1024), flags);
+}
+static int u8_rename(const char *from, const char *to) {
+    wchar_t f[1024], t[1024];
+    return MoveFileExW(utf8_wide(from, f, 1024), utf8_wide(to, t, 1024), MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+}
+#define fopen u8_fopen
+#define open(p, f) u8_open(p, f)
+#define rename u8_rename
 #else
 #define O_BINARY 0
 #endif
@@ -32,6 +55,9 @@ void hapi_log(const char *line) {
     __android_log_write(ANDROID_LOG_INFO, "mkds", line);
     extern void android_log_line(const char *line);
     android_log_line(line);
+#elif defined(PORT_PC)
+    extern void pc_log_line(const char *line); // windows/main.c: log.txt
+    pc_log_line(line);
 #else
     fprintf(stderr, "%s\n", line);
 #endif
@@ -110,7 +136,7 @@ void hapi_thread_exit(void) {
 }
 
 uint8_t *hapi_vram_banks(void) {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(PORT_VRAM_COPY)
     port_vram_sync();
 #endif
     return g_vram_banks;

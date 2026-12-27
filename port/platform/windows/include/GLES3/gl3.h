@@ -2,6 +2,8 @@
 // the rest is loaded at start (windows/gl_loader.c); glShaderSource turns "#version 300 es" into "#version 330 core".
 #pragma once
 #include <SDL2/SDL_opengl.h>
+#undef near // windows.h
+#undef far
 
 #ifdef __cplusplus
 extern "C" {

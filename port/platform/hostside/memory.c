@@ -6,7 +6,7 @@
 // (0x06000000..0x068a3fff) as the VRAMCNT registers say, the same way the console's memory controller does.
 #include "port.h"
 
-#ifndef _WIN32 // Windows: memory_win.c
+#if !defined(_WIN32) && !defined(PORT_VRAM_COPY) // else memory_win.c
 
 
 #include <errno.h>
