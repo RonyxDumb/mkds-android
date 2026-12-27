@@ -16,7 +16,11 @@ u32 CreateFrmHeapsAndAllocSoundBuffer(NNSiFndHeapHead *heap, void **outBackHeap,
 // Scene function of gSceneFuncs[1] (scene 'Menu' in gSceneNames): copies the callbacks and calls
 // RunScene. Returns 0. Scene 4 (RunSecondMenuScene) also carries the name 'Menu'.
 u32 RunMenuScene(SceneNumbers *sceneNumbers);
+#ifdef PLATFORM_PORT
+void UpdateMenuScene(SceneNumbers *sceneNumbers);
+#else
 void UpdateMenuScene(void);
+#endif
 void WriteMenuSceneRegistersCallback(void);
 // Slot mRelease: releases the current screen (ReleaseMenu, clears gMenuScene), clears bit 0 of
 // gStartupWork.mDemoEndedByInput and, in mode 1, resets the CPU entries 1..7 of mNextEntries

@@ -74,7 +74,11 @@ void FillAndWriteCourseGhostRecord(s32 courseId, u16 entryIndex) {
     u8 lapBytes[0xf];
     u32 tempValue;
 
+#ifdef PLATFORM_PORT
+    cupCourseIndex = FindCupCourseIndex(courseId); // (on the DS the course stays in r0)
+#else
     cupCourseIndex = FindCupCourseIndex();
+#endif
     playerIndex = gRaceSetup->mCurrentEntries[entryIndex].mPlayer.mIndex;
     ghostRecord = gBackupBuffers->mCourseGhostRecord;
     if (cupCourseIndex == -1) {
