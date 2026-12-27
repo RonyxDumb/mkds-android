@@ -160,8 +160,8 @@ static void map_page(uint32_t page) {
         p = mmap(addr, VPAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
     } else {
         int bank = s_page_bank[page];
-        p = mmap(addr, VPAGE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, s_vram_fd,
-                 (off_t) (g_vram_bank_offset[bank] + s_page_offset[page]));
+        uint32_t ofs = bank == VRAM_BANK_COUNT ? VRAM_PORT_EXTRA_OFFSET : g_vram_bank_offset[bank];
+        p = mmap(addr, VPAGE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, s_vram_fd, (off_t) (ofs + s_page_offset[page]));
     }
     if (p != addr) {
         port_fatal("memory: VRAM page %08x remap failed", (unsigned) (uintptr_t) addr);
@@ -172,7 +172,7 @@ void port_vram_remap(int bank) {
     static const uint32_t cnt_offset[VRAM_BANK_COUNT] = {0x240, 0x241, 0x242, 0x243, 0x244, 0x245, 0x246, 0x248, 0x249};
     // Drop the bank's previous pages.
     for (uint32_t page = 0; page < VPAGE_COUNT; page++) {
-        if (s_page_bank[page] == bank) {
+        if (s_page_bank[page] == bank || (bank == VRAM_I && s_page_bank[page] == VRAM_BANK_COUNT)) {
             s_page_bank[page] = -1;
             map_page(page);
         }
@@ -189,5 +189,12 @@ void port_vram_remap(int bank) {
         s_page_bank[page] = (int8_t) bank;
         s_page_offset[page] = off;
         map_page(page);
+    }
+    // The port's extra sprite characters after bank I's (VRAM_PORT_EXTRA_OFFSET).
+    uint32_t extra = (0x06604000 - DS_VRAM_BASE) / VPAGE;
+    if (bank == VRAM_I && base == 0x06600000 && s_page_bank[extra] < 0) {
+        s_page_bank[extra] = VRAM_BANK_COUNT;
+        s_page_offset[extra] = 0;
+        map_page(extra);
     }
 }

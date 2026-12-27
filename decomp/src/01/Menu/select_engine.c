@@ -680,7 +680,7 @@ int AdvanceSelectEngine(void) {
                         gSelectEngine->mSubOamList, gSelectEngine->mSelectEngineAOrBSTable);
     }
     if (gSelectEngine->mState != SELECT_ENGINE_STATE_SLIDE_OUT && gSelectEngine->mState != SELECT_ENGINE_STATE_SLIDE_IN) {
-        PortDrawPageSign(gSelectEngine->mSubOamList);
+        PortDrawExtraButton(gSelectEngine->mSubOamList);
     }
 #else
     DrawLayoutTable(gSelectEngine->mSelectEngineMBncl, gSelectEngine->mSelectEngineMNcer, NULL,
