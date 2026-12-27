@@ -24,7 +24,11 @@
 #include "Main/Sound/sound_system.h"
 
 NNSFndList gSoundSourceUpdateListsStorage_[2] = {{0}};
+#if defined(_WIN32) && defined(__i386__) // COFF on i386: C names have a leading underscore
+__asm__(".globl _gSoundSourceUpdateLists\n.set _gSoundSourceUpdateLists, _gSoundSourceUpdateListsStorage_\n.globl _gSoundSourceSecondUpdateList\n.set _gSoundSourceSecondUpdateList, _gSoundSourceUpdateListsStorage_ + 12");
+#else
 __asm__(".globl gSoundSourceUpdateLists\n.set gSoundSourceUpdateLists, gSoundSourceUpdateListsStorage_\n.globl gSoundSourceSecondUpdateList\n.set gSoundSourceSecondUpdateList, gSoundSourceUpdateListsStorage_ + 12");
+#endif
 
 // Builds the pool of sounds, resets each one, empties the three source lists and zeroes the two pass counters.
 void InitPlayingSoundPool(PlayingSound *sounds, s32 count) {

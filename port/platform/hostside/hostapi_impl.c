@@ -8,10 +8,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <io.h>
+#define fsync _commit
+#define localtime_r(t, tm) localtime_s((tm), (t))
+#else
+#define O_BINARY 0
+#endif
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -103,7 +109,12 @@ void hapi_thread_exit(void) {
     pthread_exit(NULL);
 }
 
-uint8_t *hapi_vram_banks(void) { return g_vram_banks; }
+uint8_t *hapi_vram_banks(void) {
+#ifdef _WIN32
+    port_vram_sync();
+#endif
+    return g_vram_banks;
+}
 void hapi_vram_remap(int bank) { port_vram_remap(bank); }
 
 // ------------------------------------------------------------------------------------------------ ROM and save
@@ -112,7 +123,7 @@ static uint32_t s_rom_size;
 static char s_save_path[512];
 
 bool port_rom_open(const char *path) {
-    int fd = open(path, O_RDONLY);
+    int fd = open(path, O_RDONLY | O_BINARY);
     if (fd < 0) {
         port_log("rom: cannot open %s", path);
         return false;
@@ -176,12 +187,7 @@ bool hapi_save_write(const void *data, uint32_t size) {
 // Two UDP sockets: one on an ephemeral port for everything a station sends and receives directly, one on the fixed
 // beacon port that only listens for beacons (shared by every instance on the device: broadcasts reach them all).
 #include <errno.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <arpa/inet.h>
+#include "net_compat.h"
 
 #include "online.h"
 
@@ -193,58 +199,77 @@ static int s_sock = -1, s_beacon_sock = -1;
 
 // The game has socket functions of its own with the same names (its Wi-Fi library's), which the 32-bit builds link
 // into the same image: take the C library's directly.
-#include <dlfcn.h>
 static struct {
-    int (*socket)(int, int, int);
-    int (*bind)(int, const struct sockaddr *, socklen_t);
-    int (*setsockopt)(int, int, int, const void *, socklen_t);
-    ssize_t (*sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
-    ssize_t (*recvfrom)(int, void *, size_t, int, struct sockaddr *, socklen_t *);
+    int(NETAPI *socket)(int, int, int);
+    int(NETAPI *bind)(int, const struct sockaddr *, net_socklen_t);
+    int(NETAPI *setsockopt)(int, int, int, const void *, net_socklen_t);
+    net_ssize_t(NETAPI *sendto)(int, const void *, int, int, const struct sockaddr *, net_socklen_t);
+    net_ssize_t(NETAPI *recvfrom)(int, void *, int, int, struct sockaddr *, net_socklen_t *);
+#ifndef _WIN32
     int (*getifaddrs)(struct ifaddrs **);
     void (*freeifaddrs)(struct ifaddrs *);
-    int (*getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
-    void (*freeaddrinfo)(struct addrinfo *);
+#endif
+    int(NETAPI *getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
+    void(NETAPI *freeaddrinfo)(struct addrinfo *);
+    int(NETAPI *close)(int);
+#ifdef _WIN32
+    int(NETAPI *ioctlsocket)(int, long, unsigned long *);
+#endif
 } libc_net;
 
 static bool libc_net_load(void) {
     if (libc_net.socket) return true;
-#ifdef __ANDROID__
-    void *libc = dlopen("libc.so", RTLD_NOW);
-#else
-    void *libc = dlopen("libc.so.6", RTLD_NOW);
-#endif
+    void *libc = net_dlopen();
     if (!libc) return false;
-    libc_net.socket = (int (*)(int, int, int)) dlsym(libc, "socket");
-    libc_net.bind = (int (*)(int, const struct sockaddr *, socklen_t)) dlsym(libc, "bind");
-    libc_net.setsockopt = (int (*)(int, int, int, const void *, socklen_t)) dlsym(libc, "setsockopt");
-    libc_net.sendto = (ssize_t (*)(int, const void *, size_t, int, const struct sockaddr *, socklen_t)) dlsym(libc, "sendto");
-    libc_net.recvfrom = (ssize_t (*)(int, void *, size_t, int, struct sockaddr *, socklen_t *)) dlsym(libc, "recvfrom");
-    libc_net.getifaddrs = (int (*)(struct ifaddrs **)) dlsym(libc, "getifaddrs");
-    libc_net.freeifaddrs = (void (*)(struct ifaddrs *)) dlsym(libc, "freeifaddrs");
-    libc_net.getaddrinfo =
-        (int (*)(const char *, const char *, const struct addrinfo *, struct addrinfo **)) dlsym(libc, "getaddrinfo");
-    libc_net.freeaddrinfo = (void (*)(struct addrinfo *)) dlsym(libc, "freeaddrinfo");
-    return libc_net.socket && libc_net.bind && libc_net.setsockopt && libc_net.sendto && libc_net.recvfrom;
+#ifdef _WIN32
+    int(NETAPI * startup)(WORD, WSADATA *) = (int(NETAPI *)(WORD, WSADATA *)) net_dlsym(libc, "WSAStartup");
+    WSADATA wsa;
+    if (!startup || startup(MAKEWORD(2, 2), &wsa) != 0) return false;
+    *(void **) &libc_net.close = net_dlsym(libc, "closesocket");
+    *(void **) &libc_net.ioctlsocket = net_dlsym(libc, "ioctlsocket");
+#else
+    *(void **) &libc_net.close = net_dlsym(libc, "close");
+    *(void **) &libc_net.getifaddrs = net_dlsym(libc, "getifaddrs");
+    *(void **) &libc_net.freeifaddrs = net_dlsym(libc, "freeifaddrs");
+#endif
+    *(void **) &libc_net.socket = net_dlsym(libc, "socket");
+    *(void **) &libc_net.bind = net_dlsym(libc, "bind");
+    *(void **) &libc_net.setsockopt = net_dlsym(libc, "setsockopt");
+    *(void **) &libc_net.sendto = net_dlsym(libc, "sendto");
+    *(void **) &libc_net.recvfrom = net_dlsym(libc, "recvfrom");
+    *(void **) &libc_net.getaddrinfo = net_dlsym(libc, "getaddrinfo");
+    *(void **) &libc_net.freeaddrinfo = net_dlsym(libc, "freeaddrinfo");
+    return libc_net.socket && libc_net.bind && libc_net.setsockopt && libc_net.sendto && libc_net.recvfrom &&
+           libc_net.close;
+}
+
+static void net_set_nonblock(int fd) {
+#ifdef _WIN32
+    unsigned long one = 1;
+    if (libc_net.ioctlsocket) libc_net.ioctlsocket(fd, FIONBIO, &one);
+#else
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+#endif
 }
 
 static int udp_socket(uint16_t port, bool reuse) {
     int fd = libc_net.socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return -1;
     int one = 1;
-    libc_net.setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
+    libc_net.setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (const void *) &one, sizeof(one));
     if (reuse) {
-        libc_net.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        libc_net.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const void *) &one, sizeof(one));
     }
     struct sockaddr_in a = {0};
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_ANY);
     a.sin_port = htons(port);
     if (libc_net.bind(fd, (struct sockaddr *) &a, sizeof(a)) != 0) {
-        port_log("net: cannot bind port %u (%s)", port, strerror(errno));
-        close(fd);
+        port_log("net: cannot bind port %u (%s)", port, net_error_text());
+        libc_net.close(fd);
         return -1;
     }
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    net_set_nonblock(fd);
     return fd;
 }
 
@@ -278,7 +303,7 @@ bool hapi_net_open(void) {
     s_sock = udp_socket(0, false);
     s_beacon_sock = udp_socket(NET_BEACON_PORT, true);
     if (s_sock < 0) {
-        port_log("net: no socket (%s)", strerror(errno));
+        port_log("net: no socket (%s)", net_error_text());
         return false;
     }
     port_log("net: open%s", s_beacon_sock < 0 ? " (beacons cannot be received)" : "");
@@ -286,8 +311,8 @@ bool hapi_net_open(void) {
 }
 
 void hapi_net_close(void) {
-    if (s_sock >= 0) close(s_sock);
-    if (s_beacon_sock >= 0) close(s_beacon_sock);
+    if (s_sock >= 0) libc_net.close(s_sock);
+    if (s_beacon_sock >= 0) libc_net.close(s_beacon_sock);
     s_sock = s_beacon_sock = -1;
 }
 
@@ -302,11 +327,15 @@ void hapi_net_mac(uint8_t *mac) {
         FILE *f = fopen(path, "rb");
         if (!f || fread(s_mac, 1, 6, f) != 6) {
             uint64_t r = hapi_now_ns() ^ ((uint64_t) getpid() << 32);
+#ifdef _WIN32
+            r ^= (uint64_t) time(NULL) * 2654435761u ^ (uint64_t) GetTickCount() << 20;
+#else
             int rnd = open("/dev/urandom", O_RDONLY);
             if (rnd >= 0) {
                 if (read(rnd, &r, sizeof(r)) != (ssize_t) sizeof(r)) r ^= (uint64_t) time(NULL);
                 close(rnd);
             }
+#endif
             s_mac[0] = 0x00, s_mac[1] = 0x09, s_mac[2] = 0xbf; // a DS address
             s_mac[3] = (uint8_t) r, s_mac[4] = (uint8_t) (r >> 8), s_mac[5] = (uint8_t) (r >> 16);
             if (f) fclose(f);
@@ -399,6 +428,7 @@ void hapi_net_send(const HostNetAddr *to, const void *data, uint32_t size) {
     }
     // Broadcast on every interface (a phone sharing its connection as a hotspot has no default route into it), and
     // to this device (other instances, tests).
+#ifndef _WIN32
     struct ifaddrs *list = NULL;
     if (libc_net.getifaddrs && libc_net.getifaddrs(&list) == 0) {
         for (struct ifaddrs *i = list; i; i = i->ifa_next) {
@@ -409,6 +439,7 @@ void hapi_net_send(const HostNetAddr *to, const void *data, uint32_t size) {
         }
         if (libc_net.freeifaddrs) libc_net.freeifaddrs(list);
     }
+#endif
     send_to(htonl(INADDR_BROADCAST), NET_BEACON_PORT, data, size);
     send_to(htonl(INADDR_LOOPBACK), NET_BEACON_PORT, data, size);
 }
@@ -422,14 +453,14 @@ int32_t hapi_net_recv(void *data, uint32_t capacity, HostNetAddr *from) {
         // The local network's beacons are read and dropped.
         online_tick(s_sock);
         struct sockaddr_in a;
-        socklen_t len = sizeof(a);
+        net_socklen_t len = sizeof(a);
         for (int i = 0; i < 16 && s_beacon_sock >= 0; i++) {
             if (libc_net.recvfrom(s_beacon_sock, data, capacity, 0, (struct sockaddr *) &a, &len) < 0) break;
             len = sizeof(a);
         }
         for (int i = 0; i < 16; i++) {
             len = sizeof(a);
-            ssize_t n = libc_net.recvfrom(s_sock, data, capacity, 0, (struct sockaddr *) &a, &len);
+            net_ssize_t n = libc_net.recvfrom(s_sock, data, capacity, 0, (struct sockaddr *) &a, &len);
             if (n < 0) return -1;
             HostNetAddr src = {a.sin_addr.s_addr, ntohs(a.sin_port)};
             int32_t size = online_receive(s_sock, data, (int32_t) n, &src);
@@ -443,8 +474,8 @@ int32_t hapi_net_recv(void *data, uint32_t capacity, HostNetAddr *from) {
     for (int i = 0; i < 2; i++) {
         if (socks[i] < 0) continue;
         struct sockaddr_in a;
-        socklen_t len = sizeof(a);
-        ssize_t n = libc_net.recvfrom(socks[i], data, capacity, 0, (struct sockaddr *) &a, &len);
+        net_socklen_t len = sizeof(a);
+        net_ssize_t n = libc_net.recvfrom(socks[i], data, capacity, 0, (struct sockaddr *) &a, &len);
         if (n >= 0) {
             if (from) {
                 from->ip = a.sin_addr.s_addr;
@@ -457,42 +488,41 @@ int32_t hapi_net_recv(void *data, uint32_t capacity, HostNetAddr *from) {
 }
 
 // ------------------------------------------------------------------------------------------------ internet
-#include <poll.h>
 // Sockets to the internet for Nintendo WFC through Wiimmfi (platform/wfc.c, the router the DS connects to). Handles
 // are the file descriptors; everything is non-blocking but the name lookup.
 static struct {
-    int (*connect)(int, const struct sockaddr *, socklen_t);
-    ssize_t (*send)(int, const void *, size_t, int);
-    ssize_t (*recv)(int, void *, size_t, int);
-    int (*getsockopt)(int, int, int, void *, socklen_t *);
-    int (*close)(int);
+    int(NETAPI *connect)(int, const struct sockaddr *, net_socklen_t);
+    net_ssize_t(NETAPI *send)(int, const void *, int, int);
+    net_ssize_t(NETAPI *recv)(int, void *, int, int);
+    int(NETAPI *getsockopt)(int, int, int, void *, net_socklen_t *);
+    int(NETAPI *poll)(struct pollfd *, unsigned long, int);
 } libc_inet;
 
 static bool libc_inet_load(void) {
     if (libc_inet.connect) return true;
     if (!libc_net_load()) return false;
-#ifdef __ANDROID__
-    void *libc = dlopen("libc.so", RTLD_NOW);
-#else
-    void *libc = dlopen("libc.so.6", RTLD_NOW);
-#endif
+    void *libc = net_dlopen();
     if (!libc) return false;
-    libc_inet.connect = (int (*)(int, const struct sockaddr *, socklen_t)) dlsym(libc, "connect");
-    libc_inet.send = (ssize_t (*)(int, const void *, size_t, int)) dlsym(libc, "send");
-    libc_inet.recv = (ssize_t (*)(int, void *, size_t, int)) dlsym(libc, "recv");
-    libc_inet.getsockopt = (int (*)(int, int, int, void *, socklen_t *)) dlsym(libc, "getsockopt");
-    libc_inet.close = (int (*)(int)) dlsym(libc, "close");
-    return libc_inet.connect && libc_inet.send && libc_inet.recv && libc_inet.getsockopt && libc_inet.close;
+    *(void **) &libc_inet.connect = net_dlsym(libc, "connect");
+    *(void **) &libc_inet.send = net_dlsym(libc, "send");
+    *(void **) &libc_inet.recv = net_dlsym(libc, "recv");
+    *(void **) &libc_inet.getsockopt = net_dlsym(libc, "getsockopt");
+#ifdef _WIN32
+    *(void **) &libc_inet.poll = net_dlsym(libc, "WSAPoll");
+#else
+    *(void **) &libc_inet.poll = net_dlsym(libc, "poll");
+#endif
+    return libc_inet.connect && libc_inet.send && libc_inet.recv && libc_inet.getsockopt && libc_inet.poll;
 }
 
 int32_t hapi_inet_open(int32_t tcp) {
     if (!libc_inet_load()) return -1;
     int fd = libc_net.socket(AF_INET, tcp ? SOCK_STREAM : SOCK_DGRAM, 0);
     if (fd < 0) return -1;
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    net_set_nonblock(fd);
     if (tcp) {
         int one = 1;
-        libc_net.setsockopt(fd, IPPROTO_TCP, 1 /* TCP_NODELAY */, &one, sizeof(one));
+        libc_net.setsockopt(fd, IPPROTO_TCP, 1 /* TCP_NODELAY */, (const void *) &one, sizeof(one));
     } else {
         struct sockaddr_in a = {0};
         a.sin_family = AF_INET;
@@ -507,20 +537,20 @@ int32_t hapi_inet_connect(int32_t h, uint32_t ip, uint32_t port) {
     a.sin_addr.s_addr = ip;
     a.sin_port = htons((uint16_t) port);
     if (libc_inet.connect(h, (struct sockaddr *) &a, sizeof(a)) == 0) return 0;
-    return errno == EINPROGRESS || errno == EAGAIN ? 0 : -1;
+    return net_error_would_block() ? 0 : -1;
 }
 
 int32_t hapi_inet_state(int32_t h) {
     struct pollfd p = {h, POLLOUT, 0};
-    if (poll(&p, 1, 0) <= 0) return 0;
+    if (libc_inet.poll(&p, 1, 0) <= 0) return 0;
     int err = 0;
-    socklen_t len = sizeof(err);
-    if (libc_inet.getsockopt(h, SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0) return -1;
+    net_socklen_t len = sizeof(err);
+    if (libc_inet.getsockopt(h, SOL_SOCKET, SO_ERROR, (void *) &err, &len) != 0 || err != 0) return -1;
     return 1;
 }
 
 int32_t hapi_inet_send(int32_t h, const void *data, uint32_t size, uint32_t ip, uint32_t port) {
-    ssize_t n;
+    net_ssize_t n;
     if (ip) {
         struct sockaddr_in a = {0};
         a.sin_family = AF_INET;
@@ -531,13 +561,13 @@ int32_t hapi_inet_send(int32_t h, const void *data, uint32_t size, uint32_t ip, 
         n = libc_inet.send(h, GUEST_PTR(data), size, MSG_NOSIGNAL);
     }
     if (n >= 0) return (int32_t) n;
-    return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
+    return net_error_would_block() ? 0 : -1;
 }
 
 int32_t hapi_inet_recv(int32_t h, void *data, uint32_t capacity, HostNetAddr *from) {
     struct sockaddr_in a = {0};
-    socklen_t len = sizeof(a);
-    ssize_t n = libc_net.recvfrom(h, GUEST_PTR(data), capacity, 0, (struct sockaddr *) &a, &len);
+    net_socklen_t len = sizeof(a);
+    net_ssize_t n = libc_net.recvfrom(h, GUEST_PTR(data), capacity, 0, (struct sockaddr *) &a, &len);
     if (n > 0) {
         if (from) {
             HostNetAddr *f = GUEST_PTR(from);
@@ -547,11 +577,11 @@ int32_t hapi_inet_recv(int32_t h, void *data, uint32_t capacity, HostNetAddr *fr
         return (int32_t) n;
     }
     if (n == 0) return -2; // the other side closed (TCP)
-    return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
+    return net_error_would_block() ? 0 : -1;
 }
 
 void hapi_inet_close(int32_t h) {
-    if (h >= 0 && libc_inet_load()) libc_inet.close(h);
+    if (h >= 0 && libc_inet_load()) libc_net.close(h);
 }
 
 // The address of a host name (network order), 0 when unknown. Blocking. The test build can name addresses itself:

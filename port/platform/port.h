@@ -55,6 +55,11 @@ extern const uint32_t g_vram_bank_size[VRAM_BANK_COUNT];
 #define VRAM_TOTAL_SIZE 0xa8000u
 // Re-applies the CPU mapping of bank `bank` after its VRAMCNT register changed.
 void port_vram_remap(int bank);
+#ifdef _WIN32
+// Windows (hostside/memory_win.c): the CPU's view of VRAM is a copy; these keep the bank block and it in step.
+void port_vram_sync(void);
+void port_vram_bank_written(int bank, uint32_t off, uint32_t size);
+#endif
 
 // ---------------------------------------------------------------- ROM (card.c)
 bool port_rom_open(const char *path);
