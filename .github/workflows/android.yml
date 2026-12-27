@@ -63,3 +63,73 @@ jobs:
             --title "Mario Kart DS Android $tag" --notes-file "docs/releases/$tag.md" --latest
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The Windows program (port/platform/windows): built here with clang for MinGW, checked on a Windows runner, and
+  # on main added to the release as a zip next to the APK.
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install the tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang lld mingw-w64 ninja-build cmake zip
+      - name: SDL2
+        run: |
+          curl -fsSL -o sdl2.tgz https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-mingw.tar.gz
+          mkdir -p build/deps && tar xzf sdl2.tgz -C build/deps
+      - name: Build
+        run: |
+          cmake -S port -B build/win -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=$PWD/port/win32-toolchain.cmake \
+            -DSDL2_DIR=$PWD/build/deps/SDL2-2.32.10/i686-w64-mingw32
+          ninja -C build/win mkds
+      - name: Package
+        run: |
+          version=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
+          mkdir -p "pkg/mkds-windows-$version"
+          cp build/win/mkds.exe "pkg/mkds-windows-$version/Mario Kart DS.exe"
+          cp port/platform/windows/README.txt "pkg/mkds-windows-$version/README.txt"
+          cp build/deps/SDL2-2.32.10/LICENSE.txt "pkg/mkds-windows-$version/LICENSE-SDL2.txt"
+          cp third_party/xz-embedded/COPYING "pkg/mkds-windows-$version/LICENSE-xz-embedded.txt"
+          (cd pkg && zip -qr "../mkds-windows-$version.zip" "mkds-windows-$version")
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mkds-windows
+          path: mkds-windows-*.zip
+
+  windows-check:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: mkds-windows
+      - name: Start on Windows
+        # The DS's addresses reserved and a VRAM bank followed when it moves (main.c --check).
+        shell: pwsh
+        run: |
+          Expand-Archive mkds-windows-*.zip -DestinationPath .
+          $dir = Get-ChildItem -Directory mkds-windows-* | Select-Object -First 1
+          Set-Location $dir
+          $p = Start-Process -FilePath ".\Mario Kart DS.exe" -ArgumentList "--check" -Wait -PassThru
+          Get-Content check.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+  windows-release:
+    # After the APK's release step (it creates the release): the zip joins it.
+    needs: [build, windows-check]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: mkds-windows
+      - name: Release
+        run: |
+          version=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle)
+          tag="v$version"
+          [ -f "docs/releases/$tag.md" ] || { echo "no notes for $tag"; exit 0; }
+          gh release view "$tag" > /dev/null 2>&1 || { echo "no release $tag"; exit 0; }
+          gh release upload "$tag" "mkds-windows-$version.zip" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

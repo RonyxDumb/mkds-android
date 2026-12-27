@@ -145,9 +145,12 @@ void UpdateKartViewDistancesAndOutOfView(void) {
                     modelsEntry->mShadowModel->mFlags |= 1;
 #ifdef PLATFORM_PORT
                     // The full 3D racers (with their steering animation) up to twice as far as on the DS before the
-                    // flat far model: a phone or PC draws them without effort.
+                    // flat far model: a phone or PC draws them without effort. Objects drawn "Always" (the PC's
+                    // default): every racer in view is the full model, animated.
                     {
+                        extern int port_draw_distance(void);
                         s32 limitY = gKartDistanceLimitsSquared->y * 4, limitX = gKartDistanceLimitsSquared->x * 4;
+                        if (port_draw_distance() == 2) limitY = limitX = gKartDistanceLimitsSquared->z;
                         if (limitY > gKartDistanceLimitsSquared->z) limitY = gKartDistanceLimitsSquared->z;
                         if (limitX > limitY) limitX = limitY;
                         if (distanceSquared <= gKartDistanceLimitsSquared->z && distanceSquared > limitY) {

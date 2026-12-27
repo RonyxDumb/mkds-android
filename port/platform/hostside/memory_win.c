@@ -6,9 +6,20 @@
 // renderer writes into a bank (the display capture) is copied into the CPU's view (port_vram_bank_written).
 #include "port.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(PORT_VRAM_COPY) // PORT_VRAM_COPY: the same on Linux, to test it
+#include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <pthread.h>
+#include <sys/mman.h>
+typedef pthread_mutex_t CRITICAL_SECTION;
+#define InitializeCriticalSection(l) pthread_mutex_init(l, NULL)
+#define EnterCriticalSection pthread_mutex_lock
+#define LeaveCriticalSection pthread_mutex_unlock
+#define GetLastError() 0
+#endif
 
 uint8_t *g_vram_banks;
 const uint32_t g_vram_bank_offset[VRAM_BANK_COUNT] = {0x00000, 0x20000, 0x40000, 0x60000, 0x80000,
@@ -32,9 +43,14 @@ static uint8_t *bank_ptr(int bank, uint32_t off) {
 // Reserves and commits [addr, addr + size), extended to the 64 KiB boundaries Windows works in.
 static bool reserve(uint32_t addr, uint32_t size) {
     uint32_t start = addr & ~0xffffu, end = (addr + size + 0xffffu) & ~0xffffu;
+#ifdef _WIN32
     void *p = VirtualAlloc((void *) (uintptr_t) start, end - start, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+    void *p = mmap((void *) (uintptr_t) start, end - start, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+#endif
     if (p != (void *) (uintptr_t) start) {
-        port_log("memory: cannot reserve %08x+%x (error %lu)", start, end - start, GetLastError());
+        port_log("memory: cannot reserve %08x+%x (error %lu)", start, end - start, (unsigned long) GetLastError());
         return false;
     }
     return true;
@@ -59,7 +75,11 @@ bool port_mem_init(void) {
         !reserve(DS_OAM_BASE, 0x4000) || !reserve(DS_GBA_BASE, 0x4000)) {
         return false;
     }
+#ifdef _WIN32
     g_vram_banks = VirtualAlloc(NULL, VRAM_TOTAL_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+    g_vram_banks = calloc(1, VRAM_TOTAL_SIZE);
+#endif
     if (!g_vram_banks) return false;
     InitializeCriticalSection(&s_lock);
     memset(s_page_bank, -1, sizeof(s_page_bank));
@@ -68,6 +88,9 @@ bool port_mem_init(void) {
     done = true;
     return true;
 }
+
+// At load, before anything else takes the low addresses.
+__attribute__((constructor)) static void reserve_early(void) { port_mem_init(); }
 
 static uint32_t cpu_address(int bank, uint8_t cnt) {
     if (!(cnt & 0x80)) return 0;

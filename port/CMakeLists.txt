@@ -45,6 +45,10 @@ target_include_directories(game PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/platform/include
     )
 target_compile_definitions(game PRIVATE version_EUR)
+if (WIN32)
+    # The game's own C library function of this name meets the Windows C library's (which SDL uses).
+    target_compile_definitions(game PRIVATE _strlwr=mkds_strlwr)
+endif()
 target_compile_options(game PRIVATE
     -std=gnu11
     -include ${CMAKE_CURRENT_SOURCE_DIR}/compat/port_prefix.h
@@ -172,11 +176,21 @@ elseif (WIN32)
         set(SRC ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${GL_SOURCES} ${WIN_SOURCES})
         list(REMOVE_ITEM SRC ${P}/hostside/memory.c)
         list(REMOVE_DUPLICATES SRC)
-        add_executable(mkds WIN32 ${SRC})
-        target_compile_definitions(mkds PRIVATE PORT_PC)
-        target_include_directories(mkds PRIVATE ${SDL2_DIR}/include)
-        target_link_libraries(mkds PRIVATE ${SDL2_DIR}/lib/libSDL2.a ${SDL2_DIR}/lib/libSDL2main.a m
-            setupapi winmm imm32 version ole32 oleaut32 uuid gdi32 comdlg32 shell32 cfgmgr32 pthread ws2_32)
+        set(XZ ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/xz-embedded)
+        list(APPEND SRC ${XZ}/xz_crc32.c ${XZ}/xz_crc64.c ${XZ}/xz_dec_lzma2.c ${XZ}/xz_dec_stream.c)
+        enable_language(RC)
+        add_executable(mkds WIN32 ${SRC} ${P}/windows/mkds.rc)
+        # The version the menu shows and compares with the latest release (app/build.gradle).
+        file(READ ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle GRADLE)
+        string(REGEX MATCH "versionCode ([0-9]+)" _ "${GRADLE}")
+        set(PC_BUILD ${CMAKE_MATCH_1})
+        string(REGEX MATCH "versionName '([0-9]+)\\.([0-9]+)" _ "${GRADLE}")
+        target_compile_definitions(mkds PRIVATE PORT_PC PC_BUILD=${PC_BUILD} PC_VERSION_MAJOR=${CMAKE_MATCH_1}
+            PC_VERSION_MINOR=${CMAKE_MATCH_2} XZ_USE_CRC64 XZ_DEC_ANY_CHECK)
+        target_include_directories(mkds BEFORE PRIVATE ${P}/windows/include ${P}/windows ${SDL2_DIR}/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb ${XZ})
+        target_link_libraries(mkds PRIVATE ${SDL2_DIR}/lib/libSDL2.a ${SDL2_DIR}/lib/libSDL2main.a m opengl32
+            setupapi winmm imm32 version ole32 oleaut32 uuid gdi32 comdlg32 shell32 cfgmgr32 pthread ws2_32 winhttp)
         port_target(mkds)
         port_link_game(mkds)
     endif()
