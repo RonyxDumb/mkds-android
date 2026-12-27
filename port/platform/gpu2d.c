@@ -1128,6 +1128,9 @@ void gpu2d_capture(const FrameSnapshot *f, const uint32_t *engineA, const uint32
             dst[woff + 1] = (uint8_t) (out >> 8);
         }
     }
+#ifdef _WIN32
+    port_vram_bank_written((int) bank, 0, 0x20000);
+#endif
     g_capture_done();
 }
 

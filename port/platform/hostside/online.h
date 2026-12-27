@@ -20,8 +20,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <sys/socket.h>
-#include <sys/types.h>
+#include "net_compat.h"
 
 #include "hostapi.h"
 
@@ -34,9 +33,9 @@ enum { ONLINE_HELLO, ONLINE_DATA, ONLINE_BROADCAST, ONLINE_PROBE, ONLINE_PROBE_A
 struct addrinfo;
 // The C library's functions (the 32-bit builds link the game's own socket functions under the same names).
 typedef struct OnlineLibc {
-    ssize_t (*sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t);
-    int (*getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
-    void (*freeaddrinfo)(struct addrinfo *);
+    net_ssize_t(NETAPI *sendto)(int, const void *, int, int, const struct sockaddr *, net_socklen_t);
+    int(NETAPI *getaddrinfo)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
+    void(NETAPI *freeaddrinfo)(struct addrinfo *);
 } OnlineLibc;
 
 uint32_t online_room_hash(const char *room);

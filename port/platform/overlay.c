@@ -14,11 +14,15 @@
 #include "overlay_section_symbols.h"
 #include "overlay_id_symbols.h"
 
+#ifdef _WIN32
+#define OVERLAY_SECTIONS(n)
+#else
 #define OVERLAY_SECTIONS(n)                                                                                            \
     extern u8 __start_ov##n##_text[] __attribute__((weak)), __stop_ov##n##_text[] __attribute__((weak));               \
     extern u8 __start_ov##n##_rodata[] __attribute__((weak)), __stop_ov##n##_rodata[] __attribute__((weak));           \
     extern u8 __start_ov##n##_data[] __attribute__((weak)), __stop_ov##n##_data[] __attribute__((weak));               \
     extern u8 __start_ov##n##_bss[] __attribute__((weak)), __stop_ov##n##_bss[] __attribute__((weak));
+#endif
 OVERLAY_SECTIONS(000)
 OVERLAY_SECTIONS(001)
 OVERLAY_SECTIONS(002)
@@ -32,7 +36,11 @@ typedef struct Overlay {
     u8 *initial_data; // copy of .data taken before the game starts
 } Overlay;
 
+#ifdef _WIN32 // single image (COFF has no __start_ / __stop_ symbols): the overlays are not in sections of their own
+#define R(n, s) {NULL, NULL}
+#else
 #define R(n, s) {__start_ov##n##_##s, __stop_ov##n##_##s}
+#endif
 static Overlay s_overlays[4] = {
     {R(000, text), R(000, rodata), R(000, data), R(000, bss), NULL},
     {R(001, text), R(001, rodata), R(001, data), R(001, bss), NULL},
@@ -107,10 +115,15 @@ u8 ARM9_TEXT_START[4];
 u8 OV000_TEXT_START[4], OV001_TEXT_START[4], OV002_CTOR_START[4];
 u8 OV000_BSS_END[4], OV001_BSS_END[4], OV002_BSS_END[4];
 // Overlay ids are encoded in the address of these symbols.
-#define OVERLAY_ID_SYMBOL(n) __asm__(".globl SDK_OVERLAY_OV00" #n "_ID\n.set SDK_OVERLAY_OV00" #n "_ID, " #n);
+#if defined(_WIN32) && defined(__i386__) // COFF on i386: C names have a leading underscore
+#define ASM_NAME "_"
+#else
+#define ASM_NAME ""
+#endif
+#define OVERLAY_ID_SYMBOL(n) __asm__(".globl " ASM_NAME "SDK_OVERLAY_OV00" #n "_ID\n.set " ASM_NAME "SDK_OVERLAY_OV00" #n "_ID, " #n);
 OVERLAY_ID_SYMBOL(0)
 OVERLAY_ID_SYMBOL(1)
 OVERLAY_ID_SYMBOL(2)
 OVERLAY_ID_SYMBOL(3)
-__asm__(".globl SDK_IRQ_STACKSIZE\n.set SDK_IRQ_STACKSIZE, 0x800");
-__asm__(".globl SDK_SYS_STACKSIZE\n.set SDK_SYS_STACKSIZE, 0x1000");
+__asm__(".globl " ASM_NAME "SDK_IRQ_STACKSIZE\n.set " ASM_NAME "SDK_IRQ_STACKSIZE, 0x800");
+__asm__(".globl " ASM_NAME "SDK_SYS_STACKSIZE\n.set " ASM_NAME "SDK_SYS_STACKSIZE, 0x1000");

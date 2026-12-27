@@ -5,7 +5,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#if defined(_WIN32)
+#if defined(_WIN32) && defined(PORT_SM64_STATIC) // mkds-android: linked into the program
+    #define SM64_LIB_FN
+#elif defined(_WIN32)
     #ifdef SM64_LIB_EXPORT
         #define SM64_LIB_FN __declspec(dllexport)
     #else

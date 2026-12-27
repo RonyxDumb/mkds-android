@@ -88,6 +88,10 @@ add_library(sm64 STATIC ${SM64_SOURCES})
 target_include_directories(sm64 PRIVATE ${SM64}/src/decomp/include)
 target_compile_definitions(sm64 PRIVATE GBI_FLOATS VERSION_US NO_SEGMENTED_MEMORY SM64_LIB_EXPORT)
 target_compile_options(sm64 PRIVATE -O2 -fno-strict-aliasing -fPIC -w)
+if (WIN32)
+    # One program: the library's functions are neither exported nor imported (libsm64.h: SM64_LIB_FN).
+    target_compile_definitions(sm64 PRIVATE PORT_SM64_STATIC)
+endif()
 
 # ------------------------------------------------------------------ platform layer
 set(P ${CMAKE_CURRENT_SOURCE_DIR}/platform)
@@ -125,11 +129,18 @@ endif()
 function(port_target T)
     target_include_directories(${T} PRIVATE ${GEN}/include ${P}/include ${P} ${P}/gl ${CMAKE_CURRENT_SOURCE_DIR}/guest
         ${SM64}/src)
-    target_compile_definitions(${T} PRIVATE version_EUR)
+    target_compile_definitions(${T} PRIVATE version_EUR PORT_SM64_STATIC)
     target_compile_options(${T} PRIVATE -O2 -fno-strict-aliasing -fwrapv -Wall -Wno-unused-function
         $<$<COMPILE_LANGUAGE:C>:-std=gnu11>)
     # The game writes to some of its constant data (pointers patched into tables): no read-only relocations.
-    target_link_options(${T} PRIVATE -Wl,--no-undefined -Wl,-z,norelro)
+    if (WIN32)
+        # The DS address space (0x01ff0000..0x09000000) is reserved at start: the program sits above it, at a fixed
+        # address; 4 GiB of address space on 64-bit Windows.
+        target_link_options(${T} PRIVATE -static -Wl,--image-base=0x20000000 -Wl,--disable-dynamicbase
+            -Wl,--large-address-aware -Wl,--stack,16777216)
+    else()
+        target_link_options(${T} PRIVATE -Wl,--no-undefined -Wl,-z,norelro)
+    endif()
     if (ANDROID)
         target_link_options(${T} PRIVATE -Wl,-z,max-page-size=16384)
     endif()
@@ -174,6 +185,29 @@ elseif (ANDROID)
     target_link_libraries(mkds PRIVATE android log EGL GLESv3 aaudio m dl)
     port_target(mkds)
     port_link_game(mkds)
+elseif (WIN32)
+    # Windows (i686): the PC front end (windows/, SDL2) and a headless test program (host/, software renderers).
+    list(REMOVE_ITEM GAME_SIDE_SOURCES ${P}/hostside/memory.c)
+    set(SRC ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${HOST_SOURCES})
+    list(REMOVE_ITEM SRC ${P}/hostside/memory.c)
+    list(REMOVE_DUPLICATES SRC)
+    add_executable(mkds_test ${SRC})
+    target_link_libraries(mkds_test PRIVATE m pthread ws2_32)
+    port_target(mkds_test)
+    port_link_game(mkds_test)
+    if (EXISTS ${P}/windows/main.c)
+        file(GLOB WIN_SOURCES CONFIGURE_DEPENDS ${P}/windows/*.c)
+        set(SRC ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${GL_SOURCES} ${WIN_SOURCES})
+        list(REMOVE_ITEM SRC ${P}/hostside/memory.c)
+        list(REMOVE_DUPLICATES SRC)
+        add_executable(mkds WIN32 ${SRC})
+        target_compile_definitions(mkds PRIVATE PORT_PC)
+        target_include_directories(mkds PRIVATE ${SDL2_DIR}/include)
+        target_link_libraries(mkds PRIVATE ${SDL2_DIR}/lib/libSDL2.a ${SDL2_DIR}/lib/libSDL2main.a m
+            setupapi winmm imm32 version ole32 oleaut32 uuid gdi32 comdlg32 shell32 cfgmgr32 pthread ws2_32)
+        port_target(mkds)
+        port_link_game(mkds)
+    endif()
 else()
     # Headless test build for Linux (i386, or AArch64 with the guest image in process).
     set(SRC ${GAME_SIDE_SOURCES} ${RENDER_SOURCES} ${HOST_SOURCES})

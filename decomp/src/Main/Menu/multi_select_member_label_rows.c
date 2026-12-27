@@ -6,4 +6,8 @@ const LabelMessageRow gMultiSelectMemberMainLabelRows[2] = {{0, 0xbe, 0xd, 0, 5}
 const LabelMessageRow gMultiSelectMemberSubLabelRowsStorage_[9] = {
     {0, 0x82, 0xd, 0, -1}, {1, 0x82, 0xd, 2, -1}, {2, 0x82, 0xd, 4, -1}, {3, 0x82, 0xd, 6, -1}, {4, 0x82, 0xd, 8, -1},
     {5, 0x82, 0xd, 10, -1}, {6, 0x82, 0xd, 12, -1}, {7, 0x82, 0xd, 14, -1}, {8, 0x78, 0xd, 17, 6}};
+#if defined(_WIN32) && defined(__i386__) // COFF on i386: C names have a leading underscore
+__asm__(".globl _gMultiSelectMemberSubLabelRows\n.set _gMultiSelectMemberSubLabelRows, _gMultiSelectMemberSubLabelRowsStorage_");
+#else
 __asm__(".globl gMultiSelectMemberSubLabelRows\n.set gMultiSelectMemberSubLabelRows, gMultiSelectMemberSubLabelRowsStorage_");
+#endif
