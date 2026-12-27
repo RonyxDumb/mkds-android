@@ -176,6 +176,18 @@ void PortCheatsItems(KartItems *kartItems) {
 // The roulette's result: the item box override (the player's) or the CPU item box; no items for the CPU rivals.
 s32 PortCheatItemResult(KartItems *kartItems, s32 result) {
     if (!PortCheatsAllowed()) return result;
+    // Random items (Settings, byte 46 bit 5; issue #109): any item of the race's, whatever the place.
+    if ((g_port_settings[46] & 0x20) && result != ITEM_INFO_NONE) {
+        RandomState64 *random = &gRaceProgress->mLocalRandom;
+        s32 items[ITEM_INFO_TERESA + 1], count = 0, i;
+        for (i = 0; i <= ITEM_INFO_TERESA; i++) {
+            if (gItemInfos[i].mEnabled) items[count++] = i;
+        }
+        if (count > 0) {
+            random->mValue = random->mMultiplier * random->mValue + random->mIncrement;
+            result = items[(u32) (((random->mValue >> 32) * (u64) count) >> 32)];
+        }
+    }
     s32 player = kartItems->mKartIndex == gRaceSetup->mEntryIndex;
     s32 choice = PortCheatValue(player ? PORT_CHEAT_ITEM : PORT_CHEAT_CPU_ITEM);
     if (choice > 0 && choice <= ITEM_INFO_TERESA + 1) return choice - 1;

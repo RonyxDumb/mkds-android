@@ -144,6 +144,7 @@ final class ControlsView extends View {
         mAutoAccel = OptionsScreen.autoAccelerate(c);
         mBigDrift = OptionsScreen.bigDrift(c);
         mStickDriftOn = OptionsScreen.prefs(c).getBoolean("stick_drift", false);
+        mAnalog = OptionsScreen.prefs(c).getBoolean("analog_steer", false);
         mTurboOn = (OptionsScreen.settingByte(c, 47) & 3) != 0;
         mSteering = OptionsScreen.steering(c);
         mFixedStick = OptionsScreen.fixedStick(c) || mSteering == 1; // the D-pad has a place of its own
@@ -530,6 +531,12 @@ final class ControlsView extends View {
             if (android.os.SystemClock.uptimeMillis() >= mAReleaseUntil) buttons |= Native.A;
             else buttons &= ~Native.A;
         }
+        if (mAnalog && (buttons & (Native.LEFT | Native.RIGHT)) != 0) {
+            boolean stickHeld = false;
+            for (int i = 0; i < mFingers.size(); i++) stickHeld |= mFingers.valueAt(i).role == ROLE_STICK;
+            int steer = stickHeld ? mTouchSteer : (mStickButtons & (Native.LEFT | Native.RIGHT)) != 0 ? mPadSteer : 0;
+            if (steer != 0) buttons |= (steer & 0xff) << 16;
+        }
         if (mExtTouching && !mTouching) Native.setInput(buttons, true, mExtX, mExtY);
         else Native.setInput(buttons, mTouching, mTouchX, mTouchY);
     }
@@ -631,9 +638,30 @@ final class ControlsView extends View {
         if (mSteering == -2) mSteering = 2;
     }
 
+    // Analog steering (issue #112): how far the stick is pushed sideways, -127..127, sent with the buttons; the game
+    // turns the kart that much of a full turn (decomp kart_motion.c). Off: the DS's digital left and right.
+    private boolean mAnalog;
+    private int mTouchSteer, mPadSteer;
+
+    void setPadSteer(float x) {
+        mPadSteer = Math.round(Math.max(-1f, Math.min(1f, x)) * 127);
+    }
+
+    boolean analog() {
+        return mAnalog;
+    }
+
     private int stickDirection(Finger f) {
         float dx = f.x - f.x0, dy = f.y - f.y0, dead = (mFixedStick ? mStick.r : mUnit * 1.2f) * 0.22f;
         int bits = 0;
+        if (mAnalog) {
+            float full = (mFixedStick ? mStick.r : mUnit * 1.2f) * 0.9f;
+            mTouchSteer = Math.round(Math.max(-1f, Math.min(1f, dx / full)) * 127);
+            dead = full * 0.08f; // a small push is already a small turn
+            if (Math.abs(dx) > dead) bits |= dx < 0 ? Native.LEFT : Native.RIGHT;
+            if (Math.abs(dy) > full * 0.25f && Math.abs(dy) > Math.abs(dx) * 0.45f) bits |= dy < 0 ? Native.UP : Native.DOWN;
+            return bits;
+        }
         // Wide left/right sectors (steering), narrower up/down.
         if (Math.abs(dx) > dead && Math.abs(dx) > Math.abs(dy) * 0.45f) bits |= dx < 0 ? Native.LEFT : Native.RIGHT;
         if (Math.abs(dy) > dead && Math.abs(dy) > Math.abs(dx) * 0.45f) bits |= dy < 0 ? Native.UP : Native.DOWN;

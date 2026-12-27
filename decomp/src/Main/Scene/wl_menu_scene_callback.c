@@ -130,7 +130,7 @@ void FillStartupWork(void) {
         // course, the CPU characters) differ on each start.
         extern int port_setting(int id);
         extern u32 port_clock_seed(void);
-        if (port_setting(46)) random->mValue ^= (u64) port_clock_seed() << 8 ^ 0x12345678;
+        if (port_setting(46) & 1) random->mValue ^= (u64) port_clock_seed() << 8 ^ 0x12345678;
     }
 #endif
     random->mMultiplier = RANDOM_STATE64_MULTIPLIER;

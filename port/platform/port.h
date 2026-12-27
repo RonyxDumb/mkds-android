@@ -86,6 +86,7 @@ typedef struct PortInput {
     bool touching;
     uint16_t touch_x, touch_y; // 0..255, 0..191
     bool lid_closed;
+    int8_t steer; // analog steering, -127..127 (0: digital, the left and right bits alone)
 } PortInput;
 void port_input_set(const PortInput *in);
 void port_input_get(PortInput *out);

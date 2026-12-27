@@ -52,6 +52,15 @@
 #include "Main/Item/kart_items_collision_hits.h"
 #include "Main/Kart/point_link_follow_data.h"
 #include "Main/System/init_after_startup.h"
+#ifdef PLATFORM_PORT
+// Extreme CPUs (Settings, byte 46 bit 3; issue #108): in VS races on this device only (not online, not in the Grand
+// Prix, Time Trials or missions).
+static BOOL PortExtremeCpu(void) {
+    extern int port_setting(int id);
+    extern _Bool port_wm7_active(void);
+    return (port_setting(46) & 8) && gRaceSetup->mMode == MODE_VS && !port_wm7_active();
+}
+#endif
 
 const s32 gKartAiRaceStartBoostRandomLimitsIndex0[9] = {0xb33, 0, 0, 0, 0, 0, 0, 0, 0};
 const s32 gKartAiRaceStartBoostRandomLimitsIndex1[9] = {0x1000, 0x1000, 0xe66, 0x800, 0x333, 0, 0, 0, 0};
@@ -414,7 +423,11 @@ void PickKartAiTargetKart(KartAi *kartAi) {
     if (value != GetRaceUpdateFramesMod8()) {
         return;
     }
-    if (gRaceSetup->mCpuDifficulty != CPU_DIFFICULTY_HARD) {
+    if (gRaceSetup->mCpuDifficulty != CPU_DIFFICULTY_HARD
+#ifdef PLATFORM_PORT
+        && !PortExtremeCpu() // extreme CPUs go after the kart ahead of them, as hard ones do
+#endif
+    ) {
         return;
     }
     value = GetKartRank(value);
@@ -1057,8 +1070,19 @@ void AdvanceRaceKartAiSpeedLimit(struct KartAiRaceSpeedLimit *raceSpeedLimit, st
                 raceSpeedLimit->mTurnSpeedLimit =
                     MUL_FIXED12_NO_ROUND(0x1000 - MUL_FIXED12_NO_ROUND(turnExcessRatio, 0x668), 0xa000);
             }
+#ifdef PLATFORM_PORT
+            if (PortExtremeCpu()) {
+                // Extreme CPUs (issue #108): no slowing down to wait for the player, always at their limit, and a
+                // little faster than it.
+                raceSpeedLimit->mSpeedLimitBeforeTurn = speedLimit;
+                raceSpeedLimit->mSpeedLimitReduced = 0;
+                speedLimit = MUL_FIXED12_NO_ROUND(speedLimit, 0x10cd);
+            } else
+#endif
+            {
             AdvanceKartAiSpeedLimitByRank(raceSpeedLimit, kartAi, speedLimit);
             speedLimit = raceSpeedLimit->mSpeedLimitBeforeTurn;
+            }
         }
         if (raceSpeedLimit->mTurnSpeedLimit < speedLimit) {
             speedLimit = raceSpeedLimit->mTurnSpeedLimit;

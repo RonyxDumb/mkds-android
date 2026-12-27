@@ -497,6 +497,9 @@ final class OptionsScreen {
                 i -> put("big_drift", i == 1));
         toggle(g, "Drift button by the stick", "A second R beside the stick, for the steering thumb (move it with "
                 + "Edit layout)", prefs(mActivity).getBoolean("stick_drift", false), v -> put("stick_drift", v));
+        toggle(g, "Analog steering", "The kart turns as far as the stick is pushed (touch stick and gamepad); off: "
+                + "full left or right, as on the DS", prefs(mActivity).getBoolean("analog_steer", false),
+                v -> put("analog_steer", v));
         segmented(g, "Turbo button", new String[] {"Off", "On"}, Math.min(1, settingByte(mActivity, 47) & 3),
                 i -> putByte(47, (settingByte(mActivity, 47) & ~3) | i));
         toggleBit(g, "Swap item and drift", "L drifts and R uses the item while driving", 47, 4);
@@ -619,8 +622,15 @@ final class OptionsScreen {
                         .show();
             }
         });
-        toggleByte(g, "Random seed from the clock", "The random course and the CPU picks change on each start "
-                + "(read at the start; off: as on the DS)", 46);
+        toggleBit(g, "Random seed from the clock", "The random course and the CPU picks change on each start "
+                + "(read at the start; off: as on the DS)", 46, 1);
+        segmented(g, "Items on the track", new String[] {"1× (DS)", "2×", "4×"}, Math.min(2, settingByte(mActivity, 46) >> 1 & 3),
+                i -> putByte(46, settingByte(mActivity, 46) & ~6 | i << 1));
+        toggleBit(g, "Extreme CPUs", "VS races on this device: the CPUs never slow down to wait for you, drive a "
+                + "little faster and chase the racer ahead", 46, 8);
+        toggleBit(g, "Randomizer", "Grand Prix and VS on this device: every racer's character and kart, yours too, "
+                + "are drawn at random", 46, 0x10);
+        toggleBit(g, "Random items", "Item boxes give any item, whatever your place (not online)", 46, 0x20);
         LinearLayout look = group("App icon");
         segmented(look, "Icon", new String[] {"Original", "Fan art"}, appIcon(mActivity), i -> setAppIcon(mActivity, i));
         LinearLayout lang = group("Language");

@@ -113,7 +113,7 @@ void android_set_input(int buttons, bool touching, int x, int y) {
         extern void *host_low_alloc(size_t size);
         in = host_low_alloc(sizeof(*in));
     }
-    *in = (PortInput) {(uint16_t) buttons, touching, (uint16_t) x, (uint16_t) y, false};
+    *in = (PortInput) {(uint16_t) buttons, touching, (uint16_t) x, (uint16_t) y, false, (int8_t) (buttons >> 16)};
     guest_input_set(in);
 }
 

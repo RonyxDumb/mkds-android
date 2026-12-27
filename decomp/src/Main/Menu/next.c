@@ -25,6 +25,29 @@
 #include "Main/Menu/menu_connection_kind.h"
 #include "Main/Menu/menu_shared_clear.h"
 
+#ifdef PLATFORM_PORT
+// Randomizer (Settings, byte 46 bit 4; issue #109): in Grand Prix and VS races of this console alone, every racer's
+// character and kart, the player's too, are drawn at random when the race is set up.
+void InitCharacterKartPicks(CharacterKartPicks *picks);
+static void PortRandomizeEntries(void) {
+    extern int port_setting(int id);
+    CharacterKartPicks *picks = gMenuScene->mCharacterKartPicks;
+    RaceSetupCopy *copy = GetRaceSetupCopy();
+    u32 character, kart;
+    u8 entryIndex;
+    if (!(port_setting(46) & 0x10) || gStartupWork->mConnectionKind != CONNECTION_KIND_NONE) return;
+    if (copy->mMode != MODE_GRAND_PRIX && copy->mMode != MODE_VS) return;
+    InitCharacterKartPicks(picks);
+    PickRandomCharactersAndKarts(picks);
+    for (entryIndex = 0; entryIndex < 8; entryIndex++) {
+        if (entryIndex != 0 && copy->mMode != MODE_GRAND_PRIX && copy->mEntries[entryIndex].mCharacterIndex < 0) continue;
+        GetEntryCharacterAndKart(picks, entryIndex, &character, &kart);
+        copy->mEntries[entryIndex].mCharacterIndex = character;
+        copy->mEntries[entryIndex].mKartIndex = kart;
+    }
+}
+#endif
+
 #pragma thumb on
 void SetNextGrandPrixEntries(void) {
     u8 entryIndex;
@@ -178,6 +201,9 @@ void SetNextRaceSetupFromCopy(void) {
         if (GetRaceSetupCopy()->mMode != MODE_BATTLE && GetRaceSetupCopy()->mMode != MODE_VS) {
             GetRaceSetupCopy()->mUseTeams = 0;
         }
+#ifdef PLATFORM_PORT
+        PortRandomizeEntries();
+#endif
         switch (GetRaceSetupCopy()->mMode) {
             case MODE_GRAND_PRIX:
                 SetNextGrandPrixEntries();

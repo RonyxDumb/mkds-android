@@ -27,6 +27,7 @@ int g_port_course; // tests: a course to race instead of the chosen one (decomp 
 int g_port_vram_trace; // tests: MKDS_VRAMTRACE, the VRAM transfer tasks
 int g_port_look_back; // X held with the look-back option (decomp camera.c)
 int g_port_turbo;     // the app's Turbo button is held (decomp port_cheats_impl.h)
+int g_port_steer;     // analog steering, -127..127, 0: digital (decomp kart_motion.c)
 int g_port_mission; // tests: MKDS_MISSION (decomp next.c)
 uint16_t g_port_cup_thumbs[4][PORT_CUP_THUMB_W * PORT_CUP_THUMB_H]; // decomp select_cup_grid.c
 uint32_t g_port_cup_thumb_count, g_port_cup_thumb_seq;
@@ -143,6 +144,7 @@ static void update_input_registers(void) {
     // bit 2): L and R trade places while the player drives.
     extern int port_setting(int id);
     g_port_turbo = (in.buttons & 0x4000) != 0;
+    g_port_steer = (in.buttons & (PAD_LEFT | PAD_RIGHT)) ? in.steer : 0;
     in.buttons &= (uint16_t) ~0x7000;
     if ((port_setting(47) & 4) && port_race_driving()) {
         uint16_t l = in.buttons & PAD_L, r = in.buttons & PAD_R;

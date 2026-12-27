@@ -1145,8 +1145,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             float x = event.getAxisValue(MotionEvent.AXIS_X) + event.getAxisValue(MotionEvent.AXIS_HAT_X);
             float y = event.getAxisValue(MotionEvent.AXIS_Y) + event.getAxisValue(MotionEvent.AXIS_HAT_Y);
             int stick = 0;
-            if (x < -0.4f) stick |= Native.LEFT;
-            if (x > 0.4f) stick |= Native.RIGHT;
+            float side = mControls.analog() ? 0.12f : 0.4f; // analog steering: a small tilt of the stick turns a little
+            if (x < -side) stick |= Native.LEFT;
+            if (x > side) stick |= Native.RIGHT;
+            mControls.setPadSteer(event.getAxisValue(MotionEvent.AXIS_X));
             if (y < -0.4f) stick |= Native.UP;
             if (y > 0.4f) stick |= Native.DOWN;
             // Triggers: some gamepads report them as brake and gas.

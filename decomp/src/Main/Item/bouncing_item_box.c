@@ -321,7 +321,15 @@ void DrawOrthoQuadsWithModel(OrthoQuadModel *model) {
     PORT_IO_WRITE(reg_G3_MTX_IDENTITY, 0);
     PORT_IO_WRITE(reg_G3_MTX_MODE, 2);
     PORT_IO_WRITE(reg_G3_MTX_IDENTITY, 0);
+#ifdef PLATFORM_PORT
+    {
+        // Widescreen (issue #114): the ink blots spread over the whole width, as they cover the 4:3 screen on a DS.
+        extern int g_port_aspect;
+        PORT_IO_WRITE(reg_G3_MTX_SCALE, g_port_aspect > 0x1555 ? (s32) ((s64) 0x64000 * g_port_aspect / 0x1555) : 0x64000);
+    }
+#else
     PORT_IO_WRITE(reg_G3_MTX_SCALE, 0x64000);
+#endif
     PORT_IO_WRITE(reg_G3_MTX_SCALE, 0x64000);
     PORT_IO_WRITE(reg_G3_MTX_SCALE, 0x64000);
     quadIndex = 0;
