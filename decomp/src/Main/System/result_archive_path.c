@@ -622,10 +622,10 @@ void LoadArchiveSlotsForScene(s32 sceneNumber) {
         case SCENE_TEST:
             LoadArchiveSlotForScene(ARCHIVE_SLOT_SCENE, sceneNumber);
 #ifdef PLATFORM_PORT
-            // Without an archive of its own on the card, the Emblem scene's: the choices the Test scene shows are
-            // the emblem editor's.
-            if (gArchiveSlots->mSlots[ARCHIVE_SLOT_SCENE].mLoaded == 0) {
-                LoadArchiveSlotForScene(ARCHIVE_SLOT_SCENE, SCENE_EMBLEM);
+            // The card has Test.carc (fonts and the choices' graphics) but not its texts (Test_us.carc...): the choices
+            // the Test scene shows are the emblem editor's, and so are their texts.
+            if (gArchiveSlots->mSlots[ARCHIVE_SLOT_SCENE_LANGUAGE].mLoaded == 0) {
+                LoadArchiveSlotForScene(ARCHIVE_SLOT_SCENE_LANGUAGE, SCENE_EMBLEM);
             }
 #endif
             LoadArchiveSlotForScene(ARCHIVE_SLOT_CHARACTER_KART_SELECT, sceneNumber);

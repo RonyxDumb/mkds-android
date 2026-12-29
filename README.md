@@ -80,7 +80,8 @@ the computer players do not always find their way. The extra cups keep no record
 - **Trees without collision** in Desert Hills, an object that no course has.
 - **Unused Block City stage** (`mini_block_course`) in the place of the N64 Block Fort in single player battles.
 - **Unlisted mission**: the missions of `mission.mr` that no level lists. The one chosen here starts in the place of
-  any mission of Mission Mode; it keeps no record.
+  any mission of Mission Mode; it keeps no record. Their maps are not on the card, only their settings (course, class,
+  character, goal): they run on the course's own map, and most cannot be won.
 - **Test scene**: the developers' scene (the fonts' characters and the emblem editor's question), in the place of
   Records on the title screen. X: next page, left / right: next table, A: back to the title.
 - **Japanese keyboard**, with the voiced, half-voiced and small kana maps the game loads without using them.

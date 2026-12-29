@@ -142,6 +142,11 @@ static inline s32 DispCapIsConnectionActiveNotEndingWithError(void) {
 
 void SetDispCapMode(s32 mode) {
     gDispCap->mMode = mode;
+#ifdef PLATFORM_PORT
+    // In a race the VRAM banks a capture needs are with the ARM7 (wireless), which turned the blend off even when
+    // asked for. The renderer does it here, without any bank.
+    if (mode == DISP_CAP_MODE_BLEND) return;
+#endif
     if (gWvrState.mState == BANK_SHARE_ACTIVE) {
         gDispCap->mMode = DISP_CAP_MODE_OFF;
     }

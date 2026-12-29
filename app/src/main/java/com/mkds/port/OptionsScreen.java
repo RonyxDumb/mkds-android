@@ -670,7 +670,7 @@ final class OptionsScreen {
                 + "Time Trials or with other players)", 45, 0x10);
         toggleBit(race, "Unused Block City stage", "Battle: the N64 Block Fort becomes mini_block_course, a stage "
                 + "left unfinished (single player)", 47, 0x80);
-        String[] missions = new String[29];
+        String[] missions = new String[26];
         missions[0] = "Off";
         for (int i = 1; i < missions.length; i++) missions[i] = "No. " + i;
         segmentedByte(race, "Unlisted mission", missions, GameSettings.UNLISTED_MISSION);
@@ -684,8 +684,8 @@ final class OptionsScreen {
         toggleBit(sound, "Music only", "A sound mode the game never sets: music without the sound effects (from the "
                 + "next screen or race)", 47, 0x20);
         footnote("Left unfinished by the developers: something may look wrong or stop the game. Unlisted mission: any "
-                + "mission you choose in Mission Mode becomes this one, without a rank in your save; some have no "
-                + "goal that can be reached (pause to quit). The eight unused courses are on the cup screen: touch "
+                + "mission you choose in Mission Mode becomes this one, without a rank in your save; their maps are not "
+                + "in the game's files, so most have nothing to collect and cannot be won (pause to quit). The eight unused courses are on the cup screen: touch "
                 + "RETRO GRAND PRIX.");
     }
 

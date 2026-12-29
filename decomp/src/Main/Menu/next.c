@@ -52,11 +52,13 @@ static void PortRandomizeEntries(void) {
 
 #ifdef PLATFORM_PORT
 // Unlisted missions (port_unused.h): mission.mr holds more rows than the table of the levels lists. The n-th row that
-// is whole and that no cell of the table names (a cell is the row's number, from 1), or -1.
+// is whole and that no cell of the table names (a cell is the row's number, from 1), or -1. None has its map on the card
+// (mrNN_tool.nkm): they run on the course's own, without their coins or gates. The two on the boss stages, whose boss
+// is in the missing map, are left out (mr24 stopped the game), and so is mr46, with a class that does not exist.
 #define PORT_MISSION_FILE_ROWS 0x80
 static BOOL PortMissionRowOk(const MissionFileRow *row) {
     s32 i;
-    if (row->mCourseId == 0 || row->mCourseId > COURSE_ID_MR_STAGE4 || row->mEngineIndex > ENGINE_CLASS_FAST ||
+    if (row->mCourseId == 0 || row->mCourseId >= COURSE_ID_MR_STAGE1 || row->mEngineIndex > ENGINE_CLASS_FAST ||
         row->mCharacterIndex0 > 12 || row->mKartIndex0 > 36) {
         return FALSE;
     }
@@ -290,12 +292,11 @@ void SetNextRaceSetupFromCopy(void) {
                 s32 unlistedRow = PortUnlistedMissionRow(PORT_UNUSED_MISSION);
                 port_log("unlisted mission %d: row %d", (int) PORT_UNUSED_MISSION, (int) unlistedRow);
                 if (unlistedRow >= 0) {
-                    u8 course = GetRaceSetupCopy()->mMissionFileRows[unlistedRow].mCourseId;
                     rowIndex = unlistedRow;
                     g_port_unlisted_mission = 1;
-                    // It has no level: level 1's place, in the boss column on the boss stages (their introduction).
+                    // It has no level: level 1's place.
                     tableRowColumn[0] = 1;
-                    tableRowColumn[1] = course >= COURSE_ID_MR_STAGE1 ? 9 : 1;
+                    tableRowColumn[1] = 1;
                 }
             }
             if (g_port_unlisted_mission == 0)

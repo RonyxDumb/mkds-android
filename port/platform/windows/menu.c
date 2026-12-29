@@ -169,7 +169,7 @@ static const Item ITEMS[] = {
         BIT("Moving &paintings (Luigi's Mansion)", 47, 0x10),
         BIT("&Trees without collision (Desert Hills)", 45, 0x10),
         BIT("Unused Block &City stage (for N64 Block Fort)", 47, 0x80),
-        CHOICE("Unlisted &mission", 29, 0, "Off|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28"),
+        CHOICE("Unlisted &mission", 29, 0, "Off|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25"),
         SEP,
         BIT("Test &scene (in the place of Records)", 47, 0x40),
         BIT("&Japanese keyboard", 45, 0x20),
