@@ -326,6 +326,7 @@ final class SoundTest {
     private int mMute;
     private float mListScroll;
     private boolean mClosed;
+    private final java.util.HashSet<Integer> mPressed = new java.util.HashSet<>();
 
     SoundTest(Activity activity, File rom, Host host) {
         mActivity = activity;
@@ -390,7 +391,11 @@ final class SoundTest {
     /** Gamepad and keyboard keys. True when taken. */
     boolean onKey(KeyEvent e) {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
-        switch (e.getKeyCode()) {
+        // A key released here was pressed here (not the A that opened the screen in the game's menu).
+        int code = e.getKeyCode();
+        if (down && e.getRepeatCount() == 0) mPressed.add(code);
+        else if (!down && !mPressed.remove(code)) return true;
+        switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (down) select(mSelected - 1);
                 return true;

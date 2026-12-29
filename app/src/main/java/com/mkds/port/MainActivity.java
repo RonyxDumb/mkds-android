@@ -462,19 +462,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         }
 
         @Override
-        public void openSoundTest() {
-            // Over the options, the game still paused; the options come back when it closes.
-            if (mSoundTest != null || mRoot == null || !sStarted) return;
-            mSoundTest = new SoundTest(MainActivity.this, romFile(), () -> {
-                mSoundTest = null;
-                hideSystemBars();
-            });
-            mRoot.addView(mSoundTest.view(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT));
-            mSoundTest.view().bringToFront();
-        }
-
-        @Override
         public void editLayout() {
             // The editor is drawn by the controls over the paused game; the options come back after it.
             if (mOptions != null) mOptions.close();
@@ -497,6 +484,24 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     .show();
         }
     };
+
+    // The Sound Test (Options > Settings > Sound Test in the game): over the game, which is paused while it is open.
+    private void openSoundTest() {
+        if (mSoundTest != null || mRoot == null || !sStarted) return;
+        Native.setPaused(true);
+        mSoundTest = new SoundTest(this, romFile(), () -> {
+            mSoundTest = null;
+            if (mControls != null) mControls.setVisibility(View.VISIBLE);
+            if (sStarted && mResumed && mOptions == null) Native.setPaused(false);
+            hideSystemBars();
+        });
+        if (mControls != null) mControls.setVisibility(View.INVISIBLE);
+        View v = mSoundTest.view();
+        v.setTranslationZ(getResources().getDisplayMetrics().density * 96); // over the controls and any panel
+        mRoot.addView(v, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        v.bringToFront();
+    }
 
     private void showOptions() {
         if (mOptions != null || mRoot == null) return;
@@ -599,6 +604,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 if (mOptions != null) mOptions.openSection(3);
                 break;
             case GameSettings.SHARE_LOG: mOptionsHost.shareLog(); break;
+            case GameSettings.SOUND_TEST: openSoundTest(); break;
             case GameSettings.RESTART: restartGame(); break;
             case GameSettings.EMBLEM: {
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
