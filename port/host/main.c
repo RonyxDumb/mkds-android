@@ -113,6 +113,20 @@ static bool on_frame(const FrameSnapshot *f, uint64_t n) {
         }
     }
     guest_input_set(in);
+    // Tests: MKDS_SOUNDTEST=frame:sequence[:mute[:stop frame]] starts the Sound Test at that frame (and ends it).
+    if (getenv("MKDS_SOUNDTEST")) {
+        unsigned long long at = 0, stop = 0;
+        int seq = 0;
+        unsigned mute = 0;
+        sscanf(getenv("MKDS_SOUNDTEST"), "%llu:%d:%x:%llu", &at, &seq, &mute, &stop);
+        if (n == at) guest_sound_test(seq, mute, true);
+        if (stop && n == stop) guest_sound_test(-1, 0, false);
+        if (n >= at && n % 60 == 0) {
+            uint32_t ticks = 0;
+            int32_t playing = guest_sound_test_state(&ticks);
+            port_log("sound test: playing %d ticks %u", (int) playing, (unsigned) ticks);
+        }
+    }
     s_audio_accum += 48000.0 / 59.8261;
     int samples = (int) s_audio_accum;
     s_audio_accum -= samples;

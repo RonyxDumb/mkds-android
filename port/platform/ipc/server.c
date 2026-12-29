@@ -52,7 +52,9 @@ static void *audio_thread(void *arg) {
     static int16_t chunk[1024 * 2];
     for (;;) {
         uint32_t audio_rate = atomic_load(&s->audio_rate);
-        if (audio_rate && !atomic_load(&s->paused)) {
+        // The Sound Test plays while the game is paused.
+        if (audio_rate && (!atomic_load(&s->paused) || atomic_load(&s->sound_test_req_seq) >= 0 ||
+                           atomic_load(&s->sound_test_playing) >= 0)) {
             uint32_t target = audio_rate / 25, burst = atomic_load(&s->audio_burst) * 3;
             if (target < burst) target = burst;
             if (target > IPC_AUDIO_RING / 2) target = IPC_AUDIO_RING / 2;
@@ -111,7 +113,7 @@ int main(int argc, char **argv) {
 
     uint32_t rate = atomic_load(&s->vblank_rate), paused = 0, input_seq = 0, flush = 0, captures = 0;
     int32_t aspect = 0;
-    uint32_t name_seq = 0, emblem_seq = 0, settings_seq = atomic_load(&s->settings_seq);
+    uint32_t name_seq = 0, emblem_seq = 0, settings_seq = atomic_load(&s->settings_seq), sound_test_seq = 0;
     guest_set_vblank_rate(rate);
     if (atomic_load(&s->language)) guest_set_language(atomic_load(&s->language));
     guest_set_settings(s->settings);
@@ -157,6 +159,15 @@ int main(int argc, char **argv) {
             memcpy(v, s->settings, sizeof(v));
             guest_set_settings(v);
         }
+        uint32_t ts = atomic_load(&s->sound_test_seq);
+        if (ts != sound_test_seq) {
+            sound_test_seq = ts;
+            guest_sound_test(atomic_load(&s->sound_test_req_seq), atomic_load(&s->sound_test_mute),
+                             atomic_load(&s->sound_test_restart) != 0);
+        }
+        uint32_t ticks = 0;
+        atomic_store(&s->sound_test_playing, guest_sound_test_state(&ticks));
+        atomic_store(&s->sound_test_ticks, ticks);
         uint32_t es = atomic_load(&s->emblem_seq);
         if (es != emblem_seq) {
             emblem_seq = es;

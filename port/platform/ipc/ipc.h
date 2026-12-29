@@ -41,8 +41,14 @@ typedef struct IpcShared {
     _Atomic uint32_t settings_seq;    // counts the app's changes of settings (its Settings panel)
     _Atomic uint32_t emblem_seq;      // counts the changes of emblem
     uint8_t emblem[4096];             // a picture for the player's emblem (32 x 32 RGBA)
+    _Atomic uint32_t sound_test_seq;  // counts the Sound Test requests (seq and mute below)
+    _Atomic int32_t sound_test_req_seq;
+    _Atomic uint32_t sound_test_mute;
+    _Atomic uint32_t sound_test_restart;
 
     // game -> app
+    _Atomic int32_t sound_test_playing; // the Sound Test's sequence playing, -1 none
+    _Atomic uint32_t sound_test_ticks;
     _Atomic uint32_t frame_count;
     _Atomic uint32_t frame_slot; // the middle buffer of the triple buffer | IPC_FRAME_NEW
     _Atomic uint32_t audio_write, audio_read;

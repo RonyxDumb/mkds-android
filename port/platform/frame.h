@@ -8,6 +8,17 @@ extern "C" {
 #endif
 
 #define PORT_SETTINGS 48
+
+// The app's Sound Test (platform/sound.c): one of the sound archive's sequences played alone, the game's own sound
+// set aside. The app writes seq and mute and counts req; the sound driver answers with playing and ticks.
+typedef struct PortSoundTest {
+    volatile uint32_t req;     // counts the requests
+    volatile int32_t seq;      // the sequence to play (its number in the archive), -1: end the test
+    volatile uint32_t mute;    // tracks not heard, bit n for track n
+    volatile uint32_t ticks;   // sequence ticks played
+    volatile int32_t playing;  // the sequence playing, -1 none (ended, or it could not be loaded)
+} PortSoundTest;
+extern PortSoundTest g_port_sound_test;
 #define PORT_CUP_THUMB_W 80 // as in decomp select_cup_grid.c
 #define PORT_CUP_THUMB_H 88
 

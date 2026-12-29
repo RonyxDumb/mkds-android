@@ -37,6 +37,7 @@ __attribute__((section(".guest_header"), used)) const GuestHeader g_guest_header
     .player_name = (uint32_t) (uintptr_t) g_port_player_name,
     .settings = (uint32_t) (uintptr_t) g_port_settings,
     .emblem = (uint32_t) (uintptr_t) g_port_emblem,
+    .sound_test = (uint32_t) (uintptr_t) &g_port_sound_test,
     .frame_count = (uint32_t) (uintptr_t) &g_frame_count,
     .lockstep_ready = (uint32_t) (uintptr_t) &g_lockstep_ready,
     .lockstep_done = (uint32_t) (uintptr_t) &g_lockstep_done,

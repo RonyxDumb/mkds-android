@@ -376,6 +376,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             mControls.cancelEditing();
             return;
         }
+        if (mSoundTest != null) {
+            mSoundTest.close();
+            return;
+        }
         if (mOptions != null) {
             mOptions.close();
             return;
@@ -386,6 +390,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     // ------------------------------------------------------------------------------------------ options
     private FrameLayout mRoot;
     private OptionsScreen mOptions;
+    private SoundTest mSoundTest;
 
     // What the options screen and the game's Options menu ask the app for.
     private final OptionsScreen.Host mOptionsHost = new OptionsScreen.Host() {
@@ -454,6 +459,19 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         @Override
         public void remapGamepad() {
             GamepadMapping.showEditor(MainActivity.this);
+        }
+
+        @Override
+        public void openSoundTest() {
+            // Over the options, the game still paused; the options come back when it closes.
+            if (mSoundTest != null || mRoot == null || !sStarted) return;
+            mSoundTest = new SoundTest(MainActivity.this, romFile(), () -> {
+                mSoundTest = null;
+                hideSystemBars();
+            });
+            mRoot.addView(mSoundTest.view(), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+            mSoundTest.view().bringToFront();
         }
 
         @Override
@@ -914,6 +932,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateVoice();
         holdWifi(false);
         mSleptInRace = sStarted && Native.isDriving() && !Native.isNet();
+        if (mSoundTest != null) mSoundTest.close(); // its music stops, the game's sound comes back
         if (sStarted) Native.setPaused(true);
     }
 
@@ -1032,6 +1051,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (mLanguageScreen != null && mLanguageScreen.onKey(event)) return true;
+        if (mSoundTest != null) return mSoundTest.onKey(event);
         if (mOptions != null) return mOptions.onKey(event) || super.dispatchKeyEvent(event);
         if (mControls != null && mControls.isEditing()) {
             if (event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B && event.getAction() == KeyEvent.ACTION_DOWN) {

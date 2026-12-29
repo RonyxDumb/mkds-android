@@ -14,6 +14,7 @@
 #include <stdlib.h>
 
 #include "hostapi.h"
+#include "frame.h"
 #include <string.h>
 
 #include "types.h"
@@ -559,6 +560,8 @@ static int32_t read_arg(Track *t, int type) {
     }
 }
 
+static bool sound_test_muted(const Track *t);
+
 // Runs the track until it waits. Returns false when the track ended.
 static bool track_step(Track *t) {
     Player *pl = &s_players[t->player];
@@ -594,7 +597,7 @@ static bool track_step(Track *t) {
             int key = cmd + t->transpose;
             if (key < 0) key = 0;
             if (key > 127) key = 127;
-            if (run && !t->mute) note_on(t, key, velocity, length > 0 ? length : -1);
+            if (run && !t->mute && !sound_test_muted(t)) note_on(t, key, velocity, length > 0 ? length : -1);
             t->porta_key = key;
             if (t->note_wait && run) {
                 t->wait = length;
@@ -887,7 +890,10 @@ static void update_channel_params(Channel *c) {
     c->step = rate / s_output_rate;
 }
 
+static void sound_test_frame(void);
+
 static void driver_frame(void) {
+    sound_test_frame();
     for (int p = 0; p < PLAYERS; p++) {
         Player *pl = &s_players[p];
         if (!pl->active || pl->paused) continue;
@@ -914,6 +920,199 @@ static void driver_frame(void) {
         s_shared->mChannelStatus = chstat;
     }
 }
+
+// ------------------------------------------------------------------------------------------------ sound test
+// The app's Sound Test: one sequence of the game's sound archive (sound_data.sdat in the ROM) played alone by this
+// driver, with the bank and wave archives the archive gives it. The game's own sound is set aside while the test
+// runs (the driver's state is saved, and restored when the test ends). The app asks through g_port_sound_test
+// (guest_sound_test: seq >= 0 plays, -2 stops the sequence, -1 ends the test); the request is taken at the
+// driver's next frame, on the audio thread.
+PortSoundTest g_port_sound_test = {0, -1, 0, 0, -1};
+
+#define TEST_PLAYER 0
+static bool s_test_active;
+static Channel s_saved_ch[CHANNELS];
+static Track s_saved_tracks[TRACKS];
+static Player s_saved_players[PLAYERS];
+static uint32_t s_saved_locked;
+static uint8_t *s_test_bank; // the bank, copied (its wave archive links are written)
+
+// A file of the ROM's file system by name, anywhere in it.
+static const uint8_t *rom_file(const uint8_t *rom, uint32_t rom_size, const char *name, uint32_t *size) {
+    uint32_t fnt = rd32(rom + 0x40), fnt_size = rd32(rom + 0x44), fat = rd32(rom + 0x48);
+    if (fnt >= rom_size || fnt + fnt_size > rom_size) return NULL;
+    uint32_t dirs = rd16(rom + fnt + 6);
+    size_t len = strlen(name);
+    for (uint32_t d = 0; d < dirs && d < 4096; d++) {
+        const uint8_t *entry = rom + fnt + d * 8;
+        uint32_t sub = rd32(entry), id = rd16(entry + 4);
+        if (sub >= fnt_size) continue;
+        const uint8_t *q = rom + fnt + sub, *end = rom + fnt + fnt_size;
+        while (q < end && *q) {
+            uint32_t n = *q & 0x7f;
+            bool dir = *q & 0x80;
+            if (q + 1 + n > end) break;
+            if (!dir && n == len && !memcmp(q + 1, name, len)) {
+                uint32_t start = rd32(rom + fat + id * 8), stop = rd32(rom + fat + id * 8 + 4);
+                if (start > stop || stop > rom_size) return NULL;
+                *size = stop - start;
+                return rom + start;
+            }
+            q += 1 + n + (dir ? 2 : 0);
+            if (!dir) id++;
+        }
+    }
+    return NULL;
+}
+
+// A file of the sound archive by file ID.
+static const uint8_t *sdat_file(const uint8_t *sdat, uint32_t sdat_size, uint32_t id, uint32_t *size) {
+    uint32_t fat = rd32(sdat + 0x20);
+    if (fat + 12 > sdat_size || id >= rd32(sdat + fat + 8)) return NULL;
+    uint32_t off = rd32(sdat + fat + 12 + id * 16), len = rd32(sdat + fat + 16 + id * 16);
+    if (off > sdat_size || len > sdat_size - off) return NULL;
+    *size = len;
+    return sdat + off;
+}
+
+// Entry `index` of the INFO block's list `kind` (0 sequences, 2 banks, 3 wave archives), or NULL.
+static const uint8_t *sdat_info(const uint8_t *sdat, uint32_t sdat_size, int kind, uint32_t index) {
+    uint32_t info = rd32(sdat + 0x18);
+    if (info + 0x28 > sdat_size) return NULL;
+    uint32_t list = info + rd32(sdat + info + 8 + kind * 4);
+    if (list + 4 > sdat_size || index >= rd32(sdat + list)) return NULL;
+    uint32_t off = rd32(sdat + list + 4 + index * 4);
+    if (!off || info + off + 12 > sdat_size) return NULL;
+    return sdat + info + off;
+}
+
+static void sound_test_stop_all(void) {
+    for (int p = 0; p < PLAYERS; p++) player_stop(p, true);
+    for (int i = 0; i < CHANNELS; i++) {
+        if (s_ch[i].active) channel_stop(&s_ch[i]);
+    }
+    s_locked_channels = 0;
+}
+
+static bool sound_test_start(int seq) {
+    uint32_t rom_size = 0, sdat_size = 0, size = 0;
+    const uint8_t *rom = hapi_rom(&rom_size);
+    const uint8_t *sdat = rom ? rom_file(rom, rom_size, "sound_data.sdat", &sdat_size) : NULL;
+    if (!sdat || sdat_size < 0x40 || memcmp(sdat, "SDAT", 4)) return false;
+    const uint8_t *si = sdat_info(sdat, sdat_size, 0, (uint32_t) seq);
+    if (!si) return false;
+    const uint8_t *sseq = sdat_file(sdat, sdat_size, rd16(si), &size);
+    if (!sseq || size < 0x1c || memcmp(sseq, "SSEQ", 4)) return false;
+    uint32_t data_off = rd32(sseq + 0x18);
+    if (data_off >= size) return false;
+    const uint8_t *bi = sdat_info(sdat, sdat_size, 2, rd16(si + 4));
+    if (!bi) return false;
+    uint32_t bank_size = 0;
+    const uint8_t *sbnk = sdat_file(sdat, sdat_size, rd16(bi), &bank_size);
+    if (!sbnk || bank_size < 0x3c || memcmp(sbnk, "SBNK", 4)) return false;
+    uint8_t *bank = malloc(bank_size);
+    if (!bank) return false;
+    memcpy(bank, sbnk, bank_size);
+    for (int a = 0; a < 4; a++) { // the wave archives, used in place in the ROM
+        uint32_t link = 0;
+        uint16_t wa = rd16(bi + 4 + a * 2);
+        const uint8_t *wi = wa != 0xffff ? sdat_info(sdat, sdat_size, 3, wa) : NULL;
+        uint32_t wsize = 0;
+        const uint8_t *swar = wi ? sdat_file(sdat, sdat_size, rd16(wi), &wsize) : NULL;
+        if (swar && wsize >= 0x3c && !memcmp(swar, "SWAR", 4)) link = (uint32_t) (uintptr_t) swar;
+        bank[0x18 + a * 8] = (uint8_t) link;
+        bank[0x19 + a * 8] = (uint8_t) (link >> 8);
+        bank[0x1a + a * 8] = (uint8_t) (link >> 16);
+        bank[0x1b + a * 8] = (uint8_t) (link >> 24);
+        memset(bank + 0x1c + a * 8, 0, 4);
+    }
+    sound_test_stop_all();
+    free(s_test_bank);
+    s_test_bank = bank;
+    Player *pl = &s_players[TEST_PLAYER];
+    memset(pl->tracks, -1, sizeof(pl->tracks));
+    pl->bank = bank;
+    pl->tempo = 120;
+    pl->tempo_ratio = 256;
+    pl->tempo_counter = 240;
+    pl->volume = si[6];
+    pl->ext_fader = 0;
+    pl->ticks = 0;
+    pl->prio = 64;
+    pl->paused = false;
+    int ti = alloc_track();
+    if (ti < 0) return false;
+    const uint8_t *base = sseq + data_off;
+    track_init(&s_tracks[ti], TEST_PLAYER, base, base);
+    pl->tracks[0] = (int8_t) ti;
+    if (s_shared) {
+        for (int i = 0; i < 16; i++) s_shared->mPlayer[TEST_PLAYER].mVariable[i] = -1;
+    }
+    pl->active = true;
+    return true;
+}
+
+// The number of the track in its player (the sequence's track number).
+static int track_number(const Track *t) {
+    const Player *pl = &s_players[t->player];
+    for (int i = 0; i < 16; i++) {
+        if (pl->tracks[i] == track_index(t)) return i;
+    }
+    return -1;
+}
+
+static bool sound_test_muted(const Track *t) {
+    if (!s_test_active || t->player != TEST_PLAYER) return false;
+    int n = track_number(t);
+    return n >= 0 && (g_port_sound_test.mute >> n & 1);
+}
+
+static void sound_test_frame(void) {
+    static uint32_t s_done;
+    PortSoundTest *st = &g_port_sound_test;
+    if (st->req != s_done) {
+        s_done = st->req;
+        int seq = st->seq;
+        if (seq >= 0) {
+            if (!s_test_active) { // the game's sound is set aside
+                memcpy(s_saved_ch, s_ch, sizeof(s_ch));
+                memcpy(s_saved_tracks, s_tracks, sizeof(s_tracks));
+                memcpy(s_saved_players, s_players, sizeof(s_players));
+                s_saved_locked = s_locked_channels;
+                s_test_active = true;
+            }
+            st->playing = sound_test_start(seq) ? seq : -1;
+            st->ticks = 0;
+        } else if (seq == -2 && s_test_active) { // the sequence stops, the test goes on
+            sound_test_stop_all();
+            st->playing = -1;
+        } else if (seq == -1 && s_test_active) {
+            sound_test_stop_all();
+            free(s_test_bank);
+            s_test_bank = NULL;
+            memcpy(s_ch, s_saved_ch, sizeof(s_ch));
+            memcpy(s_tracks, s_saved_tracks, sizeof(s_tracks));
+            memcpy(s_players, s_saved_players, sizeof(s_players));
+            s_locked_channels = s_saved_locked;
+            s_test_active = false;
+            st->playing = -1;
+        }
+    }
+    if (!s_test_active) return;
+    const Player *pl = &s_players[TEST_PLAYER];
+    if (st->playing >= 0 && !pl->active) st->playing = -1; // the sequence ended
+    st->ticks = pl->ticks;
+    // Muted tracks: their sounding notes are released.
+    for (int i = 0; i < CHANNELS; i++) {
+        Channel *c = &s_ch[i];
+        if (c->active && c->sequenced && c->track >= 0 && sound_test_muted(&s_tracks[c->track]) &&
+            c->env_state != ENV_RELEASE) {
+            c->env_state = ENV_RELEASE;
+        }
+    }
+}
+
+bool port_sound_test_active(void) { return s_test_active || g_port_sound_test.seq >= 0; }
 
 // ------------------------------------------------------------------------------------------------ mixing
 // The capture runs at 32000 Hz: its delays (2 samples for the surround, 24 for the headphones) at the output rate.

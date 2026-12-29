@@ -77,6 +77,8 @@ bool guest_load(void) {
         return false;
     }
     s->magic = IPC_MAGIC;
+    atomic_store(&s->sound_test_req_seq, -1);
+    atomic_store(&s->sound_test_playing, -1);
     g_capture_done = capture_done;
     atomic_store(&s->frame_slot, 1);
     s_front = 0;
@@ -280,6 +282,18 @@ void guest_set_emblem(const uint8_t *rgba) {
     if (!s) return;
     memcpy(s->emblem, rgba, sizeof(s->emblem));
     atomic_fetch_add(&s->emblem_seq, 1);
+}
+void guest_sound_test(int seq, uint32_t mute, bool restart) {
+    if (!s) return;
+    atomic_store(&s->sound_test_req_seq, seq);
+    atomic_store(&s->sound_test_mute, mute);
+    atomic_store(&s->sound_test_restart, restart);
+    atomic_fetch_add(&s->sound_test_seq, 1);
+}
+int32_t guest_sound_test_state(uint32_t *ticks) {
+    if (!s) return -1;
+    if (ticks) *ticks = atomic_load(&s->sound_test_ticks);
+    return atomic_load(&s->sound_test_playing);
 }
 uint64_t guest_frame_count(void) { return s ? atomic_load(&s->frame_count) : 0; }
 void guest_set_lockstep(void *ready, void *done) { (void) ready, (void) done; }

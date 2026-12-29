@@ -48,6 +48,7 @@ final class OptionsScreen {
         void editLayout();
         void shareLog();
         void remapGamepad();
+        void openSoundTest();
     }
 
     static final String PREFS = "mkds";
@@ -481,6 +482,9 @@ final class OptionsScreen {
                 i -> putInt("music_volume", 4 - i));
         segmented(g, "Sound effects volume", levels, 4 - Math.min(4, prefs(mActivity).getInt("sound_volume", 0)),
                 i -> putInt("sound_volume", 4 - i));
+        LinearLayout test = group("Sound Test");
+        action(test, "Sound Test", "Every music and jingle of the game, with its notes on a piano roll",
+                mHost::openSoundTest);
     }
 
     private void buildControls() {

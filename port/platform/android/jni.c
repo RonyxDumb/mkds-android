@@ -120,14 +120,36 @@ JNIEXPORT void JNICALL Java_com_mkds_port_Native_setInput(JNIEnv *env, jclass cl
     android_set_input(buttons, touching, x, y);
 }
 
+static bool s_paused, s_sound_test;
+
 JNIEXPORT void JNICALL Java_com_mkds_port_Native_setPaused(JNIEnv *env, jclass cls, jboolean paused) {
     (void) env, (void) cls;
     guest_set_paused(paused);
+    s_paused = paused;
     extern void android_audio_pause(bool paused);
-    android_audio_pause(paused);
+    android_audio_pause(paused && !s_sound_test);
     if (paused) {
         guest_save_flush();
     }
+}
+
+// The Sound Test (SoundTest.java): seq >= 0 plays that sequence of the sound archive alone (from the start when it is
+// another one or restart is set), -1 ends the test; mute: tracks not heard. The audio output runs during the test even with the game paused.
+JNIEXPORT void JNICALL Java_com_mkds_port_Native_soundTest(JNIEnv *env, jclass cls, jint seq, jint mute,
+                                                           jboolean restart) {
+    (void) env, (void) cls;
+    s_sound_test = seq != -1;
+    guest_sound_test(seq, (uint32_t) mute, restart);
+    extern void android_audio_pause(bool paused);
+    android_audio_pause(s_paused && !s_sound_test);
+}
+
+// The sequence playing (-1 none) in the high half, the ticks played in the low half.
+JNIEXPORT jlong JNICALL Java_com_mkds_port_Native_soundTestState(JNIEnv *env, jclass cls) {
+    (void) env, (void) cls;
+    uint32_t ticks = 0;
+    int32_t playing = guest_sound_test_state(&ticks);
+    return (jlong) ((uint64_t) (uint32_t) playing << 32 | ticks);
 }
 
 // The options screen: the largest 3D scale (0 = as the display needs) and frame interpolation above 60 Hz.

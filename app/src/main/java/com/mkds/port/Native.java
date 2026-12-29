@@ -115,4 +115,13 @@ final class Native {
     static final int XR_STATUS_WIDTH = 880, XR_STATUS_HEIGHT = 120;
 
     private Native() {}
+
+    /**
+     * The Sound Test: plays sequence seq of the sound archive alone, from the start when it is another one or restart
+     * is set (-1 ends the test and gives the game its sound back); mute: tracks not heard, bit n for track n.
+     */
+    static native void soundTest(int seq, int mute, boolean restart);
+
+    /** The Sound Test's sequence playing (-1 none) in the high 32 bits, the ticks played in the low 32 bits. */
+    static native long soundTestState();
 }
