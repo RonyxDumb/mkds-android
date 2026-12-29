@@ -123,6 +123,32 @@ void NNS_G3dDraw1Mat1Shp(NNSG3dResMdl *resMdl, u32 matId, u32 shpId, BOOL sendMa
     }
 }
 
+#ifdef PLATFORM_PORT
+// On the DS the billboard's matrix, its position and its scale are consecutive words, sent to the geometry FIFO
+// together after the packed commands. Here they are separate variables placed anywhere by the compiler: they are
+// sent from one buffer, in that order (issue #98: the bodies of Big Bully and King Bob-omb, under a billboard node,
+// were drawn far off the screen).
+static void SendBillboardTail(const void *rotation, const Vec3 *pos, const Vec3 *scale) {
+    u32 words[15];
+    MI_CpuCopy8(rotation, words, 36);
+    words[9] = (u32) pos->x;
+    words[10] = (u32) pos->y;
+    words[11] = (u32) pos->z;
+    words[12] = (u32) scale->x;
+    words[13] = (u32) scale->y;
+    words[14] = (u32) scale->z;
+    MIi_CpuSend32(words, &reg_G3X_GXFIFO, sizeof(words));
+}
+
+// The packed commands (POP, MTX_MODE, LOAD_4x3, SCALE) with their arguments, then the matrix, position and scale.
+static void SendBillboardPacked(u32 packedOps, const u32 *opArgs, const void *rotation, const Vec3 *pos,
+                                const Vec3 *scale) {
+    PORT_IO_WRITE(reg_G3X_GXFIFO, packedOps);
+    MIi_CpuSend32(opArgs, &reg_G3X_GXFIFO, 8);
+    SendBillboardTail(rotation, pos, scale);
+}
+#endif
+
 // SBC command for a billboard node.
 void NNSi_G3dFuncSbc_BB(NNSG3dRS *state, u32 mode) {
     u32 restoreIdx;
@@ -186,15 +212,27 @@ void NNSi_G3dFuncSbc_BB(NNSG3dRS *state, u32 mode) {
             MIi_CpuSend32(gSbcBillboardOpArgs, &reg_G3X_GXFIFO, 8);
             MIi_CpuSend32(NNS_G3dGlbGetInvWV(), &reg_G3X_GXFIFO, 0x30);
             PORT_IO_WRITE(reg_G3X_GXFIFO, 0x1b19);
+#ifdef PLATFORM_PORT
+            SendBillboardTail(gSbcBillboardMatrix, pos, scaleVec);
+#else
             MIi_CpuSend32(gSbcBillboardMatrix, &reg_G3X_GXFIFO, 0x3c);
+#endif
         } else if (NNS_G3dGlb.mFlag & G3D_GLB_FLAG_USE_CAMERA) {
             PORT_IO_WRITE(reg_G3X_GXFIFO, 0x171012);
             MIi_CpuSend32(gSbcBillboardOpArgs, &reg_G3X_GXFIFO, 8);
             MIi_CpuSend32(NNS_G3dGlbGetInvV(), &reg_G3X_GXFIFO, 0x30);
             PORT_IO_WRITE(reg_G3X_GXFIFO, 0x1b19);
+#ifdef PLATFORM_PORT
+            SendBillboardTail(gSbcBillboardMatrix, pos, scaleVec);
+#else
             MIi_CpuSend32(gSbcBillboardMatrix, &reg_G3X_GXFIFO, 0x3c);
+#endif
         } else {
+#ifdef PLATFORM_PORT
+            SendBillboardPacked(gSbcBillboardPackedOps[0], gSbcBillboardOpArgs, gSbcBillboardMatrix, pos, scaleVec);
+#else
             MIi_CpuSend32(gSbcBillboardPackedOps, &reg_G3X_GXFIFO, 0x48);
+#endif
         }
     }
     if (timing == 3) {
@@ -287,15 +325,27 @@ void NNSi_G3dFuncSbc_BBY(NNSG3dRS *state, u32 mode) {
             MIi_CpuSend32(gSbcBillboardYOpArgs, &reg_G3X_GXFIFO, 8);
             MIi_CpuSend32(NNS_G3dGlbGetInvWV(), &reg_G3X_GXFIFO, 0x30);
             PORT_IO_WRITE(reg_G3X_GXFIFO, 0x1b19);
+#ifdef PLATFORM_PORT
+            SendBillboardTail(gSbcBillboardYAxes, pos, scaleVec);
+#else
             MIi_CpuSend32(gSbcBillboardYAxes, &reg_G3X_GXFIFO, 0x3c);
+#endif
         } else if (NNS_G3dGlb.mFlag & G3D_GLB_FLAG_USE_CAMERA) {
             PORT_IO_WRITE(reg_G3X_GXFIFO, 0x171012);
             MIi_CpuSend32(gSbcBillboardYOpArgs, &reg_G3X_GXFIFO, 8);
             MIi_CpuSend32(NNS_G3dGlbGetInvV(), &reg_G3X_GXFIFO, 0x30);
             PORT_IO_WRITE(reg_G3X_GXFIFO, 0x1b19);
+#ifdef PLATFORM_PORT
+            SendBillboardTail(gSbcBillboardYAxes, pos, scaleVec);
+#else
             MIi_CpuSend32(gSbcBillboardYAxes, &reg_G3X_GXFIFO, 0x3c);
+#endif
         } else {
+#ifdef PLATFORM_PORT
+            SendBillboardPacked(gSbcBillboardYPackedOps[0], gSbcBillboardYOpArgs, gSbcBillboardYAxes, pos, scaleVec);
+#else
             MIi_CpuSend32(gSbcBillboardYPackedOps, &reg_G3X_GXFIFO, 0x48);
+#endif
         }
     }
     if (timing == 3) {

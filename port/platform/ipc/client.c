@@ -140,16 +140,29 @@ static void *read_stderr(void *arg) {
 const char *ipc_start(const char *exe, const char *rom, const char *save, const char *dir, uint32_t vblank_rate) {
     static char err[1200];
     if (!s) return "The shared memory for the game could not be created.";
+    // Where the app's libraries may not be executed (an app moved to an SD card or kept in a secure container: issue
+    // #115), the program is run by the system's dynamic linker, which only maps it, as it maps the app's libraries.
+#ifdef __LP64__
+    static const char linker[] = "/system/bin/linker64";
+#else
+    static const char linker[] = "/system/bin/linker";
+#endif
+    bool through_linker = false;
     if (access(exe, X_OK) != 0) {
-        snprintf(err, sizeof(err), "The game program is missing or not executable (%s: %s).", exe, strerror(errno));
-        return err;
+        int why = errno;
+        if (access(exe, R_OK) != 0 || access(linker, X_OK) != 0) {
+            snprintf(err, sizeof(err), "The game program is missing or not executable (%s: %s).", exe, strerror(why));
+            return err;
+        }
+        port_log("game program not executable (%s), started through %s", strerror(why), linker);
+        through_linker = true;
     }
     atomic_store(&s->vblank_rate, vblank_rate);
     atomic_store(&s->state, IPC_STARTING);
     char block_arg[16], vram_arg[16];
     snprintf(block_arg, sizeof(block_arg), "%d", s_block_fd);
     snprintf(vram_arg, sizeof(vram_arg), "%d", s_vram_fd);
-    char *argv[] = {(char *) exe, block_arg, vram_arg, (char *) rom, (char *) save, (char *) dir, NULL};
+    char *argv[] = {(char *) linker, (char *) exe, block_arg, vram_arg, (char *) rom, (char *) save, (char *) dir, NULL};
     extern char **environ;
     int errpipe[2] = {-1, -1};
     if (pipe(errpipe) != 0) errpipe[0] = errpipe[1] = -1;
@@ -166,7 +179,8 @@ const char *ipc_start(const char *exe, const char *rom, const char *save, const 
         sigset_t none;
         sigemptyset(&none);
         sigprocmask(SIG_SETMASK, &none, NULL);
-        execve(exe, argv, environ);
+        if (through_linker) execve(linker, argv, environ); // the linker gives the program its arguments from exe on
+        else execve(exe, argv + 1, environ);
         _exit(127);
     }
     if (pid < 0) {
