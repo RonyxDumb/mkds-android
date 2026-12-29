@@ -86,6 +86,9 @@ final class Native {
 
     static native boolean isRace();
 
+    /** The game shows its Test scene (Unused Developer Stuff), which is used with the buttons. */
+    static native boolean isTestScene();
+
     /** The race clock in ms + 1 (0: none) in the low 32 bits, the player's speed (about km/h) above. */
     static native long raceInfo();
 

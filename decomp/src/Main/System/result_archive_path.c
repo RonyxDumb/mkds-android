@@ -621,6 +621,13 @@ void LoadArchiveSlotsForScene(s32 sceneNumber) {
             break;
         case SCENE_TEST:
             LoadArchiveSlotForScene(ARCHIVE_SLOT_SCENE, sceneNumber);
+#ifdef PLATFORM_PORT
+            // Without an archive of its own on the card, the Emblem scene's: the choices the Test scene shows are
+            // the emblem editor's.
+            if (gArchiveSlots->mSlots[ARCHIVE_SLOT_SCENE].mLoaded == 0) {
+                LoadArchiveSlotForScene(ARCHIVE_SLOT_SCENE, SCENE_EMBLEM);
+            }
+#endif
             LoadArchiveSlotForScene(ARCHIVE_SLOT_CHARACTER_KART_SELECT, sceneNumber);
             LoadArchiveSlotForScene(ARCHIVE_SLOT_GENERAL_MENU, sceneNumber);
             break;

@@ -1,4 +1,5 @@
 #include "Main/Menu/title_leave.h"
+#include "Main/System/port_unused.h"
 #include "Main/Menu/title_select_press.h"
 #include "Main/Sound/sound_seq.h"
 #include "Main/Race/race_hud_keyboard_map_object_work.h"
@@ -27,6 +28,10 @@ void UpdateTitleLeave(SceneNumbers *sceneNumbers) {
                 break;
         }
         sceneNumbers->mNextScene = nextScenes[gTitleScene->mSelectedIndex];
+#ifdef PLATFORM_PORT
+        // The developers' Test scene (01/Scene/test_scene.c), which no scene ever asks for.
+        if (PORT_UNUSED_TEST_SCENE && sceneNumbers->mNextScene == SCENE_RECORD) sceneNumbers->mNextScene = SCENE_TEST;
+#endif
         StopSceneSeqWithFadeSteps();
     }
 }

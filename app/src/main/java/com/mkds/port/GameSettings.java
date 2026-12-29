@@ -16,7 +16,8 @@ final class GameSettings {
             MENU_SCREENS = 12, MAP_SIZE = 13, MAP_CORNER = 14, RANKING = 15, DRAW = 16, FPS = 17, SHY_GUY = 18,
             UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26, MUSIC_VOLUME = 27, SOUND_VOLUME = 28,
             VERSION_MAJOR = 30, QUALITY = 32,
-            VERSION_MINOR = 31;
+            VERSION_MINOR = 31,
+            UNLISTED_MISSION = 29; // Unused Developer Stuff (decomp include/Main/System/port_unused.h)
 
     // The requests of the menu's rows (port_request_action).
     static final int EDIT_LAYOUT = 1, GAMEPAD = 2, EXPORT_SAVE = 3, IMPORT_SAVE = 4, MODS = 5, SHARE_LOG = 6,
@@ -66,6 +67,7 @@ final class GameSettings {
         b[SOUND_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("sound_volume", 0));
         b[QUALITY] = (byte) Math.min(2, OptionsScreen.prefs(c).getInt("quality", 0));
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
+        b[UNLISTED_MISSION] = (byte) OptionsScreen.settingByte(c, UNLISTED_MISSION);
         for (int i = 33; i < 48; i++) b[i] = (byte) OptionsScreen.settingByte(c, i); // cheats, race view, HUD
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
@@ -116,6 +118,7 @@ final class GameSettings {
         e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
         e.putInt("quality", Math.min(2, b[QUALITY]));
+        e.putInt("b" + UNLISTED_MISSION, b[UNLISTED_MISSION] & 0xff);
         for (int i = 33; i < 48; i++) e.putInt("b" + i, b[i] & 0xff);
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;

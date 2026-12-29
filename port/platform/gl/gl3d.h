@@ -17,5 +17,8 @@ int gl3d_post_level(void);
 // The high-quality pass over a rendered race view: screen-space ray-traced sun shadows, ambient occlusion, bloom
 // and anti-aliasing. Returns the texture with the result (one per slot).
 uint32_t gl3d_post(uint32_t color, uint32_t depth, int w, int h, const Gx3dFrame *f, int slot);
+// The game's unused blur of boosts: a view mixed with the one shown before (`keep` sixteenths of it stay per game
+// frame; `when` in game frames, so that it lasts as long at any display rate). With 0, returns the view as it is.
+uint32_t gl3d_motion_blur(uint32_t color, int w, int h, int slot, int keep, double when);
 // Which render target the next gl3d_render uses (0 or 1: one per screen).
 void gl3d_use_target(int slot);

@@ -1,4 +1,17 @@
 #include "Main/Menu/keyboard_keys.h"
+#include "Main/System/port_unused.h"
+
+#ifdef PLATFORM_PORT
+// The six character maps the game loads and never shows (voiced, half-voiced and small kana): with the option,
+// HIRAGANA or KATAKANA pressed again goes on to the next map of its script. 0 is the plain map.
+static u8 sPortKanaMap;
+static u16 *PortKanaMap(BOOL katakana) {
+    u16 *maps[2][4] = {{gKbdmapHiragana, gKbdmapHiraganaDakuten, gKbdmapHiraganaHandaku, gKbdmapHiraganaSmall},
+                       {gKbdmapKatakana, gKbdmapKatakanaDakuten, gKbdmapKatakanaHandaku, gKbdmapKatakanaSmall}};
+    u16 *map = maps[katakana ? 1 : 0][sPortKanaMap & 3];
+    return map != NULL ? map : maps[katakana ? 1 : 0][0];
+}
+#endif
 #include "reset_interrupts_halt.h"
 #include "Main/Sound/kart_sound.h"
 #include "Main/Graphics/font_and_player_character.h"
@@ -115,6 +128,14 @@ s32 KeyboardKeyCallback(u32 keyValue, s32 newPress) {
     lastCharIndex = GetKeyboardLastCharIndex();
     switch ((s32) keyValue) {
         case KEYBOARD_VALUE_HIRAGANA:
+#ifdef PLATFORM_PORT
+            if (PORT_UNUSED_KEYBOARD) {
+                if (newPress == 0) break;
+                sPortKanaMap = GetKeyboardChosenKeyValue() != KEYBOARD_VALUE_HIRAGANA ? 0 : (sPortKanaMap + 1) & 3;
+                NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x1e7);
+                break;
+            }
+#endif
             if (GetKeyboardChosenKeyValue() != KEYBOARD_VALUE_HIRAGANA) {
                 NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, result, 0x1e7);
             } else {
@@ -123,6 +144,14 @@ s32 KeyboardKeyCallback(u32 keyValue, s32 newPress) {
             }
             break;
         case KEYBOARD_VALUE_KATAKANA:
+#ifdef PLATFORM_PORT
+            if (PORT_UNUSED_KEYBOARD) {
+                if (newPress == 0) break;
+                sPortKanaMap = GetKeyboardChosenKeyValue() != KEYBOARD_VALUE_KATAKANA ? 0 : (sPortKanaMap + 1) & 3;
+                NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, 0, 0x1e8);
+                break;
+            }
+#endif
             if (GetKeyboardChosenKeyValue() != KEYBOARD_VALUE_KATAKANA) {
                 NNS_SndArcPlayerStartSeqArc(&gSharedSeqHandle, result, 0x1e8);
             } else {
@@ -790,11 +819,17 @@ void HiraganaKatakanaLayoutCallback(KeyboardKeys *keyboardKeys) {
         case KEYBOARD_KEY_ID_MODE_FIRST:
             if (keyboardKeys->mToggledKeyId == 0) {
                 keyboardKeys->mCharMap = gKbdmapHiragana + 1;
+#ifdef PLATFORM_PORT
+                if (PORT_UNUSED_KEYBOARD) keyboardKeys->mCharMap = PortKanaMap(FALSE) + 1;
+#endif
             }
             break;
         case KEYBOARD_KEY_ID_MODE_SECOND:
             if (keyboardKeys->mToggledKeyId == 0) {
                 keyboardKeys->mCharMap = gKbdmapKatakana + 1;
+#ifdef PLATFORM_PORT
+                if (PORT_UNUSED_KEYBOARD) keyboardKeys->mCharMap = PortKanaMap(TRUE) + 1;
+#endif
             }
             break;
     }
@@ -1766,6 +1801,9 @@ void SetupKeyboardLayout(KeyboardRect *rects, Ncgr *ncgr, void (*callback)(Keybo
 void SetupKeyboardLayoutHiragana(KeyboardRect *rects, Ncgr *ncgr, u32 rectCount) {
     gKeyboardKeys.mChosenKeyId = KEYBOARD_KEY_ID_MODE_FIRST;
     gKeyboardKeys.mToggledKeyId = 0;
+#ifdef PLATFORM_PORT
+    sPortKanaMap = 0;
+#endif
     SetupKeyboardLayout(rects, ncgr, HiraganaKatakanaLayoutCallback, 9, rectCount, gKbdmapHiragana);
 }
 

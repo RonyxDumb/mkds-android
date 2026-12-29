@@ -269,6 +269,12 @@ JNIEXPORT jlong JNICALL Java_com_mkds_port_Native_raceInfo(JNIEnv *env, jclass c
     return (jlong) present_race_info();
 }
 
+JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isTestScene(JNIEnv *env, jclass cls) {
+    (void) env, (void) cls;
+    extern bool present_is_test_scene(void);
+    return present_is_test_scene();
+}
+
 JNIEXPORT jboolean JNICALL Java_com_mkds_port_Native_isRace(JNIEnv *env, jclass cls) {
     (void) env, (void) cls;
     extern bool present_is_race(void);

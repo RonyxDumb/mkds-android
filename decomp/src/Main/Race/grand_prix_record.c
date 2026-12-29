@@ -1,4 +1,5 @@
 #include "Main/Race/grand_prix_record.h"
+#include "Main/System/port_unused.h"
 #include "Main/Race/race_end_condition.h"
 #include "cpu_copy_fill.h"
 #include "Main/Race/race_setup_input.h"
@@ -151,6 +152,9 @@ u32 TrySetMissionRecord(void) {
     s32 missionColumn;
     s32 endKind;
     BOOL shouldStore;
+#ifdef PLATFORM_PORT
+    if (g_port_unlisted_mission != 0) return 0; // no place of its own in the save file
+#endif
     missionRow = (gRaceSetup->mMode == MODE_MISSION_RUN) ? gRaceSetup->mMissionTableRow : -1;
     missionColumn = (gRaceSetup->mMode == MODE_MISSION_RUN) ? gRaceSetup->mMissionTableColumn : -1;
     endKind = IsKartEnded((u16) gRaceSetup->mEntryIndex);

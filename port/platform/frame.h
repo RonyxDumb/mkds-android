@@ -52,6 +52,7 @@ typedef struct FrameSnapshot {
     int16_t canvas_h, canvas_w;
     int16_t canvas_oam[2][128][2];
     int16_t canvas_bg[2][4][3]; // shown, dx, dy
+    uint8_t blur;                // of a boost: sixteenths of the frame before kept in this one (gl/post.c)
     uint64_t time_ns;            // when it was captured (CLOCK_MONOTONIC, host time)
     Gx3dFrame frame3d;           // displayed 3D list (only the used vertices and polygons are copied)
     uint64_t number;

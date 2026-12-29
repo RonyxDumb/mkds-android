@@ -998,6 +998,6 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
     glDepthMask(GL_TRUE);
     glBindVertexArray(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    if (f->view_ok && gl3d_post_level() > 0) return gl3d_post(s_color, s_depth, w, h, f, s_slot);
-    return s_color;
+    uint32_t view = f->view_ok && gl3d_post_level() > 0 ? gl3d_post(s_color, s_depth, w, h, f, s_slot) : s_color;
+    return gl3d_motion_blur(view, w, h, s_slot, snap ? snap->blur : 0, snap ? (double) snap->number + t : 0);
 }

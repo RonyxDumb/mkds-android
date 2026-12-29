@@ -155,8 +155,8 @@ final class OptionsScreen {
     private static final int ACCENT = 0xff5fe0e6, GREEN = 0xff5fe0e6, SWITCH_OFF = 0xff0d131c, TRACK = 0xff0d131c;
     private static final int CHEVRON = 0xff5b6678, TAB_ON = 0xff1d2838;
     private static final String[] SECTIONS = {"Display", "Audio", "Controls & HUD", "Kart cheats", "Item cheats",
-            "Character cheats", "Game", "Mods"};
-    static final int SECTION_MODS = 7;
+            "Character cheats", "Game", "Unused Developer Stuff", "Mods"};
+    static final int SECTION_MODS = 8;
 
     private final Activity mActivity;
     private final Host mHost;
@@ -411,6 +411,7 @@ final class OptionsScreen {
             case 4: buildItemCheats(); break;
             case 5: buildCharacterCheats(); break;
             case 6: buildGame(); break;
+            case 7: buildUnused(); break;
             default: buildMods(); break;
         }
         mScroll.scrollTo(0, 0);
@@ -656,6 +657,36 @@ final class OptionsScreen {
         action(help, "Share the log", "The game's messages, for reporting a problem", mHost::shareLog);
         footnote("Progress is saved every few seconds and when you leave the app. Uninstalling deletes it: export a "
                 + "copy first.");
+    }
+
+    // What the game's code or data still holds and never uses (decomp include/Main/System/port_unused.h).
+    private void buildUnused() {
+        LinearLayout race = group("Races");
+        toggleBit(race, "Boost blur", "The view leaves a trail while you boost: in the code, never turned on "
+                + "(from the next race)", 47, 0x08);
+        toggleBit(race, "Moving paintings", "Luigi's Mansion: the paintings' animation and sounds, never started",
+                47, 0x10);
+        toggleBit(race, "Trees without collision", "Desert Hills: an object of the game that no course has (not in "
+                + "Time Trials or with other players)", 45, 0x10);
+        toggleBit(race, "Unused Block City stage", "Battle: the N64 Block Fort becomes mini_block_course, a stage "
+                + "left unfinished (single player)", 47, 0x80);
+        String[] missions = new String[29];
+        missions[0] = "Off";
+        for (int i = 1; i < missions.length; i++) missions[i] = "No. " + i;
+        segmentedByte(race, "Unlisted mission", missions, GameSettings.UNLISTED_MISSION);
+        LinearLayout menus = group("Menus");
+        toggleBit(menus, "Test scene", "The developers' scene opens in the place of Records on the title screen: X "
+                + "next page, left and right the character tables, A back", 47, 0x40);
+        toggleBit(menus, "Japanese keyboard", "When typing a name: the kana keys; the hiragana or katakana key again "
+                + "shows the maps the game loads and never uses", 45, 0x20);
+        LinearLayout sound = group("Sound");
+        toggleBit(sound, "Unused menu music", "Sequence 5, never played by the game, in the records", 45, 0x08);
+        toggleBit(sound, "Music only", "A sound mode the game never sets: music without the sound effects (from the "
+                + "next screen or race)", 47, 0x20);
+        footnote("Left unfinished by the developers: something may look wrong or stop the game. Unlisted mission: any "
+                + "mission you choose in Mission Mode becomes this one, without a rank in your save; some have no "
+                + "goal that can be reached (pause to quit). The eight unused courses are on the cup screen: touch "
+                + "RETRO GRAND PRIX.");
     }
 
     private void buildMods() {
