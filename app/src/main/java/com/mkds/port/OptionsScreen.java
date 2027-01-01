@@ -458,12 +458,15 @@ final class OptionsScreen {
         LinearLayout look = group("Race view");
         segmented(look, "Quality", new String[] {"DS", "High", "Ultra"}, Math.min(2, prefs(mActivity).getInt("quality", 0)),
                 i -> putInt("quality", i));
+        segmentedByte(look, "Zone light", new String[] {"Off", "Smooth", "Cel"}, 51);
+        toggleByte(look, "Sky glow", "A soft glow around the bright parts of the sky", 52);
         toggleByte(look, "First-person view", "Drive with the camera at the driver's eye level", 43);
         String[] fov = {"Normal", "+5%", "+10%", "+15%", "+20%", "+25%", "+30%"};
         segmentedByte(look, "Field of view", fov, 44);
         footnote("Display max draws extra frames between the game's own on 90, 120 and 144 Hz displays. 60 fps and a "
                 + "lower 3D resolution save battery. High and Ultra quality add ray-traced sun shadows, ambient "
-                + "occlusion, glow and smooth edges to races.");
+                + "occlusion, glow and smooth edges to races. Zone light gives the course the light of the zone your kart is in "
+                + "(tunnels, shade), smooth or in cartoon bands (Cel); it costs almost nothing.");
     }
 
     private void buildAudio() {

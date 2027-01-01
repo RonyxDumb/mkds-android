@@ -13,6 +13,7 @@ uint32_t gl3d_render(const Gx3dFrame *frame, const Gx3dFrame *prev, float t, con
                      float wide);
 // High quality (post.c): 0 off, 1 high, 2 ultra. Any thread; applies at the next frame.
 void gl3d_set_post_level(int level);
+void gl3d_set_lighting(int zone_style, int sky_glow);
 int gl3d_post_level(void);
 // The high-quality pass over a rendered race view: screen-space ray-traced sun shadows, ambient occlusion, bloom
 // and anti-aliasing. Returns the texture with the result (one per slot).

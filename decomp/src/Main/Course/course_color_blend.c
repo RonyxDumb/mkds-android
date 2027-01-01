@@ -78,3 +78,18 @@ void AdvanceCourseColorBlend(CourseColorBlend *blend, u16 colorMask, s32 step) {
         ((s16) (blend->mStartComponent1 + MUL_FIXED12_ROUNDED(blend->mComponentDelta1, blend->mBlendFactor)) << 5) +
         ((s16) (blend->mStartComponent2 + MUL_FIXED12_ROUNDED(blend->mComponentDelta2, blend->mBlendFactor)) << 10);
 }
+
+#ifdef PLATFORM_PORT
+#include "Main/Kart/karts.h"
+#include "Main/Race/race_setup.h"
+// The zone light of the player's kart for the renderer's zone lighting (issue #120): the colour the game blends
+// the kart to in tunnels, shade and indoors, and the course's first (usual) one.
+void PortSendZoneLight(void) {
+    extern void gx3d_set_zone_light(unsigned now, unsigned usual);
+    Kart *kart;
+    if (gCourseMap == NULL || gCourseMap->mSettings == NULL || gRaceSetup == NULL) return;
+    kart = GetKart(gRaceSetup->mEntryIndex);
+    if (kart == NULL || kart->mKartModelsEntry == NULL) return;
+    gx3d_set_zone_light(kart->mKartModelsEntry->mCourseColorBlend.mColor, gCourseMap->mSettings->mColors[0]);
+}
+#endif

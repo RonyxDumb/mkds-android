@@ -90,6 +90,8 @@ static const Item ITEMS[] = {
         CHOICE("3D &resolution", S_RESOLUTION, 0, "Auto|1x|2x|3x|4x|8x"),
         CHOICE("&Textures", S_TEXTURES, 0, "Original|Smooth|HD"),
         CHOICE("&Quality", S_QUALITY, 0, "DS|High|Ultra"),
+        CHOICE("&Zone light", S_ZONE_LIGHT, 0, "Off|Smooth|Cel shading"),
+        CHOICE("Sky &glow", S_SKY_GLOW, 0, "Off|On"),
         {K_CHOICE, S_DRAW, 0, 1, "&Objects drawn", "As on DS|Farther|Always", NULL, NULL, 0},
         SEP,
         BIT("Show &FPS", S_FPS, 0xff),

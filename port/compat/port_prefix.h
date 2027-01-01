@@ -6,6 +6,9 @@ extern int g_port_aspect; // race camera aspect ratio (platform/frame.c)
 // The identity of what the game draws, for frame interpolation (port/platform/gx3d.c, tools/portify.py).
 extern unsigned int g_port_draw_id;
 #define PORT_DRAW_ID(object) ((unsigned int) (unsigned long) (object))
+// Objects the game already lights with the zone light (karts, items they hold): the renderer's zone lighting
+// leaves them (gl/gl3d.c, issue #120). DS addresses keep bit 28 clear.
+#define PORT_DRAW_ID_ZONE_LIT(object) (PORT_DRAW_ID(object) | 0x10000000u)
 extern void *port_player_name(void *saved); // the player's name for races and other players (platform/os.c)
 // The app's options for the game, set before the start (platform/os.c).
 #define PORT_OPTION_UNLOCK_ALL 1 // every cup, class, character and kart: Grand Prix records with gold and three stars

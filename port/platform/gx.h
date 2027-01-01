@@ -57,6 +57,7 @@ typedef struct Gx3dFrame {
     float view[12];
     float proj[16];
     float light[3];
+    float zone[3];   // the player's zone light over the course's usual one (issue #120), 1 when none
     uint64_t serial; // increases with every list
 } Gx3dFrame;
 

@@ -60,6 +60,8 @@ enum {
     S_VERSION_MAJOR = 30,
     S_VERSION_MINOR = 31,
     S_QUALITY = 32, // 0 DS, 1 high, 2 ultra (port/platform/gl/post.c)
+    S_ZONE_LIGHT = 51, // 0 off, 1 smooth, 2 cel shading (port/platform/gl/gl3d.c, issue #120)
+    S_SKY_GLOW = 52,   // 0 off, 1 on
 };
 
 // What the app does for a row (port_request_action).
@@ -261,6 +263,20 @@ static const PortSettingRow sRows[] = {
       "Raytracing-Sonnenschatten, Umgebungs-\nverdeckung, Glühen und glatte Kanten\nim Rennen. Ultra: schnelles Handy.",
       "Ombre del sole in ray tracing,\nocclusione ambientale, bagliore e bordi\nlisci in gara. Ultra: telefono veloce.",
       "Sombras del sol con ray tracing,\noclusión ambiental, brillo y bordes\nsuaves en carrera. Ultra: móvil rápido."}},
+    {ROW_VALUE, S_ZONE_LIGHT, 3, 0,
+     {"ZONE LIGHT", "LUMIÈRE DE ZONE", "ZONENLICHT", "LUCE DI ZONA", "LUZ DE ZONA"},
+     {"OFF|SMOOTH|CEL", "NON|DOUCE|CEL", "AUS|WEICH|CEL", "NO|MORBIDA|CEL", "NO|SUAVE|CEL"},
+     {"The course takes the light of the zone\nyour kart is in (tunnels, shade).\nCel: in bands, as a cartoon.",
+      "Le circuit prend la lumière de la zone\noù est ton kart (tunnels, ombre).\nCel : par bandes, en dessin animé.",
+      "Die Strecke nimmt das Licht der Zone\ndeines Karts an (Tunnel, Schatten).\nCel: in Stufen, wie ein Cartoon.",
+      "Il circuito prende la luce della zona\ndel tuo kart (gallerie, ombra).\nCel: a bande, come un cartone.",
+      "El circuito toma la luz de la zona\nde tu kart (túneles, sombra).\nCel: por bandas, como un dibujo."}},
+    {ROW_VALUE, S_SKY_GLOW, 2, 0,
+     {"SKY GLOW", "HALO DU CIEL", "HIMMELSGLÜHEN", "BAGLIORE CIELO", "BRILLO DEL CIELO"},
+     ONOFF,
+     {"A soft glow around the bright parts\nof the sky.", "Un halo doux autour des parties\nclaires du ciel.",
+      "Ein weiches Glühen um die hellen\nTeile des Himmels.", "Un bagliore morbido attorno alle\nparti chiare del cielo.",
+      "Un brillo suave alrededor de las\npartes claras del cielo."}},
     {ROW_VALUE, S_MENU_SCREENS, 3, 0,
      {"MENUS", "MENUS", "MENÜS", "MENU", "MENÚS"},
      {"BOTH SCREENS|TOUCH SCREEN|ONE SCREEN", "DEUX ÉCRANS|ÉCRAN TACTILE|UN ÉCRAN", "BEIDE|TOUCHSCREEN|EIN BILD",

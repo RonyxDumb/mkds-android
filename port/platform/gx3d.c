@@ -730,6 +730,7 @@ void gx3d_discard(void) {
     }
     Gx3dFrame *f = building();
     f->polygon_count = 0;
+    f->zone[0] = f->zone[1] = f->zone[2] = 1.0f;
     f->proj_aspect = 0;
     f->vertex_count = 0;
     G.draw_tag = 0;
@@ -744,6 +745,16 @@ void gx3d_set_view(const int32_t *view43, const int32_t *proj44, int lx, int ly,
     f->light[1] = ly / 4096.0f;
     f->light[2] = lz / 4096.0f;
     f->view_ok = 1;
+}
+
+// The light of the zone the player's kart is in (issue #120): its colour and the course's usual one, RGB555.
+void gx3d_set_zone_light(unsigned now, unsigned usual) {
+    Gx3dFrame *f = building();
+    for (int i = 0; i < 3; i++) {
+        float a = (float) ((now >> (i * 5)) & 31), b = (float) ((usual >> (i * 5)) & 31);
+        float r = b > 0 ? a / b : 1.0f;
+        f->zone[i] = r < 0.35f ? 0.35f : r > 1.25f ? 1.25f : r;
+    }
 }
 
 // VBlank: a list ended by SWAP_BUFFERS becomes the displayed one and a new list starts.
@@ -763,6 +774,7 @@ void gx3d_vblank(void) {
     next->polygon_count = 0;
     next->proj_aspect = 0;
     next->view_ok = 0;
+    next->zone[0] = next->zone[1] = next->zone[2] = 1.0f;
     next->vertex_count = 0;
     G.draw_tag = 0;
     update_gxstat();
