@@ -380,6 +380,10 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             mControls.cancelEditing();
             return;
         }
+        if (mSoundTest != null) {
+            mSoundTest.close();
+            return;
+        }
         if (mOptions != null) {
             mOptions.close();
             return;
@@ -390,6 +394,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     // ------------------------------------------------------------------------------------------ options
     private FrameLayout mRoot;
     private OptionsScreen mOptions;
+    private SoundTest mSoundTest;
 
     // What the options screen and the game's Options menu ask the app for.
     private final OptionsScreen.Host mOptionsHost = new OptionsScreen.Host() {
@@ -483,6 +488,24 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     .show();
         }
     };
+
+    // The Sound Test (Options > Settings > Sound Test in the game): over the game, which is paused while it is open.
+    private void openSoundTest() {
+        if (mSoundTest != null || mRoot == null || !sStarted) return;
+        Native.setPaused(true);
+        mSoundTest = new SoundTest(this, romFile(), () -> {
+            mSoundTest = null;
+            if (mControls != null) mControls.setVisibility(View.VISIBLE);
+            if (sStarted && mResumed && mOptions == null) Native.setPaused(false);
+            hideSystemBars();
+        });
+        if (mControls != null) mControls.setVisibility(View.INVISIBLE);
+        View v = mSoundTest.view();
+        v.setTranslationZ(getResources().getDisplayMetrics().density * 96); // over the controls and any panel
+        mRoot.addView(v, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        v.bringToFront();
+    }
 
     private void showOptions() {
         if (mOptions != null || mRoot == null) return;
@@ -585,6 +608,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 if (mOptions != null) mOptions.openSection(3);
                 break;
             case GameSettings.SHARE_LOG: mOptionsHost.shareLog(); break;
+            case GameSettings.SOUND_TEST: openSoundTest(); break;
             case GameSettings.RESTART: restartGame(); break;
             case GameSettings.EMBLEM: {
                 Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -597,11 +621,9 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 }
                 break;
             }
-            case GameSettings.SM64_ROM: {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                startActivityForResult(intent, PICK_SM64);
+            case GameSettings.UPDATES:
+                // The title menu's "Look for updates" button and the Options row.
+                UpdateCheck.checkNow(this, (mSettings[GameSettings.LANGUAGE] & 0xff) - 1);
                 break;
             }
             case GameSettings.UPDATES:
@@ -957,6 +979,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         updateVoice();
         holdWifi(false);
         mSleptInRace = sStarted && Native.isDriving() && !Native.isNet();
+        if (mSoundTest != null) mSoundTest.close(); // its music stops, the game's sound comes back
         if (sStarted) Native.setPaused(true);
     }
 
@@ -1075,6 +1098,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (mLanguageScreen != null && mLanguageScreen.onKey(event)) return true;
+        if (mSoundTest != null) return mSoundTest.onKey(event);
         if (mOptions != null) return mOptions.onKey(event) || super.dispatchKeyEvent(event);
         if (mControls != null && mControls.isEditing()) {
             if (event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B && event.getAction() == KeyEvent.ACTION_DOWN) {

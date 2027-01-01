@@ -1,4 +1,5 @@
 #include "Main/Menu/select_battle_stage.h"
+#include "Main/System/port_unused.h"
 #include "Main/Race/race_setup.h"
 #include "Main/Menu/menu_screen_switch.h"
 #include "Main/Menu/battle_stage_entry.h"
@@ -31,6 +32,13 @@ void UpdateSelectBattleStage(void) {
         }
 #else
             GetRaceSetupCopy()->mCourseId = courseIds[result];
+#ifdef PLATFORM_PORT
+            // The Block City stage the menu never got (single player: the other consoles would load another one).
+            if (PORT_UNUSED_MINI_BLOCK && courseIds[result] == COURSE_ID_MINI_BLOCK_64 &&
+                gStartupWork->mConnectionKind == CONNECTION_KIND_NONE) {
+                GetRaceSetupCopy()->mCourseId = COURSE_ID_MINI_BLOCK;
+            }
+#endif
 #endif
             SwitchMenuScreen(SCREEN_NEXT_RACE_SETUP, SCREEN_NONE);
             break;

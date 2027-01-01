@@ -85,7 +85,7 @@ final class ControlsView extends View {
     private final Runnable mWatchRace = new Runnable() {
         @Override
         public void run() {
-            boolean race = Native.isRace();
+            boolean race = buttonsShown();
             if (race != mRace) {
                 mRace = race;
                 mFingers.clear();
@@ -466,6 +466,11 @@ final class ControlsView extends View {
     // without voice chat.
     private boolean mSettingsButton;
 
+    /** The game's buttons are there: in races, and in the Test scene, which has nothing to touch. */
+    private static boolean buttonsShown() {
+        return Native.isRace() || Native.isTestScene();
+    }
+
     private boolean hidden(Button b, boolean race) {
         // The settings are in the game's own Options menu (Options > Settings); the gear is optional (issue #67).
         if (b == mOpt) return !mSettingsButton;
@@ -544,7 +549,7 @@ final class ControlsView extends View {
     // Buttons under a point: slightly larger than drawn, so that a thumb between A and R holds both.
     private int buttonsAt(float x, float y) {
         int bits = 0;
-        boolean race = Native.isRace();
+        boolean race = buttonsShown();
         for (Button b : mButtons) {
             if (hidden(b, race)) continue;
             if (b.hit(x, y, 1.25f)) bits |= b.bits;
@@ -691,7 +696,7 @@ final class ControlsView extends View {
             } else if (!mDual && Native.touchAt(x, y, -1) >= 0) {
                 f.role = ROLE_STYLUS;
                 f.part = Native.touchAt(x, y, -1) >> 16;
-            } else if (!stickOn(Native.isRace())) {
+            } else if (!stickOn(buttonsShown())) {
                 f.role = ROLE_NONE; // outside the touch screen's part, in menus
             } else if (mGamepadMode) {
                 // The screen touched outside the touch screen with the gamepad's controls on: the on-screen controls
@@ -704,7 +709,7 @@ final class ControlsView extends View {
                 f.role = ROLE_BUTTONS;
             }
             if (mFixedStick && f.role != ROLE_STYLUS && f.role != ROLE_NONE && (bits & ~OWN) == 0
-                    && stickOn(Native.isRace()) && Math.hypot(x - mStick.x, y - mStick.y) <= mStick.r * 1.8f) {
+                    && stickOn(buttonsShown()) && Math.hypot(x - mStick.x, y - mStick.y) <= mStick.r * 1.8f) {
                 f.role = ROLE_STICK; // on the stick (wherever it was placed)
             }
             if (f.role == ROLE_STICK && mFixedStick) { // the base stays where it is
@@ -778,7 +783,7 @@ final class ControlsView extends View {
             return;
         }
         int pressed = mTouchButtons | mPadButtons | mStickButtons;
-        boolean race = Native.isRace();
+        boolean race = buttonsShown();
         for (Button b : mButtons) {
             if (hidden(b, race)) continue;
             drawButton(c, b, (b.bits & OWN) == 0 && (pressed & b.bits) == b.bits);

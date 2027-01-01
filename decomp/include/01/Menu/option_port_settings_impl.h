@@ -74,7 +74,7 @@ enum {
     A_RESTART,
     A_UPDATES,
     A_EMBLEM,
-    A_SM64_ROM,
+    A_SOUND_TEST = 11, // 10 is the PC menu bar's (port/platform/windows/pc_ui.h)
 };
 
 enum { ROW_VALUE, ROW_ACTION, ROW_INFO };
@@ -184,6 +184,14 @@ static const PortSettingRow sRows[] = {
      {"The volume of the sound effects (engines,\nitems, voices).", "Le volume des effets sonores (moteurs,\nobjets, voix).",
       "Die Lautstärke der Geräusche (Motoren,\nItems, Stimmen).", "Il volume degli effetti sonori (motori,\noggetti, voci).",
       "El volumen de los efectos (motores,\nobjetos, voces)."}},
+    {ROW_ACTION, A_SOUND_TEST, 1, 0,
+     {"SOUND TEST", "TEST SON", "SOUNDTEST", "SOUND TEST", "PRUEBA SONIDO"},
+     OPEN,
+     {"Every music and jingle of the game, its\nnotes shown on a piano roll.",
+      "Toutes les musiques du jeu, leurs notes\nsur un piano roll.",
+      "Alle Musikstücke des Spiels, ihre Noten\nals Piano-Roll.",
+      "Tutte le musiche del gioco, con le note\nsu un piano roll.",
+      "Todas las músicas del juego, sus notas\nen un piano roll."}},
     {ROW_ACTION, A_EDIT_LAYOUT, 1, 0,
      {"BUTTON LAYOUT", "DISPOSITION", "TASTEN-LAYOUT", "DISPOSIZIONE", "DISPOSICIÓN"},
      {"EDIT", "MODIFIER", "ÄNDERN", "MODIFICA", "EDITAR"},

@@ -356,3 +356,62 @@ uint32_t gl3d_post(uint32_t color, uint32_t depth, int w, int h, const Gx3dFrame
     glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     return out->tex;
 }
+
+// ---------------------------------------------------------------------------------------------- the blur of boosts
+// On the DS (decomp disp_cap.c, DISP_CAP_MODE_BLEND, never turned on) the display capture blends each frame with the
+// one before. Here the race's 3D view alone is blended, at its own resolution: what is drawn over it stays sharp.
+static const char *FS_MOTION = "uniform sampler2D color_tex;\n"
+                               "uniform sampler2D fx_tex;\n" // the view shown before
+                               "uniform float keep;\n"
+                               "void main() {\n"
+                               "  vec4 c = texture(color_tex, uv);\n"
+                               "  o = vec4(mix(c.rgb, texture(fx_tex, uv).rgb, keep), c.a);\n"
+                               "}\n";
+static Prog s_motion;
+static Rt s_trail[2][2];
+static struct {
+    int cur;
+    bool valid;
+    double when;
+} s_trail_state[2];
+
+uint32_t gl3d_motion_blur(uint32_t color, int w, int h, int slot, int keep, double when) {
+    slot &= 1;
+    if (keep <= 0) {
+        s_trail_state[slot].valid = false;
+        return color;
+    }
+    if (keep > 15) keep = 15;
+    if (!s_motion.id) {
+        program(&s_motion, FS_MOTION);
+        if (!s_vao) glGenVertexArrays(1, &s_vao);
+    }
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    int next = s_trail_state[slot].cur ^ 1;
+    Rt *to = &s_trail[slot][next], *from = &s_trail[slot][s_trail_state[slot].cur];
+    double passed = when - s_trail_state[slot].when;
+    // A cut, a long stop or another size: nothing to blend with. The same moment drawn again stays as it was.
+    if (from->w != w || from->h != h || passed < -2 || passed > 8) s_trail_state[slot].valid = false;
+    if (passed < 0) passed = 0;
+    float k = s_trail_state[slot].valid ? powf(keep / 16.0f, (float) passed) : 0.0f;
+    rt_ensure(to, w, h);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glBindVertexArray(s_vao);
+    glUseProgram(s_motion.id);
+    glUniform1f(glGetUniformLocation(s_motion.id, "keep"), k);
+    bind(2, s_trail_state[slot].valid ? from->tex : color);
+    bind(1, color);
+    draw_to(to);
+    for (int i = 2; i >= 0; i--) bind(i, 0);
+    glBindVertexArray(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    s_trail_state[slot].cur = next;
+    s_trail_state[slot].valid = true;
+    s_trail_state[slot].when = when;
+    return to->tex;
+}

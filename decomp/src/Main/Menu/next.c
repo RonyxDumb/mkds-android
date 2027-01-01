@@ -1,4 +1,6 @@
 #include "Main/Menu/next.h"
+#include "Main/System/port_unused.h"
+#include "Main/Race/mission_table_value.h"
 #include "Main/Menu/second_menu_scene.h"
 #include "Main/Race/random_pick.h"
 #include "Main/Race/entry_character_kart.h"
@@ -45,6 +47,42 @@ static void PortRandomizeEntries(void) {
         copy->mEntries[entryIndex].mCharacterIndex = character;
         copy->mEntries[entryIndex].mKartIndex = kart;
     }
+}
+#endif
+
+#ifdef PLATFORM_PORT
+// Unlisted missions (port_unused.h): mission.mr holds more rows than the table of the levels lists. The n-th row that
+// is whole and that no cell of the table names (a cell is the row's number, from 1), or -1. None has its map on the card
+// (mrNN_tool.nkm): they run on the course's own, without their coins or gates. The two on the boss stages, whose boss
+// is in the missing map, are left out (mr24 stopped the game), and so is mr46, with a class that does not exist.
+#define PORT_MISSION_FILE_ROWS 0x80
+static BOOL PortMissionRowOk(const MissionFileRow *row) {
+    s32 i;
+    if (row->mCourseId == 0 || row->mCourseId >= COURSE_ID_MR_STAGE1 || row->mEngineIndex > ENGINE_CLASS_FAST ||
+        row->mCharacterIndex0 > 12 || row->mKartIndex0 > 36) {
+        return FALSE;
+    }
+    // The name of its course map: a short word of letters, digits and _.
+    for (i = 0; i < 0xc && row->mMissionRunStem[i] != 0; i++) {
+        u8 c = row->mMissionRunStem[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) return FALSE;
+    }
+    return i >= 2 && i < 0xc;
+}
+
+static s32 PortUnlistedMissionRow(s32 number) {
+    MissionTable *table = FindFileInLoadedArchives("/missionTable.mtbl");
+    MissionFileRow *rows = GetRaceSetupCopy()->mMissionFileRows;
+    s32 row, cell, cellCount, found = -1;
+    if (table == NULL || rows == NULL) return -1;
+    cellCount = GetMissionTableRowCount(table) * GetMissionTableColumnCount(table);
+    for (row = 0; row < PORT_MISSION_FILE_ROWS && number > 0; row++) {
+        for (cell = 0; cell < cellCount && table->mValues[cell] != row + 1; cell++) {}
+        if (cell < cellCount || !PortMissionRowOk(&rows[row])) continue;
+        found = row; // past the last one: the last one
+        number--;
+    }
+    return found;
 }
 #endif
 
@@ -247,6 +285,21 @@ void SetNextRaceSetupFromCopy(void) {
                 extern int g_port_mission; // tests: MKDS_MISSION, a mission row instead of the chosen one
                 if (g_port_mission > 0) rowIndex = g_port_mission - 1;
             }
+#endif
+#ifdef PLATFORM_PORT
+            g_port_unlisted_mission = 0;
+            if (PORT_UNUSED_MISSION != 0) {
+                s32 unlistedRow = PortUnlistedMissionRow(PORT_UNUSED_MISSION);
+                port_log("unlisted mission %d: row %d", (int) PORT_UNUSED_MISSION, (int) unlistedRow);
+                if (unlistedRow >= 0) {
+                    rowIndex = unlistedRow;
+                    g_port_unlisted_mission = 1;
+                    // It has no level: level 1's place.
+                    tableRowColumn[0] = 1;
+                    tableRowColumn[1] = 1;
+                }
+            }
+            if (g_port_unlisted_mission == 0)
 #endif
             FindMissionTableCell(GetRaceSetupCopy()->mMissionFileRows[rowIndex].mMissionTableValue, &tableRowColumn[0],
                                  &tableRowColumn[1]);

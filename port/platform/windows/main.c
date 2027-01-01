@@ -448,7 +448,7 @@ static void send_input(void) {
     uint32_t buttons = s_key_buttons | s_pad_buttons | s_stick_buttons;
     if (g_binding >= 0) buttons = 0;
     // Auto-accelerate: A held while the player drives, except while braking.
-    if (g_cfg.s[S_AUTO_ACCEL] && present_is_driving() && !present_is_sm64() && !(buttons & 0x002)) buttons |= 0x001;
+    if (g_cfg.s[S_AUTO_ACCEL] && present_is_driving() && !(buttons & 0x002)) buttons |= 0x001;
     if (g_cfg.analog && (buttons & 0x030) && s_stick_buttons & 0x030 && s_pad_steer)
         buttons |= (uint32_t) (s_pad_steer & 0xff) << 16;
     static PortInput in;

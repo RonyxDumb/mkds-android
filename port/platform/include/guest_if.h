@@ -30,6 +30,11 @@ void guest_set_player_name(const uint16_t *name);
 void guest_set_settings(const uint8_t *settings);
 // A picture for the player's emblem (32 x 32 RGBA), made into the emblem by the game's Options menu.
 void guest_set_emblem(const uint8_t *rgba);
+// The Sound Test: seq >= 0 plays that sequence of the sound archive alone (the game's sound set aside), from the
+// start when it is another one or restart is set; -1 ends it and gives the game its sound back; mute: tracks not
+// heard. guest_sound_test_state: the sequence playing (-1 none) and the ticks played.
+void guest_sound_test(int seq, uint32_t mute, bool restart);
+int32_t guest_sound_test_state(uint32_t *ticks);
 uint64_t guest_frame_count(void);
 // Tests: the game stops after each frame until `done` is posted; `ready` is posted when a frame is captured.
 void guest_set_lockstep(void *ready, void *done);

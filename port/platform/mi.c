@@ -58,10 +58,18 @@ void MIi_CpuSend32(const void *srcp, vu32 *destp, u32 size) { send_words(srcp, (
 
 void MIi_CpuClearFast(u32 data, void *destp, u32 size) { MIi_CpuClear32(data, destp, size); }
 void MIi_CpuCopyFast(const void *srcp, void *destp, u32 size) { MIi_CpuCopy32(srcp, destp, size); }
-void MI_Copy32B(const void *pSrc, void *pDest) { memcpy(pDest, pSrc, 32); }
-void MI_Copy36B(const void *pSrc, void *pDest) { memcpy(pDest, pSrc, 36); }
-void MI_Copy48B(const void *pSrc, void *pDest) { memcpy(pDest, pSrc, 48); }
-void MI_Copy64B(const void *pSrc, void *pDest) { memcpy(pDest, pSrc, 64); }
+// The fixed-size copies also feed the geometry engine: G3_MultMtx33 gives the geometry FIFO its 9 words with
+// MI_Copy36B. A plain copy there never reached the geometry engine, which took the next commands as the matrix (the
+// weighted joints of Big Bully's and King Bob-omb's bodies, issue #98). Other registers (the fog table) are copied.
+static void copy_fixed(const void *src, void *dest, u32 size) {
+    uintptr_t d = (uintptr_t) dest;
+    if (d == GXFIFO_ADDR || (d >= G3_PORTS_START && d < G3_PORTS_END)) send_words(src, d, size);
+    else memcpy(dest, src, size);
+}
+void MI_Copy32B(const void *pSrc, void *pDest) { copy_fixed(pSrc, pDest, 32); }
+void MI_Copy36B(const void *pSrc, void *pDest) { copy_fixed(pSrc, pDest, 36); }
+void MI_Copy48B(const void *pSrc, void *pDest) { copy_fixed(pSrc, pDest, 48); }
+void MI_Copy64B(const void *pSrc, void *pDest) { copy_fixed(pSrc, pDest, 64); }
 void MI_Zero36B(void *pDest) { memset(pDest, 0, 36); }
 void MI_CpuFill8(void *dstp, u8 data, u32 size) { memset(dstp, data, size); }
 void MI_CpuCopy8(const void *srcp, void *dstp, u32 size) { memmove(dstp, srcp, size); }

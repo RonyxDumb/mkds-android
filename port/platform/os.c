@@ -717,6 +717,8 @@ int port_show_ranking(void) { return (g_port_language >> 18) & 1; }
 // app reads them back from the frame snapshots (settings_seq counts the changes) and saves them. An entry of the
 // Options menu that needs the app (an editor, a file picker, a restart) is a request: action_seq counts them.
 u8 g_port_settings[48];
+// Unused Developer Stuff (decomp include/Main/System/port_unused.h).
+u8 g_port_blur, g_port_unlisted_mission;
 // A picture for the player's emblem from the app: a count of its changes, then 32 x 32 RGBA (guest_set_emblem).
 __attribute__((aligned(4))) u8 g_port_emblem[4 + 4096];
 u32 g_port_settings_seq, g_port_action_seq, g_port_action;

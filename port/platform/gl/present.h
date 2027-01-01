@@ -15,6 +15,7 @@ void present_set_target(uint32_t framebuffer);
 // Widescreen: the aspect ratio the race cameras use (guest_set_aspect); race frames are drawn that wide.
 void present_set_wide(float aspect);
 bool present_is_race(void); // the last snapshot was a race frame
+bool present_is_test_scene(void); // ... one of the game's Test scene (Unused Developer Stuff)
 bool present_engine_a_on_top(void);
 // One screen (the layout's two rectangles the same): where the touch screen's part is, surface pixels (x, y, w, h;
 // w = 0: nothing to touch).

@@ -1,4 +1,5 @@
 #include "Main/Sound/sound_mode.h"
+#include "Main/System/port_unused.h"
 #include "Main/Sound/sound_sources.h"
 #include "Main/Sound/sound_system.h"
 #include "Main/Menu/menu_screens_work.h"
@@ -18,6 +19,10 @@
 void SetSoundMode(SoundModeHolder *modeHolder, u32 newMode) {
     u32 fadeSteps;
 
+#ifdef PLATFORM_PORT
+    // The mode no caller sets: the music goes on, the sounds are off.
+    if (PORT_UNUSED_MUSIC_ONLY && newMode == SCENE_SOUND_MODE_PLAYING) newMode = SCENE_SOUND_MODE_SEQUENCES_ONLY;
+#endif
     fadeSteps = GetSoundFadeSteps();
     switch (newMode) {
         case SCENE_SOUND_MODE_STOPPED:

@@ -86,6 +86,5 @@ bool present_one_touch_at(float x, float y, int *part, int *out_x, int *out_y);
 uint32_t present_settings(uint8_t *out);
 uint32_t present_action(uint32_t *action);
 bool present_is_driving(void);
-bool present_is_sm64(void);
 uint64_t present_race_info(void);
 void present_set_hud(int size_percent, int corner, int menu_mode);

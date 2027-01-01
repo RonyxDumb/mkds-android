@@ -14,13 +14,14 @@ final class GameSettings {
     static final int LANGUAGE = 0, STEERING = 1, AUTO_ACCEL = 2, BUTTON_SIZE = 3, OPACITY = 4, HAPTICS = 5,
             MENU_BUTTONS = 6, LOOK_BACK = 7, DPAD_A = 8, FRAME_RATE = 9, RESOLUTION = 10, TEXTURES = 11,
             MENU_SCREENS = 12, MAP_SIZE = 13, MAP_CORNER = 14, RANKING = 15, DRAW = 16, FPS = 17, SHY_GUY = 18,
-            UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26, MUSIC_VOLUME = 27, SOUND_VOLUME = 28, SM64 = 29,
+            UNLOCK = 19, ICON = 20, STICK = 21, BIG_DRIFT = 22, TOUCH_ALWAYS = 23, SETTINGS_BUTTON = 24, VOLUME = 25, CPU_SHY_GUY = 26, MUSIC_VOLUME = 27, SOUND_VOLUME = 28,
             VERSION_MAJOR = 30, QUALITY = 32,
-            VERSION_MINOR = 31;
+            VERSION_MINOR = 31,
+            UNLISTED_MISSION = 29; // Unused Developer Stuff (decomp include/Main/System/port_unused.h)
 
     // The requests of the menu's rows (port_request_action).
     static final int EDIT_LAYOUT = 1, GAMEPAD = 2, EXPORT_SAVE = 3, IMPORT_SAVE = 4, MODS = 5, SHARE_LOG = 6,
-            RESTART = 7, UPDATES = 8, EMBLEM = 9, SM64_ROM = 10;
+            RESTART = 7, UPDATES = 8, EMBLEM = 9, SOUND_TEST = 11;
 
     private static final int[] SIZES = {80, 100, 120, 140};
     private static final int[] OPACITIES = {40, 70, 100};
@@ -65,8 +66,8 @@ final class GameSettings {
         b[MUSIC_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("music_volume", 0));
         b[SOUND_VOLUME] = (byte) Math.min(4, OptionsScreen.prefs(c).getInt("sound_volume", 0));
         b[QUALITY] = (byte) Math.min(2, OptionsScreen.prefs(c).getInt("quality", 0));
-        b[SM64] = flag(OptionsScreen.prefs(c).getBoolean("sm64", false));
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
+        b[UNLISTED_MISSION] = (byte) OptionsScreen.settingByte(c, UNLISTED_MISSION);
         for (int i = 33; i < 48; i++) b[i] = (byte) OptionsScreen.settingByte(c, i); // cheats, race view, HUD
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
@@ -116,8 +117,8 @@ final class GameSettings {
         e.putBoolean("cpu_shy_guy", b[CPU_SHY_GUY] != 0);
         e.putInt("music_volume", Math.min(4, b[MUSIC_VOLUME]));
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
-        e.putBoolean("sm64", b[SM64] != 0);
         e.putInt("quality", Math.min(2, b[QUALITY]));
+        e.putInt("b" + UNLISTED_MISSION, b[UNLISTED_MISSION] & 0xff);
         for (int i = 33; i < 48; i++) e.putInt("b" + i, b[i] & 0xff);
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;

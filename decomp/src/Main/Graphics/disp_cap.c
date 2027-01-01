@@ -1,4 +1,5 @@
 #include "Main/Graphics/disp_cap.h"
+#include "Main/System/port_unused.h"
 #include "Main/Race/results_gp.h"
 
 #include "Main/Scene/display_settings.h"
@@ -89,6 +90,9 @@ void InitDispCap(void *heap) {
     } else {
         gDispCap->mOamBuffer = NULL;
     }
+#ifdef PLATFORM_PORT
+    g_port_blur = 0;
+#endif
     gDispCap->mFlags = 0;
     gDispCap->mBlendMin = 0;
     gDispCap->mBlendFactor = DISP_CAP_BLEND_FACTOR_FULL;
@@ -99,6 +103,9 @@ void InitDispCap(void *heap) {
 }
 
 void ClearDispCapPointer(void) {
+#ifdef PLATFORM_PORT
+    g_port_blur = 0;
+#endif
     gDispCap = NULL;
 }
 
@@ -135,6 +142,11 @@ static inline s32 DispCapIsConnectionActiveNotEndingWithError(void) {
 
 void SetDispCapMode(s32 mode) {
     gDispCap->mMode = mode;
+#ifdef PLATFORM_PORT
+    // In a race the VRAM banks a capture needs are with the ARM7 (wireless), which turned the blend off even when
+    // asked for. The renderer does it here, without any bank.
+    if (mode == DISP_CAP_MODE_BLEND) return;
+#endif
     if (gWvrState.mState == BANK_SHARE_ACTIVE) {
         gDispCap->mMode = DISP_CAP_MODE_OFF;
     }
@@ -184,7 +196,9 @@ void SetupDispCap(void) {
             SetupDispCapMode1();
             break;
         case DISP_CAP_MODE_BLEND:
+#ifndef PLATFORM_PORT // the renderer blends (g_port_blur): no display from VRAM
             GX_SetGraphicsMode(0xe, 0, 1);
+#endif
             break;
     }
 }
@@ -223,7 +237,11 @@ void AdvanceDispCapBlend(s32 prevMenuOpen) {
     u8 weight;
 
     weight = gDispCap->mBlendMin + (((16 - gDispCap->mBlendMin) * gDispCap->mBlendFactor) >> 12);
+#ifdef PLATFORM_PORT
+    g_port_blur = (u8) (16 - weight);
+#else
     reg_GX_DISPCAPCNT = weight | (0xc0330000 | (u8) (16 - weight) << 8);
+#endif
     if (prevMenuOpen != 0) {
         return;
     }

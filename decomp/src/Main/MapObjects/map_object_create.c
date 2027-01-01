@@ -1,4 +1,5 @@
 #include "Main/MapObjects/map_object_create.h"
+#include "Main/System/port_unused.h"
 #include "Main/System/heap.h"
 #include "Main/Net/slot_result_sync.h"
 #include "Main/Race/race.h"
@@ -423,6 +424,15 @@ void InitMapObjects(void) {
         if (gRaceSetup->mMode == MODE_TIME_ATTACK && (courseRow->mTimeAttackFlags & 1) == 0) {
             continue;
         }
+#ifdef PLATFORM_PORT
+        // Desert Hills' trees as kind 327, the one without collision that no course has (not where records or other
+        // players are).
+        if (PORT_UNUSED_TREES && courseRow->mKind == 328 && gRaceSetup->mMode != MODE_TIME_ATTACK &&
+            gStartupWork->mConnectionKind == CONNECTION_KIND_NONE) {
+            CreateMapObject(327, courseRow, NULL);
+            continue;
+        }
+#endif
         CreateMapObject(courseRow->mKind, courseRow, NULL);
         gMapObjects->mHasKoopaBlock |= IsKoopaBlockKind(courseRow->mKind);
         gMapObjects->mHasRotary |= IsRotaryKind(courseRow->mKind);

@@ -97,6 +97,8 @@ static void capture(FrameSnapshot *f) {
     extern uint32_t g_port_race_time_ms, g_port_race_speed;
     f->race_time_ms = f->scene == 2 ? g_port_race_time_ms : 0;
     f->race_speed = g_port_race_speed;
+    extern uint8_t g_port_blur; // decomp disp_cap.c
+    f->blur = f->scene == 2 ? g_port_blur : 0;
     f->time_ns = hapi_now_ns();
     f->number = ++s_number;
     extern uint8_t g_port_sm64_atlas[1024 * 64 * 4];

@@ -1,4 +1,5 @@
 #include "Main/MapObjects/picture.h"
+#include "Main/System/port_unused.h"
 #include "Main/MapObjects/picture_puddle.h"
 #include "Main/MapObjects/map_object_model_frame.h"
 #include "ITCM/model_draw_and_irq_handler.h"
@@ -84,6 +85,13 @@ void UpdatePicture(void *mapObjectList, Picture *picture) {
     s32 nextFrameIndex;
     s32 falloffIndex;
 
+#ifdef PLATFORM_PORT
+    // The start of the cycle that nothing in the game gives: wait, then play the animation, then wait again.
+    if (PORT_UNUSED_PAINTINGS && picture->mState == PICTURE_STATE_IDLE) {
+        picture->mWaitFrames = 60 + picture->mPictureIndex * 45;
+        picture->mState = PICTURE_STATE_WAIT;
+    }
+#endif
     switch (picture->mState) {
         case PICTURE_STATE_WAIT:
             if (picture->mWaitFrames-- <= 0) {

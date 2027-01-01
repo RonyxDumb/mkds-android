@@ -269,6 +269,20 @@ void guest_set_emblem(const uint8_t *rgba) {
     __sync_synchronize();
     (*(volatile uint32_t *) e)++;
 }
+void guest_sound_test(int seq, uint32_t mute, bool restart) {
+    PortSoundTest *st = (PortSoundTest *) (uintptr_t) s_header->sound_test;
+    st->mute = mute;
+    if (seq != st->seq || (seq >= 0 && restart)) {
+        st->seq = seq;
+        __sync_synchronize();
+        st->req++;
+    }
+}
+int32_t guest_sound_test_state(uint32_t *ticks) {
+    PortSoundTest *st = (PortSoundTest *) (uintptr_t) s_header->sound_test;
+    if (ticks) *ticks = st->ticks;
+    return st->playing;
+}
 uint64_t guest_frame_count(void) { return *(volatile uint64_t *) (uintptr_t) s_header->frame_count; }
 void guest_set_lockstep(void *ready, void *done) {
     *(uint32_t *) (uintptr_t) s_header->lockstep_ready = (uint32_t) (uintptr_t) ready;

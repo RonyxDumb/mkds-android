@@ -1,4 +1,5 @@
 #include "Main/Course/course_map_shapes.h"
+#include "Main/System/port_unused.h"
 #include "Main/Course/course_map_alloc.h"
 #include "Main/System/heap.h"
 #include "Main/Course/course_map_sections.h"
@@ -840,6 +841,12 @@ void CreateCourseMap(void *heap) {
             } else {
                 snprintf(path, 0x100, "/MissionRun/%s_tool.nkm", gRaceSetup->mMissionRunStem);
                 header = FindCourseFile(path);
+#ifdef PLATFORM_PORT
+                if (header == NULL) { // an unlisted mission whose map is not on the card: the course's own
+                    port_log("no %s", path);
+                    header = FindCourseFile("/course_map.nkm");
+                }
+#endif
             }
             break;
         case MODE_WIFI:

@@ -1,4 +1,5 @@
 #include "Main/Race/race_scene.h"
+#include "Main/System/port_unused.h"
 #include "Main/Menu/wl_menu_kind.h"
 
 #include "Main/Scene/menu_scene.h"
@@ -127,7 +128,13 @@ void SetupRaceDisplay(void *heap) {
             SetBg0Record(&settings->mSubBgRecords, 0, 0, 0, 0, 0xd, 0, 0);
             SetBg1Record(&settings->mSubBgRecords, 1, 0, 0, 0, 0xe, 0, 0);
             SetBg2RecordParams(&settings->mSubBgRecords, 2, 0, 0, 0, 0xf, 0);
+#ifdef PLATFORM_PORT
+            // The blur of boosts (disp_cap.c, StartKartBoost): complete in the game, but no scene ever chose its mode.
+            SetDispCapMode(PORT_UNUSED_BLUR && gRaceSetup->mRaceKind != RACE_KIND_STAFF_ROLL ? DISP_CAP_MODE_BLEND
+                                                                                             : DISP_CAP_MODE_OFF);
+#else
             SetDispCapMode(DISP_CAP_MODE_OFF);
+#endif
             break;
         case RACE_KIND_DEMO:
             SetBg2RecordParams(&settings->mMainBgRecords, 1, 0, 0, 0, 7, 0);

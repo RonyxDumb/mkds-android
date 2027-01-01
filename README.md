@@ -72,6 +72,21 @@ banana (beta Donkey course, test course 1, dokan test course, test circle); touc
 They are as the developers left them: some have no textures (the test courses), no minimap picture or few objects, and
 the computer players do not always find their way. The extra cups keep no records and win no trophies.
 
+## Unused Developer Stuff
+**Settings → Unused Developer Stuff** turns on, one by one, things the game's code or data still holds and never uses
+(all off by default; unfinished, so something may look wrong):
+- **Boost blur**: the trail of the display capture while boosting, complete in the code but never turned on.
+- **Moving paintings** in Luigi's Mansion: their animation and sounds, which nothing starts.
+- **Trees without collision** in Desert Hills, an object that no course has.
+- **Unused Block City stage** (`mini_block_course`) in the place of the N64 Block Fort in single player battles.
+- **Unlisted mission**: the missions of `mission.mr` that no level lists. The one chosen here starts in the place of
+  any mission of Mission Mode; it keeps no record. Their maps are not on the card, only their settings (course, class,
+  character, goal): they run on the course's own map, and most cannot be won.
+- **Test scene**: the developers' scene (the fonts' characters and the emblem editor's question), in the place of
+  Records on the title screen. X: next page, left / right: next table, A: back to the title.
+- **Japanese keyboard**, with the voiced, half-voiced and small kana maps the game loads without using them.
+- **Unused menu music** (sequence 5) in the records, and **Music only**, a sound mode no scene sets.
+
 ## Faster classes
 
 The class menu has a second page (L / R, or touch **< 1/2 >** under the buttons) with **200cc**, **300cc** and **500cc**:

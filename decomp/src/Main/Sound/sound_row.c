@@ -1,4 +1,5 @@
 #include "Main/Sound/sound_row.h"
+#include "Main/System/port_unused.h"
 #include "Main/System/result_archive_path.h"
 
 #include "Main/Item/pooled_item_box_init.h"
@@ -332,6 +333,13 @@ u32 GetSceneSoundRowIndex(s32 sceneNumber, SoundRow *output) {
             break;
         case SCENE_RECORD:
             rowIndex = 0x2f;
+#ifdef PLATFORM_PORT
+            if (PORT_UNUSED_SONG) { // sequence 5: between the menus' ones, and never played
+                *output = gSoundRowTable[rowIndex];
+                output->mSeqId = 5;
+                rowWritten = TRUE;
+            }
+#endif
             break;
         case SCENE_GHOST:
             rowIndex = 0x2e;

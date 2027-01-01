@@ -256,14 +256,6 @@ void DrawKarts(void) {
                 continue;
             }
         }
-        {
-            if (*kartIndices == gPortSm64DrawKart) {
-                PortSm64Draw(&gKarts[*kartIndices]);
-                g_port_draw_id = 0;
-                kartIndices++;
-                continue;
-            }
-        }
 #endif
         DrawKart(&gKarts[*kartIndices]);
         g_port_draw_id = 0;
@@ -858,6 +850,14 @@ BOOL IsCharacterPNameUsed(s32 kartIndex) {
     s32 isEntryFollowedMissionRunAwardOrStaffRoll = pNameUsed;
     s32 isEntryFollowedOrMissionRun = pNameUsed;
     s32 isEntryOrFollowedKart = pNameUsed;
+#ifdef PLATFORM_PORT
+    // Objects drawn "Always": every racer gets the player's character model, with its animations (steering, spins,
+    // wins and losses). On the DS only the player's and the followed racer's have them, to save memory.
+    {
+        extern int port_draw_distance(void);
+        if (port_draw_distance() == 2) return 1;
+    }
+#endif
     if (kartIndex != gRaceSetup->mEntryIndex && kartIndex != gRaceSetup->mFollowedKartIndex) {
         isEntryOrFollowedKart = 0;
     }
