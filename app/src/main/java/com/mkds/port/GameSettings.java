@@ -21,7 +21,7 @@ final class GameSettings {
 
     // The requests of the menu's rows (port_request_action).
     static final int EDIT_LAYOUT = 1, GAMEPAD = 2, EXPORT_SAVE = 3, IMPORT_SAVE = 4, MODS = 5, SHARE_LOG = 6,
-            RESTART = 7, UPDATES = 8, EMBLEM = 9, SM64_ROM = 10, SOUND_TEST = 11;
+            RESTART = 7, UPDATES = 8, EMBLEM = 9, SOUND_TEST = 11;
 
     private static final int[] SIZES = {80, 100, 120, 140};
     private static final int[] OPACITIES = {40, 70, 100};

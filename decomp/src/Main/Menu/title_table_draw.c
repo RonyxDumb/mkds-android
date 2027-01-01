@@ -22,7 +22,7 @@
 #include "Main/Sound/sound_seq.h"
 #include "Main/Scene/scene_display_archive_work.h"
 #include "archive_memory_load.h"
-extern u8 g_port_settings[48];
+extern u8 g_port_settings[64];
 extern void port_request_action(int action);
 static s32 g_port_update_state; // frames left showing "LOOKING FOR UPDATES..."
 int gPortTitleUpdates;   // the button is shown (the title's files are the ones expected)
