@@ -327,6 +327,16 @@ void BuildCourseList(s32 isVersus) {
                     gRaceSetup->mCourseList[shuffleIndex] = gRaceSetup->mCourseList[swapIndex];
                     gRaceSetup->mCourseList[swapIndex] = swapTemp;
                 }
+#ifdef PLATFORM_PORT
+                // Random courses with CTGP Nitro on (issue #118): the mod's 72 courses join the game's, each race
+                // drawn from the whole pool. Alone on this device only: other consoles may not have the mod.
+                if (PortCtgpActive() && gStartupWork->mConnectionKind == CONNECTION_KIND_NONE) {
+                    for (entryIndex = 0; entryIndex < enabledCount; entryIndex++) {
+                        u32 pick = NextRandomBelowU16(random, (u32) enabledCount + PORT_CTGP_CUPS * 4);
+                        if (pick < PORT_CTGP_CUPS * 4) gRaceSetup->mCourseList[entryIndex] = gPortCtgpCupCourses[pick];
+                    }
+                }
+#endif
             } else {
                 s32 courseIndex;
                 RandomState64 *random;
@@ -352,7 +362,11 @@ void BuildCourseList(s32 isVersus) {
                     }
                 }
             }
+#ifdef PLATFORM_PORT
+            gRaceSetup->mNextHeader.mCourseId = PortCtgpResolve(gRaceSetup->mCourseList[0]);
+#else
             gRaceSetup->mNextHeader.mCourseId = gRaceSetup->mCourseList[0];
+#endif
             break;
     }
 }
