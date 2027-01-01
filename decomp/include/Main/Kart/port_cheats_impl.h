@@ -2,7 +2,7 @@
 #ifdef PLATFORM_PORT
 #include "Main/Kart/port_cheats.h"
 
-extern u8 g_port_settings[48];
+extern u8 g_port_settings[64];
 extern _Bool port_wm7_active(void);
 
 // Races on this device only: not online, not with other consoles, not the demo races or the award.
@@ -23,7 +23,7 @@ BOOL PortCheat(u32 flag, const Kart *kart) {
 }
 
 s32 PortCheatValue(s32 index) {
-    if (index < PORT_CHEAT_SPEED || index > PORT_CHEAT_CPU_SIZE || !PortCheatsAllowed()) return 0;
+    if (index < PORT_CHEAT_SPEED || index > PORT_CHEAT_PUSH || !PortCheatsAllowed()) return 0;
     return g_port_settings[index];
 }
 
@@ -129,7 +129,11 @@ void PortCheatsStep(void) {
 // Top speed and no terrain slowdown: the goal of the speed limit (also raises the acceleration, which follows the
 // limit).
 void PortCheatSpeedLimit(Kart *kart, s32 *goal) {
-    if (!PortCheatsAllowed() || kart->mIndex != gRaceSetup->mEntryIndex) return;
+    if (!PortCheatsAllowed()) return;
+    if (kart->mIndex != gRaceSetup->mEntryIndex) {
+        PortCheatCpuSpeedLimit(kart, goal);
+        return;
+    }
     if (PortCheat(PORT_CHEAT_OFFROAD, kart) && kart->mSpeedLimitFactor < TO_FIXED12(1)) {
         s32 base = kart->mPhysicalParam->mBaseSpeedLimit;
         if (*goal < base) *goal = base;
@@ -137,6 +141,49 @@ void PortCheatSpeedLimit(Kart *kart, s32 *goal) {
     }
     s32 step = PortCheatValue(PORT_CHEAT_SPEED);
     if (step > 0 && step <= 12) *goal = (s32) (((s64) *goal * (100 + step * 25)) / 100);
+    if (step >= 13 && step <= 15) *goal = (s32) (((s64) *goal * (75 - (step - 13) * 25)) / 100); // 75%, 50%, 25%
+}
+
+// CPU speed (issue #116): slower CPU racers, or frozen ones (the AI's goal, point_link_cursor.c / kart_ai_battle.c).
+void PortCheatCpuSpeedLimit(Kart *kart, s32 *goal) {
+    static const s32 percent[5] = {100, 75, 50, 25, 0};
+    s32 cpu = PortCheatValue(PORT_CHEAT_CPU_SPEED);
+    if (cpu > 0 && cpu <= 4 && (kart->mEntryFlags & KART_ENTRY_CPU)) *goal = (s32) (((s64) *goal * percent[cpu]) / 100);
+}
+
+BOOL PortCheatFun(u32 bit) {
+    return (g_port_settings[PORT_CHEAT_FUN] & bit) && PortCheatsAllowed();
+}
+
+// Slippery karts: the direction the karts move in follows where they point four times slower.
+s32 PortCheatEase(s32 easeFactor) {
+    return PortCheatFun(PORT_FUN_SLIPPERY) ? easeFactor / 4 : easeFactor;
+}
+
+// Push level.
+s32 PortCheatPush(s32 pushScale) {
+    static const s32 percent[5] = {100, 0, 50, 150, 200};
+    s32 level = PortCheatValue(PORT_CHEAT_PUSH);
+    return level > 0 && level <= 4 ? pushScale * percent[level] / 100 : pushScale;
+}
+
+// Everyone celebrates: the racers play their win animation (looping) instead of driving, all race long; they go back
+// to driving when it is turned off.
+void PortCheatCelebrate(Kart *kart) {
+    static u8 sDancing[8];
+    ModelAnimation *animation = kart->mKartModelsEntry->mCharacterAnimation;
+    s32 slot = kart->mIndex & 7;
+    if (kart->mEntryFlags & (KART_ENTRY_RESULT_WON | KART_ENTRY_RESULT_LOST)) return; // the race's own end
+    if (PortCheatFun(PORT_FUN_CELEBRATE)) {
+        if (animation->mCurrentIndex == 0 && !kart->mKartModelsEntry->mAnimationState.mNextAnimationPending) {
+            SetModelAnimationEntryLoopMode(animation, 2, 1);
+            StartModelAnimationBlend(animation, 2);
+            sDancing[slot] = 1;
+        }
+    } else if (sDancing[slot]) {
+        sDancing[slot] = 0;
+        if (animation->mCurrentIndex == 2) StartModelAnimationBlend(animation, 0);
+    }
 }
 
 // Easy mini-turbo: any drift gives the mini-turbo when it ends.

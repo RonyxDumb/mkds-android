@@ -21,7 +21,7 @@ final class GameSettings {
 
     // The requests of the menu's rows (port_request_action).
     static final int EDIT_LAYOUT = 1, GAMEPAD = 2, EXPORT_SAVE = 3, IMPORT_SAVE = 4, MODS = 5, SHARE_LOG = 6,
-            RESTART = 7, UPDATES = 8, EMBLEM = 9, SOUND_TEST = 11;
+            RESTART = 7, UPDATES = 8, EMBLEM = 9, SM64_ROM = 10, SOUND_TEST = 11;
 
     private static final int[] SIZES = {80, 100, 120, 140};
     private static final int[] OPACITIES = {40, 70, 100};
@@ -35,7 +35,7 @@ final class GameSettings {
     }
 
     static byte[] bytes(Context c, int language) {
-        byte[] b = new byte[48];
+        byte[] b = new byte[64];
         b[LANGUAGE] = (byte) language;
         b[STEERING] = (byte) OptionsScreen.steering(c);
         b[AUTO_ACCEL] = flag(OptionsScreen.autoAccelerate(c));
@@ -68,7 +68,7 @@ final class GameSettings {
         b[QUALITY] = (byte) Math.min(2, OptionsScreen.prefs(c).getInt("quality", 0));
         b[VOLUME] = (byte) Math.min(4, (volume(c) + 12) / 25);
         b[UNLISTED_MISSION] = (byte) OptionsScreen.settingByte(c, UNLISTED_MISSION);
-        for (int i = 33; i < 48; i++) b[i] = (byte) OptionsScreen.settingByte(c, i); // cheats, race view, HUD
+        for (int i = 33; i < 64; i++) b[i] = (byte) OptionsScreen.settingByte(c, i); // cheats, race view, HUD
         String[] version = BuildConfig.VERSION_NAME.split("\\.");
         try {
             b[VERSION_MAJOR] = (byte) Integer.parseInt(version[0]);
@@ -119,7 +119,7 @@ final class GameSettings {
         e.putInt("sound_volume", Math.min(4, b[SOUND_VOLUME]));
         e.putInt("quality", Math.min(2, b[QUALITY]));
         e.putInt("b" + UNLISTED_MISSION, b[UNLISTED_MISSION] & 0xff);
-        for (int i = 33; i < 48; i++) e.putInt("b" + i, b[i] & 0xff);
+        for (int i = 33; i < 64; i++) e.putInt("b" + i, b[i] & 0xff);
         e.commit();
         int volume = Math.min(4, b[VOLUME]) * 25;
         if (volume != volume(c)) {

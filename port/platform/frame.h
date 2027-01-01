@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#define PORT_SETTINGS 48
+#define PORT_SETTINGS 64
 
 // The app's Sound Test (platform/sound.c): one of the sound archive's sequences played alone, the game's own sound
 // set aside. The app writes seq and mute and counts req; the sound driver answers with playing and ticks.

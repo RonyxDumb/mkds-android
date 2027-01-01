@@ -6,7 +6,7 @@
 #ifdef PLATFORM_PORT
 #include "types.h"
 
-extern u8 g_port_settings[48];
+extern u8 g_port_settings[64];
 
 static inline BOOL PortBetaLook(void) {
     return (g_port_settings[45] & 4) != 0;

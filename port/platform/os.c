@@ -716,7 +716,7 @@ int port_show_ranking(void) { return (g_port_language >> 18) & 1; }
 // start from its preferences; the game's Options menu changes them (decomp 01/Menu/option_port_settings.c) and the
 // app reads them back from the frame snapshots (settings_seq counts the changes) and saves them. An entry of the
 // Options menu that needs the app (an editor, a file picker, a restart) is a request: action_seq counts them.
-u8 g_port_settings[48];
+u8 g_port_settings[64];
 // Unused Developer Stuff (decomp include/Main/System/port_unused.h).
 u8 g_port_blur, g_port_unlisted_mission;
 // A picture for the player's emblem from the app: a count of its changes, then 32 x 32 RGBA (guest_set_emblem).
@@ -732,7 +732,7 @@ u32 port_clock_seed(void) {
     return (u32) (t ^ (t >> 32));
 }
 
-int port_setting(int id) { return id >= 0 && id < 48 ? g_port_settings[id] : 0; }
+int port_setting(int id) { return id >= 0 && id < 64 ? g_port_settings[id] : 0; }
 
 void port_settings_saved(const u8 *settings) {
     memcpy(g_port_settings, settings, sizeof(g_port_settings));
