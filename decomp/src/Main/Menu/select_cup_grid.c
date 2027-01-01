@@ -146,6 +146,36 @@ static void PortTintExtraCupIcons(void) {
         tinted[cup] = palette;
     }
 }
+#include "print_memory_multibyte_write.h"
+#include "cell_data_unpack.h"
+// CTGP Nitro's cup icons (issue #117): the mod's Menu.carc has them, 8 a page (common/morecups_NN.ncg.bin, 32x32 at
+// 4 bits each, and .ncl.bin, a 16-colour palette each); they are painted over the game's marks of the page's cups
+// each frame while a CTGP page shows (the game's marks are queued again when the page changes).
+static void PortPaintCtgpCupIcons(void) {
+    char name[40];
+    const u8 *chars, *palettes;
+    s32 slot, page;
+    if (gPortExtraPage < 2 || gSelectCupGrid == NULL || !PortCtgpActive()) return;
+    page = gPortExtraPage - 2;
+    snprintf(name, sizeof(name), "common/morecups_%02d.ncg.bin", page);
+    chars = (const u8 *) FindSceneFile(name);
+    snprintf(name, sizeof(name), "common/morecups_%02d.ncl.bin", page);
+    palettes = (const u8 *) FindSceneFile(name);
+    if (chars == NULL || palettes == NULL) return;
+    for (slot = 0; slot < 8; slot++) {
+        u16 cell = gSelectCupGridCupCellIndices[slot][4];
+        CellLayoutEntry *entry = (CellLayoutEntry *) (gSelectCupGrid->mSelectCupSBncl + 1) + cell;
+        NNSG2dCellDataWithBR *data = NNS_G2dGetCellDataByIdx(gSelectCupGrid->mSelectCupSNcer, (u16) entry->mCellIndex);
+        u32 tile, i;
+        u16 *palette;
+        if (PortCtgpCupAt(slot) < 0 || data == NULL || data->mNumOAMAttrs < 1) continue;
+        tile = data->mPOamAttrArray[0].mAttr2 & LAYOUT_OAM_CHAR_NAME_MASK;
+        for (i = 0; i < 512; i++) ((u8 *) 0x06600000)[(tile << 5) + i] = chars[slot * 512 + i];
+        palette = (u16 *) 0x05000600 + GetCellPaletteIndex(cell, gSelectCupGrid->mSelectCupSNcer,
+                                                           gSelectCupGrid->mSelectCupSBncl) * 16;
+        for (i = 0; i < 16; i++) palette[i] = ((const u16 *) palettes)[slot * 16 + i];
+    }
+}
 static void PortToggleExtraPage(void) {
     gPortExtraPage = (gPortExtraPage + 1) % PortPageCount();
     PortTintExtraCupIcons();
@@ -341,6 +371,14 @@ int PortSelectCupGridDialog(void) {
 void RequestSelectCupGridCupPicture(void) {
 #ifdef PLATFORM_PORT
     PortUpdateCupThumbs();
+    if (gPortExtraPage >= 2 && PortCtgpCupAt(gSelectCupGrid->mIndex) >= 0 && gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT) {
+        // CTGP Nitro's cups: the mod's picture of the course (issue #117)
+        extern void PortQueueCtgpCupPicture(int file);
+        PortQueueCtgpCupPicture(
+            gPortCtgpCupCourses[PortCtgpCupAt(gSelectCupGrid->mIndex) * 4 + gSelectCupGrid->mShownCourseIndex]);
+        gSelectCupGrid->mCupPicturePending = TRUE;
+        return;
+    }
     if (PortShowsExtraCup() || gPortExtraPage >= 2) return; // no pictures of these courses
 #endif
     if (gBootInfo->mBootType != BOOT_TYPE_MULTIBOOT) {
@@ -1236,6 +1274,9 @@ s32 AdvanceSelectCupGrid(void) {
     u16 *screenMap;
 
     gSelectCupGrid->mState = gSelectCupGrid->mNextState;
+#ifdef PLATFORM_PORT
+    PortPaintCtgpCupIcons();
+#endif
     switch (gSelectCupGrid->mState) {
         case SELECT_CUP_GRID_STATE_WAIT_FADE:
             AdvanceSelectCupGridWaitFade();

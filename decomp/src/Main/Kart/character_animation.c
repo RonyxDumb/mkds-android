@@ -192,7 +192,10 @@ void AdvanceKartCharacterAnimation(Kart *kart) {
         s32 slot = kart->mIndex & 7, target = animationState->mTurnFrameOffset;
         sShown[slot] += (target - sShown[slot]) / 3;
         if (characterAnimation->mCurrentIndex == 0) {
-            characterAnimation->mHead.mFrameIndex = sShown[slot] + animationState->mMiddleFrame;
+            // Whole frames only (issue #119): between two frames the joints' matrices are blended and the heads
+            // were skewed.
+            characterAnimation->mHead.mFrameIndex =
+                ((sShown[slot] + (sShown[slot] >= 0 ? 0x800 : -0x800)) / 0x1000) * 0x1000 + animationState->mMiddleFrame;
             AdvanceModelAnimationBlend(characterAnimation);
             return;
         }

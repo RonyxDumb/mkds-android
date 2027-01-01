@@ -497,7 +497,12 @@ void RefreshSelectCupCourseForIndex(void) {
                                             selectCupCourse->mSelectCupCourseTaOrVsMBncl,
                                             selectCupCourse->mSelectCupCourseTaOrVsMTable, 9);
         }
-        if (!PortExtraCupShown()) {
+        if (gPortCtgpCup >= 0 && PortCtgpActive()) {
+            // A CTGP course: the mod's picture (issue #117)
+            extern void PortQueueCtgpCupPicture(int file);
+            PortQueueCtgpCupPicture(gPortCtgpCupCourses[gPortCtgpCup * 4 + (gSelectCupCourse->mIndex & 3)]);
+            gSelectCupCourse->mCupPicturePending = TRUE;
+        } else if (!PortExtraCupShown()) {
             TrySetCupPictureIndexAndQueueLoads(
                 gCupRowCourseIds[gCupRowsByCupIndex[GetCupIndex()]][gSelectCupCourse->mIndex]);
             gSelectCupCourse->mCupPicturePending = TRUE;

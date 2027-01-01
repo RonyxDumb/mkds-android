@@ -25,6 +25,10 @@ u32 TrySetCupPictureIndexAndQueueLoads(int cupPictureIndex) {
     if (gCupPictureNumberTable[cupPictureIndex * 2] == 0) {
         result = 0;
     } else if (IsCupPictureReady() != FALSE) {
+#ifdef PLATFORM_PORT
+        extern int gPortCupPictureFile; // back to the game's pictures from a CTGP one (cup_picture_load.c)
+        gPortCupPictureFile = 0;
+#endif
         if (gCupPicture->mCupPictureIndex != cupPictureIndex) {
             gCupPicture->mCupPictureIndex = cupPictureIndex;
             QueueThreadFunction(LoadCupPictureNclr);
