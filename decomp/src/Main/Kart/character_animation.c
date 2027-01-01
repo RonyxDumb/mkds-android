@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Kart/character_animation.h"
 #include "Main/Item/item_in_use.h"
 #include "model_draw_state.h"
@@ -144,6 +147,9 @@ void AdvanceKartCharacterAnimation(Kart *kart) {
     u32 bits48;
     ModelAnimation *faceAnimation;
 
+#ifdef PLATFORM_PORT
+    PortCheatCelebrate(kart); // everyone celebrates (issue #116)
+#endif
     modelsEntry = kart->mKartModelsEntry;
     animationState = &modelsEntry->mAnimationState;
     characterAnimation = modelsEntry->mCharacterAnimation;

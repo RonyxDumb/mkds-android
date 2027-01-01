@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Kart/kart_ai_battle.h"
 #include "Main/MapObjects/attractor.h"
 #include "Main/Race/race_setup_input.h"
@@ -107,6 +110,9 @@ void AdvanceBattleKartAiSpeedLimit(KartAiSpeedLimit *kartAiSpeedLimit, KartAi *k
     }
     if ((kart->mDriveFlags & (KART_DRIVE_BOOST | KART_DRIVE_JUMP_PAD)) == 0) {
         kart->mSpeedLimitGoal = kartAiSpeedLimit->mSpeedLimit;
+#ifdef PLATFORM_PORT
+        PortCheatCpuSpeedLimit(kart, &kart->mSpeedLimitGoal); // CPU speed (issue #116)
+#endif
     }
 }
 

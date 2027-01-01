@@ -56,7 +56,7 @@ void pc_log_line(const char *line) {
 }
 
 // --------------------------------------------------------------------------------------------------- the config
-// mkds.ini: "key=value" lines. The game's settings are the 48 bytes the game's Options menu shows (s=hex).
+// mkds.ini: "key=value" lines. The game's settings are the 64 bytes the game's Options menu shows (s=hex).
 static const char *const KEY_NAMES[PC_BIND_COUNT] = {"A", "B", "X", "Y", "L", "R", "START", "SELECT",
                                                      "UP", "DOWN", "LEFT", "RIGHT", "TURBO"};
 const char *const g_bind_labels[PC_BIND_COUNT] = {"A", "B", "X", "Y", "L", "R", "START", "SELECT",

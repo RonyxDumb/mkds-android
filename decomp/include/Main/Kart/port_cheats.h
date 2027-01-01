@@ -47,7 +47,19 @@ enum {
     PORT_CHEAT_CPU_ITEM = 40,
     PORT_CHEAT_PLAYER_SIZE = 41,
     PORT_CHEAT_CPU_SIZE = 42,
+    // Issue #116 (bytes 48..): CPU speed (0 as the game, 1 75%, 2 50%, 3 25%, 4 frozen at the start line), the fun
+    // bits below, and how hard karts push each other (0 as the game, 1 none, 2 50%, 3 150%, 4 200%).
+    PORT_CHEAT_CPU_SPEED = 48,
+    PORT_CHEAT_FUN = 49,
+    PORT_CHEAT_PUSH = 50,
 };
+// Byte 49: every racer celebrates all race long (only the animation), every kart slides as on ice.
+enum { PORT_FUN_CELEBRATE = 1 << 0, PORT_FUN_SLIPPERY = 1 << 1 };
+void PortCheatCpuSpeedLimit(struct Kart *kart, s32 *goal); // the CPUs' speed limit goal
+BOOL PortCheatFun(u32 bit);                         // a byte 49 bit, in races where cheats apply
+s32 PortCheatEase(s32 easeFactor);                  // ITCM/kart_velocity.c: how fast the karts' motion follows them
+s32 PortCheatPush(s32 pushScale);                   // kart_drift.c ApplyKartPush
+void PortCheatCelebrate(struct Kart *kart);         // character_animation.c, each animated racer each frame
 
 struct Kart;
 struct KartItems;

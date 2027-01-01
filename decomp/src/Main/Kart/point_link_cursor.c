@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 #include "Main/Kart/point_link_cursor.h"
 #include "Main/Kart/kart_ai_gap_limits.h"
 #include "Main/Kart/point_link_cursor_first_next.h"
@@ -1102,6 +1105,9 @@ void AdvanceRaceKartAiSpeedLimit(struct KartAiRaceSpeedLimit *raceSpeedLimit, st
     }
     if ((kart->mDriveFlags & (KART_DRIVE_BOOST | KART_DRIVE_JUMP_PAD)) == 0) {
         kart->mSpeedLimitGoal = raceSpeedLimit->mSpeedLimit;
+#ifdef PLATFORM_PORT
+        PortCheatCpuSpeedLimit(kart, &kart->mSpeedLimitGoal); // CPU speed (issue #116)
+#endif
     }
 }
 

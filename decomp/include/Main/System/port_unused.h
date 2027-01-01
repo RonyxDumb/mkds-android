@@ -8,7 +8,7 @@
 #ifdef PLATFORM_PORT
 #include "types.h"
 
-extern u8 g_port_settings[48];
+extern u8 g_port_settings[64];
 
 #define PORT_UNUSED_BLUR (g_port_settings[47] & 0x08)
 #define PORT_UNUSED_PAINTINGS (g_port_settings[47] & 0x10)

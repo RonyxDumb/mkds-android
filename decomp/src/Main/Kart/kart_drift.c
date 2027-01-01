@@ -788,6 +788,9 @@ void ApplyKartPush(Kart *pushingKart, Kart *pushedKart, const Vec3 *contactDirec
     }
     weight = MUL_FIXED12_NO_ROUND(pushingWeight, value);
     pushScale = MUL_FIXED12_NO_ROUND(weight, pushScale);
+#ifdef PLATFORM_PORT
+    pushScale = PortCheatPush(pushScale); // push level (issue #116)
+#endif
     pushedForward = pushedKart->mTurnedForward;
     if (pushedKart->mMotionFlags & KART_MOTION_REVERSING) {
         pushedForward.x = -pushedForward.x;

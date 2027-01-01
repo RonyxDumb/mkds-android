@@ -23,7 +23,7 @@
 void port_log(const char *fmt, ...);
 void port_settings_saved(const u8 *settings);
 void port_request_action(int action);
-extern u8 g_port_settings[48];
+extern u8 g_port_settings[64];
 extern int g_port_language;
 
 // The settings' bytes (the app's MainActivity.settingsBytes uses the same numbers).

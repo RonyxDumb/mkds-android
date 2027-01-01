@@ -554,8 +554,12 @@ final class OptionsScreen {
         toggleBit(g, "No spinouts", "Block spin reactions from hazards", 33, 8);
         toggleBit(g, "No lightning shrink", "Prevent lightning from shrinking your kart", 33, 16);
         toggleBit(g, "No Blooper ink", "Keep your view clear when a Blooper strikes", 33, 32);
-        String[] speeds = new String[13];
-        for (int i = 0; i < speeds.length; i++) speeds[i] = (100 + i * 25) + "%";
+        // 100%..400% (0..12), then the slower ones (13..15, issue #116).
+        String[] speeds = new String[16];
+        for (int i = 0; i < 13; i++) speeds[i] = (100 + i * 25) + "%";
+        speeds[13] = "75%";
+        speeds[14] = "50%";
+        speeds[15] = "25%";
         segmentedByte(g, "Top speed", speeds, 36);
         toggleBit(g, "Moon jump", "Tap your drift button for a much higher hop", 33, 64);
         toggleBit(g, "Quick respawn", "Return to the track sooner after a fall", 33, 128);
@@ -564,7 +568,125 @@ final class OptionsScreen {
         toggleBit(g, "Drive through traffic", "Pass through cars, buses and trucks", 34, 2);
         toggleBit(g, "Drive through racers", "Your kart passes through other racers", 34, 4);
         segmentedByte(g, "VS lap count", new String[] {"Course", "1", "2", "3", "4", "5"}, 37);
-        footnote("Cheats apply to your kart in races on this device: not online and not with other consoles.");
+        LinearLayout all = group("Every kart");
+        segmentedByte(all, "CPU speed", new String[] {"As the game", "75%", "50%", "25%", "Frozen"}, 48);
+        toggleBit(all, "Slippery karts", "Every kart slides as if on ice", 49, 2);
+        segmentedByte(all, "Push between karts", new String[] {"As the game", "None", "50%", "150%", "200%"}, 50);
+        buildPresets();
+        footnote("Cheats apply in races on this device: not online and not with other consoles.");
+    }
+
+    // Cheat presets (issue #116): the cheat settings saved under a name, to turn them all on again at once.
+    private static final int MAX_PRESETS = 10;
+    private static final int[] PRESET_BYTES = {33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 48, 49, 50};
+
+    private org.json.JSONArray presets() {
+        try {
+            return new org.json.JSONArray(prefs(mActivity).getString("cheat_presets", "[]"));
+        } catch (org.json.JSONException e) {
+            return new org.json.JSONArray();
+        }
+    }
+
+    private void savePresets(org.json.JSONArray list) {
+        prefs(mActivity).edit().putString("cheat_presets", list.toString()).commit();
+        showSection(mSection);
+    }
+
+    private void buildPresets() {
+        LinearLayout g = group("Presets");
+        org.json.JSONArray list = presets();
+        for (int i = 0; i < list.length(); i++) {
+            final int n = i;
+            org.json.JSONObject preset = list.optJSONObject(i);
+            if (preset == null) continue;
+            action(g, preset.optString("name", "Preset " + (i + 1)), "Turn these cheats on (tap) · rename or delete (hold)",
+                    () -> {
+                        org.json.JSONArray values = preset.optJSONArray("bytes");
+                        if (values == null) return;
+                        android.content.SharedPreferences.Editor e = prefs(mActivity).edit();
+                        for (int k = 0; k < PRESET_BYTES.length && k < values.length(); k++) {
+                            e.putInt("b" + PRESET_BYTES[k], values.optInt(k) & 0xff);
+                        }
+                        e.commit();
+                        pushSettings();
+                        android.widget.Toast.makeText(mActivity, preset.optString("name") + " on",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        showSection(mSection);
+                    });
+            android.view.View row = g.getChildAt(g.getChildCount() - 1);
+            row.setOnLongClickListener(v -> {
+                new android.app.AlertDialog.Builder(mActivity)
+                        .setTitle(preset.optString("name"))
+                        .setItems(new String[] {"Rename", "Save the current cheats here", "Delete"}, (d, which) -> {
+                            org.json.JSONArray l = presets();
+                            if (which == 0) {
+                                askName(preset.optString("name"), name -> {
+                                    try {
+                                        l.getJSONObject(n).put("name", name);
+                                    } catch (org.json.JSONException ignored) {
+                                    }
+                                    savePresets(l);
+                                });
+                            } else if (which == 1) {
+                                try {
+                                    l.getJSONObject(n).put("bytes", currentCheats());
+                                } catch (org.json.JSONException ignored) {
+                                }
+                                savePresets(l);
+                            } else {
+                                l.remove(n);
+                                savePresets(l);
+                            }
+                        })
+                        .show();
+                return true;
+            });
+        }
+        if (list.length() < MAX_PRESETS) {
+            action(g, "Save the current cheats", "As a new preset (up to " + MAX_PRESETS + ")", () ->
+                    askName("Preset " + (list.length() + 1), name -> {
+                        org.json.JSONArray l = presets();
+                        org.json.JSONObject o = new org.json.JSONObject();
+                        try {
+                            o.put("name", name);
+                            o.put("bytes", currentCheats());
+                        } catch (org.json.JSONException ignored) {
+                        }
+                        l.put(o);
+                        savePresets(l);
+                    }));
+        }
+        action(g, "Turn every cheat off", "Presets are kept", () -> {
+            android.content.SharedPreferences.Editor e = prefs(mActivity).edit();
+            for (int b : PRESET_BYTES) e.putInt("b" + b, 0);
+            e.commit();
+            pushSettings();
+            showSection(mSection);
+        });
+    }
+
+    private org.json.JSONArray currentCheats() {
+        org.json.JSONArray a = new org.json.JSONArray();
+        for (int b : PRESET_BYTES) a.put(settingByte(mActivity, b));
+        return a;
+    }
+
+    private void askName(String current, java.util.function.Consumer<String> done) {
+        android.widget.EditText edit = new android.widget.EditText(mActivity);
+        edit.setText(current);
+        edit.setSingleLine(true);
+        edit.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(24)});
+        edit.selectAll();
+        new android.app.AlertDialog.Builder(mActivity)
+                .setTitle("Preset name")
+                .setView(edit)
+                .setPositiveButton("OK", (d, w) -> {
+                    String name = edit.getText().toString().trim();
+                    done.accept(name.isEmpty() ? current : name);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private static final String[] ITEMS = {"Off", "Green Shell", "Red Shell", "Banana", "Fake Item Box", "Mushroom",
@@ -595,6 +717,7 @@ final class OptionsScreen {
         segmentedByte(g, "Player size", sizes, 41);
         segmentedByte(g, "CPU size", sizes, 42);
         toggleBit(g, "Bouncing Yaris", "Squash and stretch player and CPU karts as they bounce", 35, 8);
+        toggleBit(g, "Everyone celebrates", "Every racer plays the winning animation all race long", 49, 1);
         LinearLayout done = group("Progress");
         toggleBit(done, "100% completed", "Unlock everything in solo menus. Keeps your save intact.", 35, 16);
         LinearLayout sg = group("Shy Guy");

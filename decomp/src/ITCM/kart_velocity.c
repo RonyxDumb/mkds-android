@@ -30,6 +30,9 @@
 #include "touch_panel_sampling.h"
 #include "matrix_3x3_basic.h"
 #include "fixed_vector_math.h"
+#ifdef PLATFORM_PORT
+#include "Main/Kart/port_cheats.h"
+#endif
 
 void AdvanceKartByVelocity(Kart *kart) {
     s32 easeFactor;
@@ -160,6 +163,9 @@ void AdvanceKartByVelocity(Kart *kart) {
     if ((kart->mMotionFlags & (KART_MOTION_ON_GROUND | KART_MOTION_COURSE_CONTACT)) ||
         (kart->mEffectFlags & KART_EFFECT_KILLER)) {
         easeFactor = kart->mTurnedForwardEaseFactor;
+#ifdef PLATFORM_PORT
+        easeFactor = PortCheatEase(easeFactor); // slippery karts (issue #116)
+#endif
         VEC_Subtract(&kart->mTurnedForward, &kart->mEasedTurnedForward, &easeDelta);
         easeDelta.x = MUL_FIXED12_NO_ROUND(easeDelta.x, easeFactor);
         easeDelta.y = MUL_FIXED12_NO_ROUND(easeDelta.y, easeFactor);

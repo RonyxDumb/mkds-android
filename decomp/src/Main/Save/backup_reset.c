@@ -223,7 +223,7 @@ BOOL IsBitSetInBytes(s32 bitIndex, u8 *bytes) {
 // Settings → Character cheats → 100% completed (as in the Switch port): every character, kart, cup and class is
 // open in the menus on this device, and the save file is left as it is.
 static BOOL PortComplete(void) {
-    extern u8 g_port_settings[48];
+    extern u8 g_port_settings[64];
     extern _Bool port_wm7_active(void);
     return (g_port_settings[35] & 0x10) && !port_wm7_active();
 }
