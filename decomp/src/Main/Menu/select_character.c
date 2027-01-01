@@ -1316,7 +1316,7 @@ int AdvanceSelectCharacter(void) {
                         (u16) (keyBits & (PAD_KEY_L | PAD_KEY_R)) != 0) {
                         static const u8 rows[8] = {3, 0, 1, 2, 4, 5, 6, 7};
                         extern int g_port_shy_colour, port_shy_guy_colour(void);
-                        extern u8 g_port_settings[48];
+                        extern u8 g_port_settings[64];
                         extern u32 g_port_settings_seq;
                         s32 at = 0, i;
                         for (i = 0; i < 8; i++) {
