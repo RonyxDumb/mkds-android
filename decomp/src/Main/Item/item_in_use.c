@@ -459,7 +459,7 @@ void DrawItemPoolModels(ItemPool *pool, Vec3 *viewAxis) {
     model->mPolygonAttributes |= ITEM_MODEL_POLYGON_ID << POLYGON_ATTR_ID_SHIFT;
     for (objectIndex = 0; objectIndex < takenCount; objectIndex++) {
         object = pool->mObjects[objectIndex];
-        g_port_draw_id = PORT_DRAW_ID(object);
+        g_port_draw_id = PORT_DRAW_ID_ZONE_LIT(object);
         if ((object->mFlags & ITEM_OBJECT_FLAG_OUT_OF_VIEW) != 0) {
             continue;
         }
@@ -515,7 +515,7 @@ void DrawItemPoolWithCallback(ItemPool *pool, void *callbackArg, void (*drawCall
     takenCount = pool->mTakenCount;
     for (objectIndex = 0; objectIndex < takenCount; objectIndex++) {
         object = pool->mObjects[objectIndex];
-        g_port_draw_id = PORT_DRAW_ID(object);
+        g_port_draw_id = PORT_DRAW_ID_ZONE_LIT(object);
         if ((object->mFlags & ITEM_OBJECT_FLAG_OUT_OF_VIEW) != 0) {
             continue;
         }

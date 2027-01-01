@@ -519,6 +519,8 @@ void DrawRaceWorld(void) {
         extern NNSG3dGlb NNS_G3dGlb;
         gx3d_set_view(gCurrentViewMatrix, &NNS_G3dGlb.mProjMtx, gRace->mLightVectorX, gRace->mLightVectorY,
                       gRace->mLightVectorZ);
+        extern void PortSendZoneLight(void);
+        PortSendZoneLight();
     }
 #endif
     NNS_G3dGlbFlushP();

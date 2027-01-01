@@ -866,6 +866,7 @@ static void note_settings(const FrameSnapshot *f) {
     memcpy(s_settings, f->settings, sizeof(s_settings));
     s_settings_seq = f->settings_seq;
     gl3d_set_post_level(s_settings[32]); // Graphics quality (gl/post.c)
+    gl3d_set_lighting(s_settings[51], s_settings[52]); // zone lighting, sky glow (gl/gl3d.c)
     s_action = f->action;
     s_action_seq = f->action_seq;
     s_race_time = f->race_time_ms;

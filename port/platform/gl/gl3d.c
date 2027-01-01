@@ -49,6 +49,10 @@ static const char *FS = "#version 300 es\n"
                         "uniform float fog_step;\n"    // depth units per table entry (0x400 >> FOG_SHIFT)
                         "uniform float fog_table[32];\n"
                         "uniform bool w_buffer;\n"     // SWAP_BUFFERS bit 1: the depth is W
+                        "uniform vec3 zone;\n"         // zone lighting (issue #120): the player's zone light
+                        "uniform int zone_style;\n"    // 0 off, 1 smooth, 2 cel
+                        "uniform bool sky_glow;\n"
+                        "uniform vec2 tex_texel;\n"
                         "in float v_w;\n"
                         "in vec4 v_color;\n"
                         "in vec2 v_uv;\n"
@@ -57,6 +61,10 @@ static const char *FS = "#version 300 es\n"
                         "void main() {\n"
                         "  vec4 c = v_color;\n"
                         "  float m = v_mode;\n"
+                        "  bool lit = m >= 16.0;\n"   // a kart or held item: the game lights it with the zone
+                        "  if (lit) m -= 16.0;\n"
+                        "  bool sky = m >= 8.0;\n"   // the course's sky model
+                        "  if (sky) m -= 8.0;\n"
                         "  bool textured = m >= 4.0;\n"
                         "  if (textured) m -= 4.0;\n"
                         "  vec3 add = vec3(0.0);\n"
@@ -64,12 +72,34 @@ static const char *FS = "#version 300 es\n"
                         "    vec3 tc = toon[int(clamp(floor(c.r * 31.0 + 0.5), 0.0, 31.0))];\n"
                         "    if (highlight) { c.rgb = vec3(c.r); add = tc; } else c.rgb = tc;\n"
                         "  }\n"
+                        // Cel shading: the lit vertex colour in three bands (polygons lit by the game: modulate).
+                        "  if (zone_style == 2 && m == 0.0 && !sky) {\n"
+                        "    float l = max(c.r, max(c.g, c.b));\n"
+                        "    float q = l < 0.34 ? 0.3 : l < 0.7 ? 0.62 : 1.0;\n"
+                        "    c.rgb *= q / max(l, 0.001);\n"
+                        "  }\n"
                         "  if (textured) {\n"
                         "    vec4 t = texture(tex, v_uv);\n"
+                        // Sky glow: the bright parts of the sky's texture spread softly around them.
+                        "    if (sky && sky_glow) {\n"
+                        "      vec3 g = vec3(0.0);\n"
+                        "      for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {\n"
+                        "        vec3 s = texture(tex, v_uv + vec2(float(i), float(j)) * 1.5 * tex_texel).rgb;\n"
+                        "        g += s * smoothstep(0.55, 1.0, max(s.r, max(s.g, s.b)));\n"
+                        "      }\n"
+                        "      t.rgb = min(t.rgb + g * (0.55 / 25.0) + t.rgb * 0.06, vec3(1.0));\n"
+                        "    }\n"
                         "    if (m == 1.0) c = vec4(mix(c.rgb, t.rgb, t.a), c.a);\n"
                         "    else c *= t;\n"
                         "  }\n"
                         "  c.rgb = min(c.rgb + add, vec3(1.0));\n"
+                        // Zone lighting: the world takes the light of the zone the player is in, less far away.
+                        "  if (zone_style != 0 && !sky && !lit) {\n"
+                        "    float k = 1.0 - 0.65 * smoothstep(1500.0, 7000.0, v_w);\n"
+                        "    vec3 z = mix(vec3(1.0), zone, k);\n"
+                        "    if (zone_style == 2) z = floor(z * 4.0 + 0.5) / 4.0;\n"
+                        "    c.rgb = min(c.rgb * z, vec3(1.0));\n"
+                        "  }\n"
                         // The DS never draws pixels with alpha 0; the alpha test drops those not above the reference.
                         "  if (c.a < 0.5 / 31.0 || c.a <= alpha_ref) discard;\n"
                         // Fog: a density from the table by the pixel's depth (15 bits: the 24-bit depth over 0x200;
@@ -89,6 +119,10 @@ static const char *FS = "#version 300 es\n"
 
 static GLuint s_prog, s_vao, s_vbo, s_fbo, s_color, s_depth;
 static GLint s_u_tex_size, s_u_alpha_ref, s_u_wide, s_u_highlight, s_u_toon;
+static GLint s_u_zone, s_u_zone_style, s_u_sky_glow, s_u_tex_texel;
+static int s_zone_style, s_sky_glow;
+// Zone lighting (0 off, 1 smooth, 2 cel) and the sky's glow (issue #120), from the settings.
+void gl3d_set_lighting(int zone_style, int sky_glow) { s_zone_style = zone_style & 3; s_sky_glow = sky_glow != 0; }
 static GLint s_u_w_buffer, s_u_fog_on, s_u_fog_alpha, s_u_fog_color, s_u_fog_offset, s_u_fog_step, s_u_fog_table;
 static int s_w, s_h;
 static Vertex *s_verts;
@@ -345,6 +379,10 @@ void gl3d_init(void) {
     s_u_fog_offset = glGetUniformLocation(s_prog, "fog_offset");
     s_u_fog_step = glGetUniformLocation(s_prog, "fog_step");
     s_u_fog_table = glGetUniformLocation(s_prog, "fog_table");
+    s_u_zone = glGetUniformLocation(s_prog, "zone");
+    s_u_zone_style = glGetUniformLocation(s_prog, "zone_style");
+    s_u_sky_glow = glGetUniformLocation(s_prog, "sky_glow");
+    s_u_tex_texel = glGetUniformLocation(s_prog, "tex_texel");
     glUseProgram(s_prog);
     glUniform1i(glGetUniformLocation(s_prog, "tex"), 0);
     glGenVertexArrays(1, &s_vao);
@@ -758,7 +796,8 @@ static void push_polygon(const Gx3dFrame *f, const GxPolygon *p, Vertex **out, G
     uint32_t alpha = (p->attr >> 16) & 31;
     if (alpha == 0) alpha = 31; // wireframe: drawn filled
     uint32_t mode = (p->attr >> 4) & 3;
-    float m = (float) mode + (tex ? 4.0f : 0.0f);
+    float m = (float) mode + (tex ? 4.0f : 0.0f) + (p->obj == 0xc0000001u ? 8.0f : 0.0f) + // + 8: the sky (race.c)
+              ((p->obj & 0xf0000000u) == 0x10000000u ? 16.0f : 0.0f); // + 16: lit by the zone already
     Vertex v[4];
     for (int k = 0; k < p->count; k++) {
         const GxVertex *g = &f->vertices[p->first + k];
@@ -901,6 +940,9 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
         glUniform1i(s_u_w_buffer, (f->swap_param & 2) != 0);
     }
     glUniform1i(s_u_fog_on, 0);
+    glUniform1i(s_u_zone_style, f->view_ok ? s_zone_style : 0); // the race's view only
+    glUniform3f(s_u_zone, f->zone[0], f->zone[1], f->zone[2]);
+    glUniform1i(s_u_sky_glow, f->view_ok && s_sky_glow);
     glBindVertexArray(s_vao);
     glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) ((out - s_verts) * sizeof(Vertex)), s_verts, GL_STREAM_DRAW);
@@ -937,6 +979,7 @@ uint32_t gl3d_render(const Gx3dFrame *f, const Gx3dFrame *prev, float t, const F
             glBindTexture(GL_TEXTURE_2D, b->tex);
             set_wrap(b->teximage);
             glUniform2f(s_u_tex_size, (float) TEX_WIDTH(b->size_bits), (float) TEX_HEIGHT(b->size_bits));
+            glUniform2f(s_u_tex_texel, 1.0f / TEX_WIDTH(b->size_bits), 1.0f / TEX_HEIGHT(b->size_bits));
         } else {
             glUniform2f(s_u_tex_size, 1, 1);
         }

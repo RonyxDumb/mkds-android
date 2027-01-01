@@ -221,7 +221,7 @@ void DrawKarts(void) {
     u16 *kartIndices = GetKartIndicesByDistance();
     (gKarts[gRaceSetup->mEntryIndex].mKartModelsEntry)->mFarFromCamera = TRUE;
     for (; drawOrderIndex < gKartCount; drawOrderIndex++) {
-        g_port_draw_id = PORT_DRAW_ID(&gKarts[*kartIndices]);
+        g_port_draw_id = PORT_DRAW_ID_ZONE_LIT(&gKarts[*kartIndices]);
 #ifdef PLATFORM_PORT
         {
             extern int g_port_first_person; // Main/Kart/camera.c: the camera is in the player's seat
