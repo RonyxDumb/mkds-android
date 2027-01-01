@@ -632,6 +632,8 @@ final class OptionsScreen {
         toggleBit(g, "Randomizer", "Grand Prix and VS on this device: every racer's character and kart, yours too, "
                 + "are drawn at random", 46, 0x10);
         toggleBit(g, "Random items", "Item boxes give any item, whatever your place (not online)", 46, 0x20);
+        toggleBit(g, "Mario 64 (not released)", "Race on foot as Mario of Super Mario 64 (needs your SM64 ROM, "
+                + "Options → Settings → MARIO 64 ROM)", 46, 0x80);
         LinearLayout look = group("App icon");
         segmented(look, "Icon", new String[] {"Original", "Fan art"}, appIcon(mActivity), i -> setAppIcon(mActivity, i));
         LinearLayout lang = group("Language");

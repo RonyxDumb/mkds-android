@@ -858,6 +858,7 @@ void present_set_wide(float aspect) { s_wide = aspect > 4.0f / 3.0f ? aspect / (
 bool present_is_race(void) { return s_shown.race; }
 static bool s_driving, s_net, s_race_paused, s_test_scene;
 bool present_is_test_scene(void) { return s_test_scene; }
+static volatile bool s_sm64;
 // The port's settings and the Options menu's requests, from the newest snapshot (jni.c hands them to the app).
 static uint8_t s_settings[PORT_SETTINGS];
 static uint32_t s_settings_seq, s_action_seq, s_action, s_race_time, s_race_speed;

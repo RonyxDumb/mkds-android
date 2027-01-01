@@ -7,7 +7,7 @@
 
 #include <stdlib.h>
 
-#define S_SM64 29 // decomp option_port_settings_impl.h
+#define SM64_BYTE 46 // bit 0x80: Mario 64 mode (the app's Game settings; not released)
 
 uint8_t g_port_sm64_atlas[1024 * 64 * 4];
 uint32_t g_port_sm64_atlas_seq;
@@ -15,7 +15,7 @@ extern uint8_t g_port_settings[PORT_SETTINGS];
 
 // The setting is on and the ROM is ready (asked again at each race: the ROM may have been chosen meanwhile).
 int port_sm64_ready(void) {
-    if (!g_port_settings[S_SM64]) return 0;
+    if (!(g_port_settings[SM64_BYTE] & 0x80)) return 0;
     if (!g_port_sm64_atlas_seq) {
         if (!hapi_sm64_init(g_port_sm64_atlas)) return 0;
         g_port_sm64_atlas_seq = 1;

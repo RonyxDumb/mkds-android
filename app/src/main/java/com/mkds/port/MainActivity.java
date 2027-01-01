@@ -621,9 +621,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 }
                 break;
             }
-            case GameSettings.UPDATES:
-                // The title menu's "Look for updates" button and the Options row.
-                UpdateCheck.checkNow(this, (mSettings[GameSettings.LANGUAGE] & 0xff) - 1);
+            case GameSettings.SM64_ROM: {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                startActivityForResult(intent, PICK_SM64);
                 break;
             }
             case GameSettings.UPDATES:
