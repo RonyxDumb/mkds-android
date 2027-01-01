@@ -71,7 +71,13 @@ const u32 gSelectRaceRuleTeamsFromSetupCopy[2] = {0, 1};
 const u32 gSelectRaceRuleTeamsToSetupCopy[2] = {0, 1};
 const u16 gSelectRaceRuleRow0ValueMessageIndices[4] = {5, 6, 7, 8};
 const u16 gSelectRaceRuleRowMessageIndices[6] = {0, 1, 2, 3, 4, 0};
+#ifdef PLATFORM_PORT
+// The port's values (issue #121): 200cc, 300cc and 500cc after the mirror (engine values 4..6) and Extreme CPUs after the
+// hard ones (CPU value 4), in VS on this device only.
+const u16 gSelectRaceRuleRowValueCounts[6] = {7, 5, 3, 3, 3, 0};
+#else
 const u16 gSelectRaceRuleRowValueCounts[6] = {4, 4, 3, 3, 3, 0};
+#endif
 const u32 gSelectRaceRuleCourseListModeValues[3] = {2, 0, 1};
 const u32 gSelectRaceRuleEngineIndexValues[3] = {0, 1, 2};
 const u32 gSelectRaceRuleRuleKindValues[3] = {SELECT_RACE_RULE_FREE, SELECT_RACE_RULE_WIN, SELECT_RACE_RULE_RACE};
@@ -114,11 +120,48 @@ char gSelectRaceRuleSNcerPath[] = "common/select_race_rule_s.nce.ncer";
 const char *gSelectRaceRuleMultiSimpleSBNcgrName = gSelectRaceRuleMultiSimpleSBNcgrPath;
 char gSelectRaceRuleMultiSimpleSBNcgrPath[] = "common/select_race_rule_multi_simple_s_b.ncgr";
 const char *gSelectRaceRuleSNcerName = gSelectRaceRuleSNcerPath;
+#ifdef PLATFORM_PORT
+static s32 sPortRuleSpeed; // 0, or 1..3 for 200cc, 300cc, 500cc
+BOOL gPortExtremeRule;     // Extreme CPUs chosen here (point_link_cursor.c PortExtremeCpu)
+#endif
 const u16 *gSelectRaceRuleValueMessageIndices[5] = {
     gSelectRaceRuleRow0ValueMessageIndices, gSelectRaceRuleRow1ValueMessageIndices,
     gSelectRaceRuleRow2ValueMessageIndices, gSelectRaceRuleRow3ValueMessageIndices,
     gSelectRaceRuleRow4ValueMessageIndices};
 SelectRaceRule *gSelectRaceRule;
+
+#ifndef PLATFORM_PORT
+#define PortRuleValueText(row, value) GetBmgEntry(gSelectRaceRule->mRuleMessages, gSelectRaceRuleValueMessageIndices[row][value])
+#else
+// The port's values of the engine and CPU rows (issue #121).
+static BOOL PortRuleValueIsExtra(s32 row, s32 value) {
+    return (row == SELECT_RACE_RULE_ROW_ENGINE && value > SELECT_RACE_RULE_ENGINE_MIRROR) ||
+           (row == SELECT_RACE_RULE_ROW_CPU_DIFFICULTY && value == 4);
+}
+
+// A row value's text: the game's message, or the port's own (UTF-16, zero-terminated) for its values.
+static void *PortRuleValueText(s32 row, s32 value) {
+    static u16 text[2][16];
+    static s32 which;
+    static const char *const engines[3] = {"200cc", "300cc", "500cc"};
+    // English, French, German, Italian, Spanish (the port's language setting).
+    static const char *const extreme[5] = {"EXTREME", "EXTR\xcaME", "EXTREM", "ESTREMO", "EXTREMO"};
+    extern int g_port_language;
+    const char *ascii;
+    u16 *out;
+    s32 n, language;
+    if (!PortRuleValueIsExtra(row, value)) {
+        return GetBmgEntry(gSelectRaceRule->mRuleMessages, gSelectRaceRuleValueMessageIndices[row][value]);
+    }
+    language = (g_port_language & 7) - 1;
+    if (language < 0 || language > 4) language = 0;
+    ascii = row == SELECT_RACE_RULE_ROW_ENGINE ? engines[value - SELECT_RACE_RULE_ENGINE_MIRROR - 1] : extreme[language];
+    out = text[which ^= 1];
+    for (n = 0; ascii[n] && n < 15; n++) out[n] = (u8) ascii[n]; // Latin-1
+    out[n] = 0;
+    return out;
+}
+#endif
 
 // Copies the rectangle of row b; which table is read depends on the mode's screen file.
 void LookupSelectRaceRuleNscrRect(SelectRaceRuleNscrRect *outRect, s32 row) {
@@ -631,6 +674,12 @@ void AssignSelectRaceRuleNonHumanTeams(void) {
 BOOL IsSelectRaceRuleValueAllowed(void) {
     SelectRaceRule *selectRaceRule;
     selectRaceRule = gSelectRaceRule;
+#ifdef PLATFORM_PORT
+    if (PortRuleValueIsExtra(selectRaceRule->mRow, selectRaceRule->mRowValues[selectRaceRule->mRow]) &&
+        selectRaceRule->mMode != SELECT_RACE_RULE_MODE_VS_NO_CONNECTION) {
+        return FALSE;
+    }
+#endif
     if (selectRaceRule->mRow == SELECT_RACE_RULE_ROW_ENGINE &&
         selectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_ENGINE] == SELECT_RACE_RULE_ENGINE_MIRROR &&
         IsBitSetInAnyParticipant(0x10) == 0) {
@@ -758,9 +807,7 @@ void MoveSelectRaceRuleValueNext(s32 playSound) {
     if (selectRaceRule->mRow != SELECT_RACE_RULE_ROW_RULE_KIND) {
         PrintLabelLayoutTextNoFixedAdvance(
             1, gSelectRaceRuleRowEntries[selectRaceRule->mRow].mEntryIndices[1], selectRaceRule->mBnll,
-            GetBmgEntry(selectRaceRule->mRuleMessages,
-                        gSelectRaceRuleValueMessageIndices[selectRaceRule->mRow]
-                                                          [selectRaceRule->mRowValues[selectRaceRule->mRow]]),
+            PortRuleValueText(selectRaceRule->mRow, selectRaceRule->mRowValues[selectRaceRule->mRow]),
             selectRaceRule->mBncl, selectRaceRule->mTable);
     } else {
         switch (selectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_RULE_KIND]) {
@@ -813,9 +860,7 @@ void MoveSelectRaceRuleValuePrevious(s32 playSound) {
     if (selectRaceRule->mRow != SELECT_RACE_RULE_ROW_RULE_KIND) {
         PrintLabelLayoutTextNoFixedAdvance(
             1, gSelectRaceRuleRowEntries[selectRaceRule->mRow].mEntryIndices[1], selectRaceRule->mBnll,
-            GetBmgEntry(selectRaceRule->mRuleMessages,
-                        gSelectRaceRuleValueMessageIndices[selectRaceRule->mRow]
-                                                          [selectRaceRule->mRowValues[selectRaceRule->mRow]]),
+            PortRuleValueText(selectRaceRule->mRow, selectRaceRule->mRowValues[selectRaceRule->mRow]),
             selectRaceRule->mBncl, selectRaceRule->mTable);
     } else {
         switch (selectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_RULE_KIND]) {
@@ -1041,14 +1086,32 @@ void WriteSelectRaceRuleToRaceSetupCopy(void) {
             SetTeamIndex(entryIndex, gSelectRaceRuleTeamsToSetupCopy[gSelectRaceRule->mPlayerTeamIndices[entryIndex]]);
         }
     }
+#ifdef PLATFORM_PORT
+    sPortRuleSpeed = 0;
+    gPortExtremeRule = gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_CPU_DIFFICULTY] == 4;
+    if (gPortExtremeRule) gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_CPU_DIFFICULTY] = 3;
+#endif
     if (gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_ENGINE] == SELECT_RACE_RULE_ENGINE_MIRROR) {
         SetEngineIndex(gSelectRaceRuleEngineIndices[2]);
         SetMirrorMode();
+#ifdef PLATFORM_PORT
+    } else if (gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_ENGINE] > SELECT_RACE_RULE_ENGINE_MIRROR) {
+        sPortRuleSpeed = gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_ENGINE] - SELECT_RACE_RULE_ENGINE_MIRROR;
+        SetEngineIndex(2); // 150cc, made faster (kart_reset.c)
+        ClearMirrorMode();
+#endif
     } else {
         SetEngineIndex(gSelectRaceRuleEngineIndices[gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_ENGINE]]);
         ClearMirrorMode();
     }
     SetCpuDifficulty(gSelectRaceRuleCpuDifficulties[gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_CPU_DIFFICULTY]]);
+#ifdef PLATFORM_PORT
+    {
+        extern int gPortSpeed;
+        gPortSpeed = sPortRuleSpeed;
+        if (gPortExtremeRule) gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_CPU_DIFFICULTY] = 4;
+    }
+#endif
     SetCourseListMode(gSelectRaceRuleCourseListModes[gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_COURSE_LIST]]);
     SetRuleKind(gSelectRaceRuleRuleKinds[gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_RULE_KIND]]);
     switch (gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_RULE_KIND]) {
@@ -1246,6 +1309,10 @@ void ReadRaceSetupCopyIntoSelectRaceRule(void) {
         SetCourseListMode(0);
         SetRuleKind(RULE_KIND_FREE);
         SetRaceSetupCopyCourseCount(0);
+#ifdef PLATFORM_PORT
+        sPortRuleSpeed = 0;
+        gPortExtremeRule = FALSE;
+#endif
     }
     if (GetUseTeams() != 0) {
         switch (gSelectRaceRule->mMode) {
@@ -1281,12 +1348,20 @@ void ReadRaceSetupCopyIntoSelectRaceRule(void) {
     } else {
         value = gSelectRaceRuleEngineIndexValues[GetEngineIndex()];
     }
+#ifdef PLATFORM_PORT
+    if (value == 2 && sPortRuleSpeed > 0 && gSelectRaceRule->mMode == SELECT_RACE_RULE_MODE_VS_NO_CONNECTION) {
+        value = SELECT_RACE_RULE_ENGINE_MIRROR + sPortRuleSpeed;
+    }
+#endif
     teamValue = 0;
     gSelectRaceRule->mRow = SELECT_RACE_RULE_ROW_ENGINE;
     while (value != gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_ENGINE]) {
         MoveSelectRaceRuleValueNext(0);
     }
     value = gSelectRaceRuleCpuDifficultyValues[GetCpuDifficulty()];
+#ifdef PLATFORM_PORT
+    if (value == 3 && gPortExtremeRule && gSelectRaceRule->mMode == SELECT_RACE_RULE_MODE_VS_NO_CONNECTION) value = 4;
+#endif
     gSelectRaceRule->mRow = SELECT_RACE_RULE_ROW_CPU_DIFFICULTY;
     while (value != gSelectRaceRule->mRowValues[SELECT_RACE_RULE_ROW_CPU_DIFFICULTY]) {
         MoveSelectRaceRuleValueNext(0);
@@ -1523,8 +1598,7 @@ void InitSelectRaceRule(void *parentHeap, s32 mainOam, void *oamList, s32 mode) 
             selectRaceRule = gSelectRaceRule;
             PrintLabelLayoutTextNoFixedAdvance(
                 1, gSelectRaceRuleRowEntries[rowIndex].mEntryIndices[1], gSelectRaceRule->mBnll,
-                GetBmgEntry(selectRaceRule->mRuleMessages,
-                            gSelectRaceRuleValueMessageIndices[rowIndex][selectRaceRule->mRowValues[rowIndex]]),
+                PortRuleValueText(rowIndex, selectRaceRule->mRowValues[rowIndex]),
                 selectRaceRule->mBncl, selectRaceRule->mTable);
         }
     }

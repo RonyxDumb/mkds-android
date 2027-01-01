@@ -58,7 +58,8 @@
 static BOOL PortExtremeCpu(void) {
     extern int port_setting(int id);
     extern _Bool port_wm7_active(void);
-    return (port_setting(46) & 8) && gRaceSetup->mMode == MODE_VS && !port_wm7_active();
+    extern BOOL gPortExtremeRule; // or chosen in the VS rules (select_race_rule_state.c, issue #121)
+    return ((port_setting(46) & 8) || gPortExtremeRule) && gRaceSetup->mMode == MODE_VS && !port_wm7_active();
 }
 #endif
 
