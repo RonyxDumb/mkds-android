@@ -4,6 +4,7 @@
 #include "port.h"
 #include "gpu2d.h"
 #include "tex.h"
+#include "port_sm64.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -22,6 +23,7 @@ static TexEntry s_cache[512];
 static int s_cache_count;
 
 static const uint32_t *texture(const VramMap *map, const uint8_t *vram, uint32_t teximage, uint32_t pltt) {
+    if (teximage == PORT_SM64_TEXIMAGE) return NULL; // Mario 64 mode: Mario in his vertex colours here
     uint32_t key = teximage & 0x3fffffff;
     for (int i = 0; i < s_cache_count; i++) {
         if (s_cache[i].teximage == key && s_cache[i].pltt == pltt) {

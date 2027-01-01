@@ -75,7 +75,8 @@ enum {
     A_RESTART,
     A_UPDATES,
     A_EMBLEM,
-    A_SOUND_TEST = 11, // 10 is the PC menu bar's (port/platform/windows/pc_ui.h)
+    A_SM64_ROM = 10,   // also the PC menu bar's (port/platform/windows/pc_ui.h)
+    A_SOUND_TEST = 11,
 };
 
 enum { ROW_VALUE, ROW_ACTION, ROW_INFO };
@@ -343,6 +344,16 @@ static const PortSettingRow sRows[] = {
       "Das Emblem aus einem Bild der Galerie\n(32 x 32, seine Farben).",
       "Crea l'emblema da un'immagine della\ngalleria (32 x 32, i suoi colori).",
       "Crea el emblema con una imagen de la\ngalería (32 x 32, sus colores)."}},
+#ifdef PORT_SM64_SHOWN // the Mario 64 mode is not released yet (port/platform/sm64.c)
+    {ROW_ACTION, A_SM64_ROM, 1, 0,
+     {"MARIO 64 ROM", "ROM MARIO 64", "MARIO-64-ROM", "ROM MARIO 64", "ROM MARIO 64"},
+     OPEN,
+     {"Choose your Super Mario 64 ROM (USA,\n.z64, .n64 or .v64). It stays on this\ndevice; Mario's look and moves come\nfrom it.",
+      "Choisir votre ROM de Super Mario 64\n(USA, .z64, .n64 ou .v64).",
+      "Dein Super-Mario-64-ROM wählen (USA,\n.z64, .n64 oder .v64).",
+      "Scegli la tua ROM di Super Mario 64\n(USA, .z64, .n64 o .v64). Resta su\nquesto dispositivo.",
+      "Elige tu ROM de Super Mario 64 (USA,\n.z64, .n64 o .v64)."}},
+#endif
     {ROW_VALUE, S_UNLOCK, 2, 1,
      {"UNLOCK ALL", "TOUT DÉBLOQUER", "ALLES FREI", "SBLOCCA TUTTO", "DESBLOQUEAR"},
      ONOFF,
